@@ -100,8 +100,8 @@ the ecosystem out:
 
 - **No npm packages at runtime**, only Node's own modules and our two pinned
   libraries. A test fails if anything else is a dependency.
-- **Installed with `npm ci --ignore-scripts`**, so no package's install
-  script ever runs.
+- **No package's install script ever runs**: `.npmrc` sets
+  `ignore-scripts` for every install.
 - **Run under Node's permission model** (`--permission`), allowed to read
   only its own files and write only its database.
 

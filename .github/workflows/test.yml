@@ -1,0 +1,34 @@
+name: Test
+
+# Runs every test on every pull request, and on main.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # .npmrc says ignore-scripts, so no package's install script runs.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test

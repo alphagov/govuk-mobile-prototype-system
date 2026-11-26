@@ -46,29 +46,52 @@ a reason to stop and raise it.
 
 ## Dependencies
 
-At runtime:
+None yet. The only ones allowed, which `tests/dependencies.test.js` holds
+to:
 
-- `govuk-mobile-prototype-schema`, pinned to a tag: the viewer and the
-  validator.
-- `govuk-mobile-prototype-components`, pinned to a tag: what the viewer draws
-  with.
-
-For development:
-
-- Eleventy and the GOV.UK Eleventy plugin build the site, as in the other two
-  repos. Nothing the server runs uses them.
-
-A test fails if a library isn't pinned to a tag, or if anything else is a
-dependency.
+- At runtime, `govuk-mobile-prototype-schema` (the viewer and the checker) and
+  `govuk-mobile-prototype-components` (what the viewer draws with), each from
+  its repository, pinned to a release's tag.
+- For development, Eleventy and the GOV.UK Eleventy plugin, to build the
+  site, as in the other two repos. Nothing the server runs uses them.
 
 Node was chosen over Python so the schema's one checker runs on the server
 as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 
 - **No npm package at runtime.** Node's own modules, and the two libraries.
-- **Install with `npm ci --ignore-scripts`**, always, here and in CI. No
-  package's install script runs.
-- **The server runs under `--permission`**, allowed to read its own files and
-  write only its database. Widening that is a decision for the owner.
+- **No package's install script runs.** `.npmrc` sets `ignore-scripts`, so
+  `npm install` and `npm ci` skip them, here and in CI.
+- **The server runs under `--permission`**: `npm start` lets it read only
+  `src/` and `public/`, write nothing, and use the network, which is why it
+  needs Node 26. When it has a database, it may
+  write only that. Widening it is a decision for the owner. A test checks the
+  flags.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
+| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, before any handler runs |
+| `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
+| `public/` | The site, for now a placeholder page and `robots.txt` |
+| `tests/` | `node:test`, built into node. `server.test.js` runs `npm start` itself, as the server is really run |
+
+There's no domain yet: serving files has no rules of its own. It starts
+with saving prototypes.
+
+## Commands
+
+With Node 26, as `.nvmrc` says: `nvm use`.
+
+```
+npm install  # nothing yet, but install scripts never run
+npm start    # the server, at http://127.0.0.1:8002/
+npm test     # everything
+```
+
+`PORT` and `HOST` change where it listens. It listens only on this machine
+unless `HOST` says otherwise.
 
 ## Security
 

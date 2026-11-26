@@ -9,8 +9,19 @@ Prototypes are written in the
 and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
-Nothing is built yet. [PLAN.md](PLAN.md) says what we're building and in
-what order. [AGENTS.md](AGENTS.md) says how it's built, and the rules for
+So far it's a server with a placeholder page. [PLAN.md](PLAN.md) says what
+we're building and in what order.
+
+## Running it
+
+You need Node 26, as `.nvmrc` says: `nvm use`.
+
+```sh
+npm install
+npm start    # http://127.0.0.1:8002/
+npm test
+```
+ [AGENTS.md](AGENTS.md) says how it's built, and the rules for
 working on it.
 
 ## Licence
