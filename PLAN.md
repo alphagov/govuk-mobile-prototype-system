@@ -1,0 +1,197 @@
+# Plan
+
+Draft, 26 November 2026. Change it through pull requests.
+
+## Goal
+
+The front door for designers prototyping the GOV.UK app. A designer, working
+with an AI agent, starts from a template, builds a prototype, saves it, and
+shares it with whoever they choose, without setting anything up or needing a
+GitHub account.
+
+This is output 2 of the Prototyping Capability Brief, hosting and
+distribution, and the umbrella that ties the other parts together:
+
+| Repo | What it is |
+|---|---|
+| [govuk-mobile-prototype-components](https://github.com/alphagov/govuk-mobile-prototype-components) | The components every screen is drawn with |
+| [govuk-mobile-prototype-schema](https://github.com/alphagov/govuk-mobile-prototype-schema) | The language a prototype is written in, as JSON, and the viewer that runs it |
+| **govuk-mobile-prototype-system** | Where designers start, save, publish and share prototypes, and where they're viewed |
+
+A prototype is schema JSON. That replaces the HTML starter in the kit's
+original plan (`app-prototyping-system/docs/plan.md`): a prototype is data,
+so a template is a file to copy, and publishing one is uploading one file.
+
+## Who it's for
+
+- **Designers**, working through an agent. They think in screens and
+  journeys, not code. They own their prototypes and decide who sees them.
+- **Their agents**, which read the instructions and skills, write the JSON,
+  check it, and publish it.
+- **Viewers**: colleagues, stakeholders and research participants, on a
+  laptop or a phone, who have been sent an invitation link and nothing else.
+- **Maintainers**, who run the service and move its pinned libraries.
+
+## The MVP
+
+1. **A site** with getting started, how to build with the system, and the
+   templates. Built with Eleventy and the GOV.UK Eleventy plugin, as the
+   other two repos' sites are, so all three look alike.
+2. **Templates**: starting prototypes in schema JSON, such as the app with
+   its Home, Settings and Chat tabs, which `prototypes/app.json` in the schema
+   repo already recreates. Never a blank file.
+3. **Skills and instructions** for agents: an `AGENTS.md` for designers'
+   agents, and skills in `skills/`. Shaun is writing the skills.
+4. **Saving and publishing**: an agent uploads a prototype through an API.
+   The server checks it against the schema before keeping it. Each upload is
+   a new version. A prototype is private to its designer until they invite
+   someone.
+5. **Sharing by invitation**: a designer makes an invitation link for a
+   prototype, such as one for their team and one for a research session. Each
+   can be given an end date, and withdrawn at any time. Anyone with a live
+   link can view the prototype, with no account.
+6. **The viewer**: the schema repo's PWA, served by this one, showing
+   prototypes only to their designer and to people holding a live invitation.
+
+### A designer's journey
+
+1. The designer asks their agent to prototype something. The agent reads the
+   instructions on the site and the skills.
+2. It starts from a template and changes it.
+3. It checks the prototype with the API, which answers with what's wrong, in
+   the schema's own words, so it can fix it.
+4. It saves it. The designer gets a private link and sees it in the viewer.
+5. They go round again: each save is a new version, and the link shows the
+   latest.
+6. When it's ready, the designer makes an invitation link and sends it.
+
+## How it's built
+
+The principles are those of `app-prototyping-system/AGENTS.md`: boring
+technology, minimal dependencies, hexagonal architecture. This repo's
+`AGENTS.md` states them for here.
+
+**One Node process.** It serves the site, the viewer and the API. It uses
+Node's own `node:http`, `node:sqlite`, `node:crypto` and `node:test`, and no
+framework.
+
+**Why the server checks prototypes.** The viewer checks every prototype it
+opens, so a broken one is never run. But an agent saving a prototype needs
+to know at once, in words it can act on, what's wrong with it. Only the
+server can tell it, so the server checks too.
+
+**Why Node.** The schema's checker is a pure domain module, in JavaScript,
+which runs in node as well as the browser. Running it on the server keeps one
+implementation of the rule, and one language across the components, the
+schema, the viewer and the server. We considered:
+
+- **Python, with a port of the checker**: two implementations to keep in
+  step, even with shared tests.
+- **Python, without checking**: agents would save blind, and designers would
+  find out from an error page.
+- **Compiling Python to JavaScript** (Transcrypt, Brython, Pyodide): a
+  toolchain or runtime nobody can read, and some need `eval` or WebAssembly,
+  which the Content Security Policy forbids.
+- **Deno**: no npm at all, and a fuller permission model, but a third runtime
+  beside the other repos' Node, less common to host.
+
+Node's poor reputation is its package ecosystem, not the runtime, so we keep
+the ecosystem out:
+
+- **No npm packages at runtime**, only Node's own modules and our two pinned
+  libraries. A test fails if anything else is a dependency.
+- **Installed with `npm ci --ignore-scripts`**, so no package's install
+  script ever runs.
+- **Run under Node's permission model** (`--permission`), allowed to read
+  only its own files and write only its database.
+
+**What's kept with each version.** The version of the schema it was checked
+against, so we know which prototypes a new pin could break, and can check
+them all again before moving it.
+
+**Why SQLite.** Prototypes, versions, designers and invitations are a few
+small tables, and one file on one disk is the most boring storage there is.
+It's behind a port, so it can change if hosting requires it.
+
+**Hexagonal.**
+
+| Layer | What it holds |
+|---|---|
+| `src/domain/` | Prototypes, versions, invitations, and who may see what. Pure |
+| `src/use-cases/` | Save a prototype, invite, withdraw an invitation, open a prototype, sign in |
+| `src/adapters/` | HTTP, SQLite, email, the clock and randomness, and serving the viewer and site |
+| `src/main.js` | The composition root, where the adapters are made and handed to the use cases |
+
+**The viewer is reused, not copied.** The schema repo is installed at a
+pinned tag, as it pins the components. Its viewer loads
+`../prototypes/<id>.json`, so the server answers that path, after checking
+access, and the viewer runs unchanged.
+
+## Security
+
+Designers' prototypes are untrusted input, written by agents.
+
+- **Check before keeping.** Cap the size, then validate against the schema.
+  A prototype that doesn't validate isn't saved.
+- **Custom components stay sandboxed**, as the viewer already runs them.
+- **A strict Content Security Policy on every response**, set where no
+  handler can miss it. As a server, we can send it as a header, which GitHub
+  Pages couldn't.
+- **Invitation tokens** are 128 bits from `node:crypto`. Only a hash of each
+  is stored, and they're compared in constant time. Opening a link sets a
+  cookie for that prototype, so the token doesn't stay in the address bar.
+- **Not indexed**: `noindex` on every prototype, and a `robots.txt`.
+- **Synthetic data only.** The skills tell agents this. Nothing can check it
+  automatically, so the site says it where designers save.
+- **Phishing.** A page that looks like GOV.UK, with fields to fill in, on an
+  address that isn't gov.uk, was flagged as deceptive within hours. Where
+  it's hosted is an open question below, and this is why it matters.
+
+## Dependencies
+
+- **At runtime**: the schema repo and the component library, both pinned to
+  tags. Nothing else.
+- **For development**: Eleventy and the GOV.UK Eleventy plugin, to build the
+  site, as in the other two repos.
+- **From the schema repo**: tagged releases, as the components repo makes.
+  And one function, importable in node, that checks a prototype as the
+  viewer does on opening it: the schema, and also that each custom component
+  it uses exists and that its images are what their names say. Today those
+  last checks are in the viewer's `open-prototype.js`, mixed with loading.
+
+## Build order
+
+Each step is one pull request, reviewed before the next.
+
+1. The server skeleton: serving static files with the security headers,
+   tests, CI.
+2. The viewer served from the pinned schema package, showing a template.
+3. Saving: the API, validation, versions, SQLite.
+4. Designers signing in, and private prototypes.
+5. Invitations: making, opening and withdrawing them.
+6. The site: getting started, building, templates.
+7. The agent instructions and skills, with Shaun.
+8. Hosting it somewhere real.
+
+## Open questions
+
+- [ ] **How do designers sign in?** The recommendation is a one-time link by
+      email, through GOV.UK Notify, for allowed domains only. The other
+      option is Google sign-in.
+- [ ] **How does an agent publish as its designer?** For the MVP, the
+      designer makes a token on the site and gives it to the agent. Later,
+      the agent could ask the designer to approve it in the browser, as
+      `gh auth login` does.
+- [ ] **Where is it hosted, and at what address?** It now needs a server, so
+      GitHub Pages won't do. Because of the phishing flag, it should be on a
+      gov.uk address. Who can give us one, and a place to run it?
+- [ ] **How long are prototypes kept?** Can a designer delete one, and does
+      anything expire on its own?
+- [ ] **Does an invitation show the latest version, or the one it was made
+      for?** The MVP shows the latest. Research sessions may want one that
+      doesn't change.
+- [ ] **Does the PWA install per prototype?** A research participant may
+      want it on their home screen, which needs a manifest for each
+      prototype.
+- [ ] Can a prototype on this site load GDS Transport? (Open in the kit's
+      plan too.)
