@@ -10,7 +10,8 @@ and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
 So far it's a server with a placeholder page. [PLAN.md](PLAN.md) says what
-we're building and in what order.
+we're building and in what order. [AGENTS.md](AGENTS.md) says how it's built,
+and the rules for working on it.
 
 ## Running it
 
@@ -21,8 +22,6 @@ npm install
 npm start    # http://127.0.0.1:8002/
 npm test
 ```
- [AGENTS.md](AGENTS.md) says how it's built, and the rules for
-working on it.
 
 ## Licence
 
