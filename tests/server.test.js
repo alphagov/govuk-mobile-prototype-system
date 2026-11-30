@@ -6,29 +6,21 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url))
-
+const store = testStore()
 let running
 let base
 
 before(async () => {
-  // Its own process group, so stopping it stops npm and node alike.
-  running = spawn('npm', ['start', '--silent'], { cwd: ROOT, env: { ...process.env, PORT: '0' }, detached: true })
-  base = await new Promise((resolve, reject) => {
-    let output = ''
-    running.stdout.on('data', chunk => {
-      output += chunk
-      const address = output.match(/Listening on (http:\S+?)\/?\s/)
-      if (address) resolve(address[1])
-    })
-    running.stderr.on('data', chunk => { output += chunk })
-    running.on('exit', code => reject(new Error(`npm start stopped, with ${code}:\n${output}`)))
-  })
+  running = await startServer({ STORE: store })
+  base = running.base
 })
 
-after(() => process.kill(-running.pid))
+after(() => {
+  running.stop()
+  removeStore(store)
+})
 
 test('listens only on this machine unless asked otherwise', () => {
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/)
@@ -51,7 +43,7 @@ test('fails loudly when it can\'t listen, never stopping as though all were well
   // As npm start runs it, but without --allow-net.
   const { start } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts
   const [, ...args] = start.split(/\s+/).filter(word => word !== '--allow-net')
-  const stopped = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, PORT: '0' } })
+  const stopped = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, PORT: '0', STORE: store } })
   let errors = ''
   stopped.stderr.on('data', chunk => { errors += chunk })
   const [code] = await once(stopped, 'exit')

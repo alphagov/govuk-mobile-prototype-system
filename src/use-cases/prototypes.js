@@ -1,0 +1,62 @@
+/**
+ * What a designer, through their agent, can do with their prototypes: save a
+ * new one, save a new version of one, read one, and list them.
+ *
+ * Each takes the designer, as `authenticate` found them, and the ports it
+ * needs:
+ *
+ * - `store`: where prototypes and their versions are kept
+ * - `check(prototype)`: the schema's checker, returning every error, or none
+ * - `newId()`: a new prototype's id
+ * - `now()`: the time, as an ISO 8601 string
+ *
+ * A prototype that's someone else's is answered as one that doesn't exist, so
+ * nobody can find out which ids are in use.
+ */
+import { readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
+
+/** Saves a new prototype, as its first version. */
+export function createPrototype(designer, text, { store, check, newId, now }) {
+  const read = checked(text, check)
+  if (read.errors) return read
+  const id = newId()
+  const savedAt = now()
+  store.addPrototype({ id, designer: designer.id, createdAt: savedAt })
+  const version = store.addVersion({ prototype: id, ...details(text, read.prototype), savedAt })
+  return { saved: { id, version } }
+}
+
+/** Saves a new version of one of the designer's prototypes. */
+export function savePrototype(designer, id, text, { store, check, now }) {
+  if (!isTheirs(designer, id, store)) return { notFound: true }
+  const read = checked(text, check)
+  if (read.errors) return read
+  const version = store.addVersion({ prototype: id, ...details(text, read.prototype), savedAt: now() })
+  return { saved: { id, version } }
+}
+
+/** The latest version of one of the designer's prototypes, as it was saved. */
+export function getPrototype(designer, id, { store }) {
+  if (!isTheirs(designer, id, store)) return { notFound: true }
+  return { found: store.latestVersion(id) }
+}
+
+/** The designer's prototypes, most recently saved first. */
+export function listPrototypes(designer, { store }) {
+  return store.prototypesOf(designer.id)
+}
+
+function checked(text, check) {
+  const read = readPrototype(text)
+  if (read.errors) return read
+  const errors = check(read.prototype)
+  return errors.length > 0 ? { errors } : read
+}
+
+function details(text, prototype) {
+  return { body: text, title: titleOf(prototype), schemaVersion: schemaVersionOf(prototype) }
+}
+
+function isTheirs(designer, id, store) {
+  return store.prototype(id)?.designer === designer.id
+}

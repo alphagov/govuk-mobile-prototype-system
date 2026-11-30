@@ -32,6 +32,7 @@ export async function staticFiles(root) {
   const base = await realpath(root)
 
   return async function handle(request) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return { status: 405, headers: { Allow: 'GET, HEAD' } }
     const { pathname } = new URL(request.url, 'http://localhost')
     const parts = segments(pathname)
     if (!parts) return NOT_FOUND

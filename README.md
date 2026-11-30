@@ -9,7 +9,7 @@ Prototypes are written in the
 and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
-So far it's a server with a placeholder page. [PLAN.md](PLAN.md) says what
+So far it's a server with a placeholder page, and an API that agents save prototypes to. [PLAN.md](PLAN.md) says what
 we're building and in what order. [AGENTS.md](AGENTS.md) says how it's built,
 and the rules for working on it.
 
@@ -21,6 +21,14 @@ You need Node 26, as `.nvmrc` says: `nvm use`.
 npm install
 npm start    # http://127.0.0.1:8002/
 npm test
+```
+
+To save a prototype, make a token, and send it with the prototype:
+
+```sh
+npm run token -- you@example.gov.uk
+curl -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  --data @prototype.json http://127.0.0.1:8002/api/prototypes
 ```
 
 ## Licence

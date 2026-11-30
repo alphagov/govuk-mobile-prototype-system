@@ -1,0 +1,50 @@
+// Runs the server and the token tool as they're really run, with npm, each
+// test file with a store of its own in data/, removed afterwards.
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+
+export const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+
+/** A store's name for one test file's run. */
+export function testStore() {
+  return `test-${randomBytes(6).toString('hex')}.db`
+}
+
+/** Removes a store's files. */
+export function removeStore(name) {
+  for (const suffix of ['', '-wal', '-shm']) rmSync(`${ROOT}data/${name}${suffix}`, { force: true })
+}
+
+/**
+ * Starts `npm start` with these settings, on a free port. Returns its address
+ * and a function that stops it.
+ */
+export async function startServer(env) {
+  // Its own process group, so stopping it stops npm and node alike.
+  const running = spawn('npm', ['start', '--silent'], { cwd: ROOT, env: { ...process.env, PORT: '0', ...env }, detached: true })
+  const base = await new Promise((resolve, reject) => {
+    let output = ''
+    running.stdout.on('data', chunk => {
+      output += chunk
+      const address = output.match(/Listening on (http:\S+?)\/?\s/)
+      if (address) resolve(address[1])
+    })
+    running.stderr.on('data', chunk => { output += chunk })
+    running.on('exit', code => reject(new Error(`npm start stopped, with ${code}:\n${output}`)))
+  })
+  return { base, stop: () => process.kill(-running.pid) }
+}
+
+/** Runs `npm run token` with these arguments. Returns its status and output. */
+export async function runToken(env, ...args) {
+  const running = spawn('npm', ['run', 'token', '--silent', '--', ...args], { cwd: ROOT, env: { ...process.env, ...env } })
+  let stdout = ''
+  let stderr = ''
+  running.stdout.on('data', chunk => { stdout += chunk })
+  running.stderr.on('data', chunk => { stderr += chunk })
+  const [code] = await once(running, 'exit')
+  return { code, stdout, stderr, token: stdout.trim().split('\n').at(-1) }
+}

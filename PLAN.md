@@ -166,7 +166,9 @@ Each step is one pull request, reviewed before the next.
 1. The server skeleton: serving static files with the security headers,
    tests, CI.
 2. The viewer served from the pinned schema package, showing a template.
-3. Saving: the API, validation, versions, SQLite.
+3. Saving: the API, versions, SQLite. Done, apart from checking against the
+   schema, which waits for the schema's checker in a release. Tokens are made
+   by `npm run token` until designers can sign in.
 4. Designers signing in, and private prototypes.
 5. Invitations: making, opening and withdrawing them.
 6. The site: getting started, building, templates.

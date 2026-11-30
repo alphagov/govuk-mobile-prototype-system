@@ -63,22 +63,47 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
   `npm install` and `npm ci` skip them, here and in CI.
 - **The server runs under `--permission`**: `npm start` lets it read only
   `src/` and `public/`, write nothing, and use the network, which is why it
-  needs Node 26. When it has a database, it may
-  write only that. Widening it is a decision for the owner. A test checks the
+  needs Node 26. Widening it is a decision for the owner. A test checks the
   flags.
+- **`node:sqlite` doesn't obey the permission model.** It can open or create
+  a file anywhere, so the store holds itself to its one file in `data/`: its
+  path is only ever a plain name there, `ATTACH` is refused, defensive mode is
+  on, and SQL never contains what a request sent, only parameters. Tests
+  check each of these.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
+| `src/domain/` | What a prototype must be to be kept, and what its id is. Pure |
+| `src/use-cases/` | Saving, reading and listing a designer's prototypes; making tokens and finding whose a token is |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, before any handler runs |
+| `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes and every version, in one SQLite file |
+| `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
+| `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
 | `public/` | The site, for now a placeholder page and `robots.txt` |
-| `tests/` | `node:test`, built into node. `server.test.js` runs `npm start` itself, as the server is really run |
+| `data/` | The store's file. Git ignores everything in it |
+| `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
 
-There's no domain yet: serving files has no rules of its own. It starts
-with saving prototypes.
+## The API
+
+Agents save prototypes through it, with a token in an `Authorization: Bearer`
+header, never a cookie. `src/adapters/api.js` lists its addresses.
+
+- **The server makes a prototype's id**, so nobody can take one another is
+  using, or guess one.
+- **Every save is a new version.** Nothing is overwritten.
+- **Someone else's prototype is answered as one that doesn't exist**, so
+  nobody can find out which ids are in use.
+- **What's wrong comes back as `{ errors: [...] }`**, sentences an agent can
+  act on.
+- **A prototype is kept exactly as it was sent**, after being checked.
+- **Not yet checked against the schema.** That waits for the schema's own
+  checker, in a release: `check` in `src/main.js` checks nothing until then,
+  so this mustn't be deployed. A test is waiting for it.
 
 ## Commands
 
@@ -88,10 +113,12 @@ With Node 26, as `.nvmrc` says: `nvm use`.
 npm install  # nothing yet, but install scripts never run
 npm start    # the server, at http://127.0.0.1:8002/
 npm test     # everything
+npm run token -- <email> [label]   # a token for a designer's agent
 ```
 
 `PORT` and `HOST` change where it listens. It listens only on this machine
-unless `HOST` says otherwise.
+unless `HOST` says otherwise. `STORE` names the store's file in `data/`,
+`system.db` unless it says otherwise.
 
 ## Security
 

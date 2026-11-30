@@ -43,23 +43,21 @@ export const SECURITY_HEADERS = {
  * A server that answers every request with `handle(request)`, which returns
  * `{ status, headers, body }`.
  *
- * Only GET and HEAD are answered for now. A handler that throws is a 500, with
- * the error logged and nothing about it sent.
+ * A handler that throws is a 500, with the error logged and nothing about it
+ * sent. A HEAD request is sent the headers alone.
  */
 export function server(handle, { log = console.error } = {}) {
-  return createServer(async (request, response) => {
+  // A minute to send a whole request: a prototype at its biggest, 5MB, at
+  // under 100KB a second. Node's default is five.
+  return createServer({ requestTimeout: 60_000 }, async (request, response) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value)
 
     let answer
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      answer = { status: 405, headers: { Allow: 'GET, HEAD' } }
-    } else {
-      try {
-        answer = await handle(request)
-      } catch (error) {
-        log(error)
-        answer = { status: 500 }
-      }
+    try {
+      answer = await handle(request)
+    } catch (error) {
+      log(error)
+      answer = { status: 500 }
     }
 
     const { status, headers = {}, body } = answer

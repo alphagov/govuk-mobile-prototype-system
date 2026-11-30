@@ -13,6 +13,7 @@
   },
   "scripts": {
     "start": "node --permission --allow-net --allow-fs-read=./src --allow-fs-read=./public src/main.js",
-    "test": "node --test \"tests/**/*.test.js\""
+    "test": "node --test \"tests/**/*.test.js\"",
+    "token": "node --permission --allow-fs-read=./src --allow-fs-read=./tools tools/token.js"
   }
 }
