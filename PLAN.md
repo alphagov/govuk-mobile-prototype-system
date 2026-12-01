@@ -170,7 +170,8 @@ Each step is one pull request, reviewed before the next.
    schema, which waits for the schema's checker in a release. Tokens are made
    by `npm run token` until designers can sign in.
 4. Designers signing in, and private prototypes.
-5. Invitations: making, opening and withdrawing them.
+5. Invitations: making, opening and withdrawing them. Done, through the API,
+   until designers can sign in to the site.
 6. The site: getting started, building, templates.
 7. The agent instructions and skills, with Shaun.
 8. Hosting it somewhere real.

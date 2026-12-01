@@ -76,15 +76,16 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, and what its id is. Pure |
-| `src/use-cases/` | Saving, reading and listing a designer's prototypes; making tokens and finding whose a token is |
+| `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say. Pure |
+| `src/use-cases/` | Saving, reading and listing a designer's prototypes; making tokens and finding whose a token is; inviting people, and what someone invited can see |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, before any handler runs |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes and every version, in one SQLite file |
-| `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' ids, from `node:crypto` |
+| `src/adapters/guests.js` | What people invited reach without an account: the invitation's link, and the prototype for the viewer |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, and invitations, in one SQLite file. Its tables are made a migration at a time: only ever add one |
+| `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
-| `public/` | The site, for now a placeholder page and `robots.txt` |
+| `public/` | The site, for now a placeholder page and `robots.txt`. `public/view/` stands in for the viewer until it's served here |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
 
@@ -101,6 +102,14 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
 - **What's wrong comes back as `{ errors: [...] }`**, sentences an agent can
   act on.
 - **A prototype is kept exactly as it was sent**, after being checked.
+- **A designer shares a prototype with invitations**, each a link with a
+  secret in it, shown once, as only its hash is kept. Opening it sets a
+  cookie for that prototype only, and sends people on to the viewer, so the
+  secret leaves the address bar. The cookie can't be read by scripts, and
+  goes only over HTTPS when `ORIGIN` is https.
+- **An invitation is checked on every request**, so withdrawing one, or its
+  ending, shuts people out at once. Withdrawn invitations are kept, marked,
+  so the designer can see what was shared.
 - **Not yet checked against the schema.** That waits for the schema's own
   checker, in a release: `check` in `src/main.js` checks nothing until then,
   so this mustn't be deployed. A test is waiting for it.
@@ -118,7 +127,9 @@ npm run token -- <email> [label]   # a token for a designer's agent
 
 `PORT` and `HOST` change where it listens. It listens only on this machine
 unless `HOST` says otherwise. `STORE` names the store's file in `data/`,
-`system.db` unless it says otherwise.
+`system.db` unless it says otherwise. `ORIGIN` is the address people reach
+the site at, which invitation links start with: the address it listens on
+unless it says otherwise.
 
 ## Security
 

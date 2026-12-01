@@ -1,6 +1,6 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, in one SQLite file, with node:sqlite.
+ * each, and invitations, in one SQLite file, with node:sqlite.
  *
  * node:sqlite doesn't obey Node's permission model: it can open or create a
  * file anywhere. So it's kept to its one file here instead. The path comes
@@ -20,8 +20,14 @@ export function storePath(name) {
   return fileURLToPath(new URL(`../../data/${name}`, import.meta.url))
 }
 
-/** The tables. `user_version` says which of these a file has. */
-const SCHEMA = `
+/**
+ * How the tables are made, a step at a time. A file's `user_version` says how
+ * many steps it's had, and opening it takes it through the rest, so a file
+ * made by an older server is brought up to date, keeping what's in it. Only
+ * ever add a step: a file may have had any of them.
+ */
+const MIGRATIONS = [
+  `
   CREATE TABLE designers (
     id INTEGER PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
@@ -46,17 +52,32 @@ const SCHEMA = `
     schema_version TEXT,
     saved_at TEXT NOT NULL,
     PRIMARY KEY (prototype, number)
-  );
-  PRAGMA user_version = 1;
-`
+  );`,
+  `CREATE TABLE invitations (
+    id TEXT PRIMARY KEY,
+    prototype TEXT NOT NULL REFERENCES prototypes (id),
+    hash TEXT NOT NULL UNIQUE,
+    label TEXT,
+    ends_at TEXT,
+    created_at TEXT NOT NULL,
+    withdrawn_at TEXT
+  );`,
+]
 
-/** Opens the store in the file at `path`, making its tables if it's new. */
+/** An invitation's columns, as the use cases name them. Never its hash. */
+const INVITATION = `
+  SELECT id, prototype, label, ends_at AS endsAt, created_at AS createdAt, withdrawn_at AS withdrawnAt
+  FROM invitations`
+
+/** Opens the store in the file at `path`, making or updating its tables. */
 export function openStore(path) {
   const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, defensive: true, limits: { attach: 0 } })
   db.exec('PRAGMA journal_mode = WAL')
   const { user_version: version } = db.prepare('PRAGMA user_version').get()
-  if (version === 0) db.exec(`BEGIN; ${SCHEMA} COMMIT;`)
-  else if (version !== 1) throw new Error(`${path} is a store of version ${version}, which this doesn't know`)
+  if (version > MIGRATIONS.length) throw new Error(`${path} is a store of version ${version}, which this doesn't know`)
+  for (let step = version; step < MIGRATIONS.length; step++) {
+    db.exec(`BEGIN; ${MIGRATIONS[step]} PRAGMA user_version = ${step + 1}; COMMIT;`)
+  }
 
   const statements = {
     designerByEmail: db.prepare('SELECT id, email FROM designers WHERE email = ?'),
@@ -79,6 +100,11 @@ export function openStore(path) {
         AND versions.number = (SELECT MAX(number) FROM versions WHERE prototype = prototypes.id)
       WHERE prototypes.designer = ?
       ORDER BY versions.saved_at DESC, prototypes.id`),
+    addInvitation: db.prepare('INSERT INTO invitations (id, prototype, hash, label, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
+    invitation: db.prepare(`${INVITATION} WHERE id = ?`),
+    invitationByHash: db.prepare(`${INVITATION} WHERE hash = ?`),
+    invitationsTo: db.prepare(`${INVITATION} WHERE prototype = ? ORDER BY created_at DESC, id`),
+    withdrawInvitation: db.prepare('UPDATE invitations SET withdrawn_at = ? WHERE id = ? AND withdrawn_at IS NULL'),
   }
   const row = value => value && { ...value }
 
@@ -93,6 +119,11 @@ export function openStore(path) {
       statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt).number,
     latestVersion: id => row(statements.latestVersion.get(id)),
     prototypesOf: designer => statements.prototypesOf.all(designer).map(row),
+    addInvitation: ({ id, prototype, hash, label, endsAt, createdAt }) => { statements.addInvitation.run(id, prototype, hash, label, endsAt, createdAt) },
+    invitation: id => row(statements.invitation.get(id)),
+    invitationByHash: hash => row(statements.invitationByHash.get(hash)),
+    invitationsTo: prototype => statements.invitationsTo.all(prototype).map(row),
+    withdrawInvitation: (id, at) => { statements.withdrawInvitation.run(at, id) },
     /** SQLite's limits on this connection, so a test can see ATTACH is refused. */
     limits: () => ({ ...db.limits }),
     close: () => db.close(),

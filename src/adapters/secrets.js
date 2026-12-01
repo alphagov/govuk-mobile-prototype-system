@@ -21,6 +21,15 @@ const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
 /** A new prototype's id: `p` and 20 characters of base 32, 100 random bits. */
 export function newPrototypeId() {
-  const bytes = randomBytes(20)
-  return 'p' + [...bytes].map(byte => BASE32[byte % 32]).join('')
+  return 'p' + base32(20)
+}
+
+/** A new invitation's id: `i` and 16 characters of base 32, 80 random bits. */
+export function newInvitationId() {
+  return 'i' + base32(16)
+}
+
+/** Random characters of base 32. 256 is a multiple of 32, so each is as likely. */
+function base32(length) {
+  return [...randomBytes(length)].map(byte => BASE32[byte % 32]).join('')
 }

@@ -54,3 +54,27 @@ test('refuses a file of a version it doesn\'t know', () => {
   db.close()
   assert.throws(() => openStore(storePath(elsewhere)), /store of version 99/)
 })
+
+test('brings a file made by an older server up to date, keeping what\'s in it', () => {
+  const old = testStore()
+  try {
+    // A file as the first version of the store made it: its tables, and no invitations.
+    const db = new DatabaseSync(storePath(old))
+    db.exec(`
+      CREATE TABLE designers (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
+      CREATE TABLE tokens (hash TEXT PRIMARY KEY, designer INTEGER NOT NULL REFERENCES designers (id), label TEXT, created_at TEXT NOT NULL);
+      CREATE TABLE prototypes (id TEXT PRIMARY KEY, designer INTEGER NOT NULL REFERENCES designers (id), created_at TEXT NOT NULL);
+      CREATE TABLE versions (prototype TEXT NOT NULL REFERENCES prototypes (id), number INTEGER NOT NULL, body TEXT NOT NULL, title TEXT, schema_version TEXT, saved_at TEXT NOT NULL, PRIMARY KEY (prototype, number));
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      PRAGMA user_version = 1;
+    `)
+    db.close()
+
+    const store = openStore(storePath(old))
+    assert.deepEqual(store.designerByEmail('old@example.gov.uk'), { id: 1, email: 'old@example.gov.uk' })
+    assert.deepEqual(store.invitationsTo('pabcdefghijklmnopqrst'), [])
+    store.close()
+  } finally {
+    removeStore(old)
+  }
+})

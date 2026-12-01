@@ -1,52 +1,117 @@
 /**
  * The API agents save prototypes through, under /api/. JSON in and out.
  *
- *   POST /api/prototypes        save a new prototype       201 { id, version }
- *   GET  /api/prototypes        list the designer's        200 [{ id, version, title, savedAt }]
- *   GET  /api/prototypes/<id>   its latest version         200, the prototype as saved
- *   PUT  /api/prototypes/<id>   save a new version of it   200 { id, version }
+ *   POST   /api/prototypes                          save a new prototype       201 { id, version }
+ *   GET    /api/prototypes                          list the designer's        200 [{ id, version, title, savedAt }]
+ *   GET    /api/prototypes/<id>                     its latest version         200, the prototype as saved
+ *   PUT    /api/prototypes/<id>                     save a new version of it   200 { id, version }
+ *   POST   /api/prototypes/<id>/invitations         invite people to see it    201 { url, invitation }
+ *   GET    /api/prototypes/<id>/invitations         list its invitations       200 [invitation]
+ *   DELETE /api/prototypes/<id>/invitations/<inv>   withdraw one               200 invitation
+ *
+ * An invitation is `{ id, label, createdAt, endsAt, withdrawnAt, live }`. Its
+ * `url` is the link to send, shown only when it's made: only a hash of the
+ * secret in it is kept.
  *
  * Every request carries the designer's token, `Authorization: Bearer <token>`.
  * It's a header, never a cookie, so another site can't make a request with it.
  *
- * What's wrong with a prototype comes back as 422 { errors: [...] }, every
- * error a sentence an agent can act on.
+ * What's wrong comes back as 422 { errors: [...] }, every error a sentence an
+ * agent can act on.
  */
+import { INVITATION_ID } from '../domain/invitation.js'
 import { MAX_BYTES, PROTOTYPE_ID } from '../domain/prototype.js'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
+/** The most an invitation's request may be, in bytes: a label and a time. */
+const MAX_INVITATION_BYTES = 4096
+
 /**
  * The API's handler. `authenticate(token)` finds the designer; the others are
- * the use cases, with their ports already given.
+ * the use cases, with their ports already given. `invitationUrl(token)` is the
+ * link an invitation's token is sent in.
  */
-export function api({ authenticate, createPrototype, savePrototype, getPrototype, listPrototypes }) {
+export function api(useCases) {
+  const { authenticate, invitationUrl } = useCases
+
+  /** Each address, by the shape of its path, and what each method does there. */
+  const routes = [
+    {
+      path: [],
+      GET: designer => json(200, useCases.listPrototypes(designer)),
+      POST: async (designer, request) => {
+        const body = await readText(request, MAX_BYTES, 'A prototype')
+        if (body.refused) return body.refused
+        return saved(201, useCases.createPrototype(designer, body.text))
+      },
+    },
+    {
+      path: [PROTOTYPE_ID],
+      GET: (designer, request, [id]) => {
+        const result = useCases.getPrototype(designer, id)
+        if (result.notFound) return notFound()
+        return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...NO_STORE }, body: result.found.body }
+      },
+      PUT: async (designer, request, [id]) => {
+        const body = await readText(request, MAX_BYTES, 'A prototype')
+        if (body.refused) return body.refused
+        return saved(200, useCases.savePrototype(designer, id, body.text))
+      },
+    },
+    {
+      path: [PROTOTYPE_ID, 'invitations'],
+      GET: (designer, request, [id]) => {
+        const result = useCases.listInvitations(designer, id)
+        return result.notFound ? notFound() : json(200, result.invitations)
+      },
+      POST: async (designer, request, [id]) => {
+        const body = await readText(request, MAX_INVITATION_BYTES, 'An invitation')
+        if (body.refused) return body.refused
+        let asked
+        try {
+          asked = body.text.trim() === '' ? {} : JSON.parse(body.text)
+        } catch {
+          return json(422, { errors: ["It isn't JSON"] })
+        }
+        const result = useCases.invite(designer, id, asked)
+        if (result.notFound) return notFound()
+        if (result.errors) return json(422, { errors: result.errors })
+        return json(201, { url: invitationUrl(result.token), invitation: result.invitation })
+      },
+    },
+    {
+      path: [PROTOTYPE_ID, 'invitations', INVITATION_ID],
+      DELETE: (designer, request, [id, invitation]) => {
+        const result = useCases.withdraw(designer, id, invitation)
+        return result.notFound ? notFound() : json(200, result.withdrawn)
+      },
+    },
+  ]
+
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
-    const [, , collection, id, ...rest] = pathname.split('/')
-    if (collection !== 'prototypes' || rest.length > 0) return notFound()
-    if (id !== undefined && !PROTOTYPE_ID.test(id)) return notFound()
+    const [, api, collection, ...parts] = pathname.split('/')
+    if (api !== 'api' || collection !== 'prototypes') return notFound()
 
-    const allowed = id === undefined ? ['GET', 'POST'] : ['GET', 'PUT']
-    if (!allowed.includes(request.method)) return json(405, { errors: [`Use ${allowed.join(' or ')}`] }, { Allow: allowed.join(', ') })
+    const route = routes.find(({ path }) => path.length === parts.length && path.every((part, index) => typeof part === 'string' ? part === parts[index] : part.test(parts[index])))
+    if (!route) return notFound()
+    const params = parts.filter((part, index) => typeof route.path[index] !== 'string')
+
+    const allowed = ['GET', 'POST', 'PUT', 'DELETE'].filter(method => route[method])
+    if (!route[request.method]) return json(405, { errors: [`Use ${allowed.join(' or ')}`] }, { Allow: allowed.join(', ') })
 
     const designer = authenticate(bearer(request))
     if (!designer) return json(401, { errors: ['Send your token, as Authorization: Bearer <token>'] }, { 'WWW-Authenticate': 'Bearer' })
 
-    if (request.method === 'GET' && id === undefined) return json(200, listPrototypes(designer))
-    if (request.method === 'GET') {
-      const result = getPrototype(designer, id)
-      if (result.notFound) return notFound()
-      return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...NO_STORE }, body: result.found.body }
-    }
-
-    const body = await readJson(request)
-    if (body.refused) return body.refused
-    const result = id === undefined ? createPrototype(designer, body.text) : savePrototype(designer, id, body.text)
-    if (result.notFound) return notFound()
-    if (result.errors) return json(422, { errors: result.errors })
-    return json(id === undefined ? 201 : 200, result.saved)
+    return route[request.method](designer, request, params)
   }
+}
+
+function saved(status, result) {
+  if (result.notFound) return notFound()
+  if (result.errors) return json(422, { errors: result.errors })
+  return json(status, result.saved)
 }
 
 function json(status, value, headers = {}) {
@@ -64,27 +129,28 @@ function bearer(request) {
 
 /**
  * The request's body, as text, or `{ refused }`, the response refusing it:
- * if it isn't JSON, or is bigger than a prototype may be.
+ * if it isn't JSON, or is bigger than `limit` bytes. `what` says what it is,
+ * in the errors.
  *
  * A body that's too big is still read to its end, and what's past the limit
  * thrown away, before it's refused. Stop reading sooner, and the connection
  * is reset while the agent is still sending, so it never hears why. The
  * server's time limit on a request stops anyone sending for ever.
  */
-async function readJson(request) {
+async function readText(request, limit, what) {
   const type = request.headers['content-type'] ?? ''
   if (!/^application\/json\s*(;|$)/i.test(type)) {
     request.resume()
-    return { refused: json(415, { errors: ['Send the prototype as application/json'] }) }
+    return { refused: json(415, { errors: [`Send ${what.toLowerCase()} as application/json`] }) }
   }
 
   const chunks = []
   let size = 0
   for await (const chunk of request) {
     size += chunk.length
-    if (size <= MAX_BYTES) chunks.push(chunk)
+    if (size <= limit) chunks.push(chunk)
   }
-  if (size > MAX_BYTES) return { refused: json(413, { errors: [`A prototype may be at most ${MAX_BYTES} bytes`] }) }
+  if (size > limit) return { refused: json(413, { errors: [`${what} may be at most ${limit} bytes`] }) }
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) }
   } catch {

@@ -11,14 +11,20 @@
  * HOST is the address to listen on, 127.0.0.1 if not set, so it's reachable
  * only from this machine unless asked otherwise.
  * STORE is the name of the store's file in `data/`, system.db if not set.
+ * ORIGIN is the address people reach the site at, such as
+ * https://prototypes.example.gov.uk, which invitation links start with. If
+ * it's not set, it's the address it listens on. Cookies are sent only over
+ * HTTPS when it's https.
  */
 import { fileURLToPath } from 'node:url'
 import { api } from './adapters/api.js'
+import { guests } from './adapters/guests.js'
 import { server } from './adapters/http.js'
-import { hash, newPrototypeId, newToken } from './adapters/secrets.js'
+import { hash, newInvitationId, newPrototypeId, newToken } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { authenticate } from './use-cases/designers.js'
+import { invite, listInvitations, openInvitation, prototypeForGuest, withdraw } from './use-cases/invitations.js'
 import { createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
 
 const port = Number(process.env.PORT ?? 8002)
@@ -33,7 +39,7 @@ const now = () => new Date().toISOString()
 // in tests/prototypes.test.js.
 const check = () => []
 
-const ports = { store, check, newId: newPrototypeId, newToken, hash, now }
+const ports = { store, check, newId: newPrototypeId, newInvitationId, newToken, hash, now }
 
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
@@ -41,10 +47,27 @@ const handleApi = api({
   savePrototype: (designer, id, text) => savePrototype(designer, id, text, ports),
   getPrototype: (designer, id) => getPrototype(designer, id, ports),
   listPrototypes: designer => listPrototypes(designer, ports),
+  invite: (designer, id, asked) => invite(designer, id, asked, ports),
+  listInvitations: (designer, id) => listInvitations(designer, id, ports),
+  withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
+  invitationUrl: token => `${origin()}/invitations/${token}`,
+})
+const handleGuests = guests({
+  openInvitation: token => openInvitation(token, ports),
+  prototypeForGuest: (id, tokens) => prototypeForGuest(id, tokens, ports),
+  now,
+  secure: process.env.ORIGIN?.startsWith('https://') ?? false,
 })
 const site = await staticFiles(fileURLToPath(new URL('../public', import.meta.url)))
 
-const handle = request => (request.url === '/api' || request.url.startsWith('/api/') ? handleApi(request) : site(request))
+const handle = request => {
+  const [, first] = request.url.split(/[/?]/)
+  if (first === 'api') return handleApi(request)
+  if (first === 'invitations' || first === 'prototypes') return handleGuests(request)
+  return site(request)
+}
+
+const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')
 
 const listening = server(handle).listen(port, host, () => {
   const { port } = listening.address()
