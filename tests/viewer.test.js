@@ -94,7 +94,9 @@ test('added to a home screen, a template opens itself, named for its title', asy
   const own = await (await fetch(`${base}/viewer/manifest.webmanifest?prototype=empty-screen`)).json()
   const viewers = JSON.parse(readFileSync(`${SCHEMA}viewer/manifest.webmanifest`, 'utf8'))
   const title = JSON.parse(readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8')).title
-  assert.deepEqual(own, { ...viewers, id: './?prototype=empty-screen', start_url: './?prototype=empty-screen', name: title, short_name: title })
+  const icons = [192, 512].map(size => ({ src: `/icons/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any maskable' }))
+  assert.deepEqual(own, { ...viewers, id: './?prototype=empty-screen', start_url: './?prototype=empty-screen', name: title, short_name: title, icons: [...viewers.icons, ...icons] })
+  for (const { src } of own.icons) assert.equal((await fetch(new URL(src, `${base}/viewer/manifest.webmanifest`))).status, 200, src)
 })
 
 test('added to a home screen, a designer\'s prototype opens itself, named for it while its invitation is live', async () => {

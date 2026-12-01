@@ -86,6 +86,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
+| `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
@@ -131,6 +132,7 @@ npm start    # builds the site, then serves it, at http://127.0.0.1:8002/
 npm run serve # serves what's built, without building it
 npm test     # builds the site, then runs everything
 npm run token -- <email> [label]   # a token for a designer's agent
+npm run icons  # draws the home screen icons again, after changing tools/icons.js
 ```
 
 `PORT` and `HOST` change where it listens. It listens only on this machine

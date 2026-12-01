@@ -16,7 +16,8 @@
     "serve": "node --permission --allow-net --allow-fs-read=./src --allow-fs-read=./_site --allow-fs-read=./templates --allow-fs-read=./node_modules/govuk-mobile-prototype-schema --allow-fs-read=./node_modules/govuk-mobile-prototype-components src/main.js",
     "start": "npm run build && npm run serve",
     "test": "npm run build && node --test \"tests/**/*.test.js\"",
-    "token": "node --permission --allow-fs-read=./src --allow-fs-read=./tools tools/token.js"
+    "token": "node --permission --allow-fs-read=./src --allow-fs-read=./tools tools/token.js",
+    "icons": "node tools/icons.js"
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.8",

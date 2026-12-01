@@ -34,7 +34,14 @@ import { staticFiles } from './static.js'
 /** The viewer page's link to its manifest, which a prototype's page points at its own. */
 const MANIFEST_LINK = '<link rel="manifest" href="manifest.webmanifest">'
 
-/** A prototype's name, in `?prototype=`: an id, or a template's name. */
+/**
+ * Icons a phone can put on its home screen, beside the viewer's SVG, which
+ * an iPhone won't: the site's, drawn by tools/icons.js. An iPhone takes
+ * /apple-touch-icon.png, which it asks for by that name.
+ */
+const HOME_SCREEN_ICONS = [192, 512].map(size => ({ src: `/icons/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any maskable' }))
+
+/** A prototype's name, in `?prototype=`: an invitation's key, or a template's name. */
 const NAME = /^[a-z][a-z0-9-]*$/
 
 /** The library's code, where the viewer loads it from: only its src/. */
@@ -77,7 +84,13 @@ export async function viewer({ schema, library, titleOf }) {
         }
         if (pathname === '/viewer/manifest.webmanifest') {
           const title = await titleOf(name)
-          const own = { ...manifest, id: `./?prototype=${name}`, start_url: `./?prototype=${name}`, ...(title ? { name: title, short_name: title } : {}) }
+          const own = {
+            ...manifest,
+            id: `./?prototype=${name}`,
+            start_url: `./?prototype=${name}`,
+            ...(title ? { name: title, short_name: title } : {}),
+            icons: [...manifest.icons, ...HOME_SCREEN_ICONS],
+          }
           return { ...answer, headers: { ...answer.headers, 'Cache-Control': 'no-store' }, body: JSON.stringify(own) }
         }
       }
