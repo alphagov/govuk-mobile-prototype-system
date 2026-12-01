@@ -29,7 +29,7 @@ test('listens only on this machine unless asked otherwise', () => {
 test('serves the home page', async () => {
   const response = await fetch(`${base}/`)
   assert.equal(response.status, 200)
-  assert.match(await response.text(), /<h1>GOV\.UK app prototyping system<\/h1>/)
+  assert.match(await response.text(), /Prototype the GOV\.UK app/)
   assert.ok(response.headers.get('content-security-policy'))
 })
 
@@ -41,8 +41,8 @@ test('asks search engines to stay away', async () => {
 
 test('fails loudly when it can\'t listen, never stopping as though all were well', async () => {
   // As npm start runs it, but without --allow-net.
-  const { start } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts
-  const [, ...args] = start.split(/\s+/).filter(word => word !== '--allow-net')
+  const { serve } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts
+  const [, ...args] = serve.split(/\s+/).filter(word => word !== '--allow-net')
   const stopped = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, PORT: '0', STORE: store } })
   let errors = ''
   stopped.stderr.on('data', chunk => { errors += chunk })

@@ -1,0 +1,1143 @@
+{
+  "version": "0",
+  "id": "app",
+  "title": "The GOV.UK app: Home, Chat and Settings",
+  "start": "home",
+  "uses": {"councils": "0"},
+  "derived": {
+    "match": {"lookup": {"table": "councils", "key": "postcode", "normalise": ["uppercase", "remove-spaces"]}},
+    "picked-council": {"pick": {"from": "match.councils", "at": "chosen-council"}},
+    "picked-address": {"pick": {"from": "match.addresses", "at": "chosen-address"}},
+    "about-passport": {"condition": {"contains": {"text": "asked", "words": ["passport"]}}},
+    "about-caring": {"condition": {"contains": {"text": "asked", "words": ["caring", "carer"]}}},
+    "about-council-tax": {"condition": {"contains": {"text": "asked", "words": ["council tax"]}}},
+    "understood": {"condition": {"one": [{"is": {"about-passport": true}}, {"is": {"about-caring": true}}, {"is": {"about-council-tax": true}}]}}
+  },
+  "screens": {
+    "home": {
+      "status-bar": "light",
+      "components": [
+        {"type": "home-header", "children": [
+          {"type": "search-field"}
+        ] },
+        {"type": "grouped-list", "attributes": {"title": "Topics", "action": "Edit"}, "children": [
+          {"type": "segmented-control", "slot": "control", "attributes": {"label": "Topics"}, "children": [
+            {"type": "segmented-control-item", "name": "topics", "attributes": {"value": "yours", "selected": true}, "chosen": {"selected": true}, "text": "Your topics"},
+            {"type": "segmented-control-item", "name": "topics", "attributes": {"value": "all"}, "chosen": {"selected": true}, "text": "All topics"}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "currency_pound"}, "text": "Benefits", "when": {"is": {"topics": "yours"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "directions_car"}, "text": "Driving", "when": {"is": {"topics": "yours"}}, "action": {"go": "driving"}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "travel"}, "text": "Travel abroad", "when": {"is": {"topics": "yours"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "currency_pound"}, "text": "Benefits", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "business_center"}, "text": "Business", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "volunteer_activism"}, "text": "Care", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "directions_car"}, "text": "Driving", "when": {"is": {"topics": "all"}}, "action": {"go": "driving"}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "work"}, "text": "Employment", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "medical_services"}, "text": "Health and disability", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "account_balance"}, "text": "Money and tax", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "family_restroom"}, "text": "Parenting and guardianship", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "elderly"}, "text": "Retirement", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "school"}, "text": "Studying and training", "when": {"is": {"topics": "all"}}},
+          {"type": "grouped-list-row", "attributes": {"type": "topic", "icon": "travel"}, "text": "Travel abroad", "when": {"is": {"topics": "all"}}}
+        ] },
+        {"type": "section-heading", "attributes": {"action": "Edit"}, "text": "Your local services", "action": {"go": "local-services", "history": "present"}},
+        {"type": "link-card", "attributes": {"href": "https://www.centralbedfordshire.gov.uk"}, "text": "Central Bedfordshire Council", "when": {"missing": "council"}},
+        {"type": "link-card", "attributes": {"href": "https://www.gov.uk/find-local-council"}, "text": "{{ council.parent.name }}", "when": {"present": "council.parent"}},
+        {"type": "link-card", "attributes": {"href": "https://www.gov.uk/find-local-council"}, "text": "{{ council.name }}", "when": {"present": "council"}},
+        {"type": "grouped-list", "attributes": {"title": "Pages you’ve visited", "action": "See all"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/register-to-vote", "description": "Last visited on 6 October"}, "text": "Register to vote"},
+          {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/check-mot-history", "description": "Last visited on 14 August"}, "text": "Check the MOT history of a vehicle"},
+          {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/vehicle-tax", "description": "Last visited on 2 August"}, "text": "Tax your vehicle"}
+        ] },
+        {"type": "text", "attributes": {"align": "center"}, "text": "Tell us what you think about the app"},
+        {"type": "button", "attributes": {"variant": "grouped-secondary"}, "text": "Give feedback"},
+        {"type": "crown"},
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "local-services": {
+      "attributes": {"background": "modal"},
+      "components": [
+        {"type": "nav-bar", "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "back"}
+        ] },
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Your local services"},
+        {"type": "text", "text": "We’ll use your postcode to add a link from the app home page to your local council’s website."},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Continue", "action": {"go": "postcode"}}
+        ] }
+      ]
+    },
+    "postcode": {
+      "attributes": {"background": "modal"},
+      "next": [{"when": {"missing": "match"}, "error": {"field": "postcode", "message": "We could not find a council for this postcode. Check the postcode and try again."}}, {"when": {"present": "match.council"}, "set": {"council": "match.council"}, "go": "confirmation"}, {"when": {"present": "match.addresses"}, "go": "choose-council"}],
+      "components": [
+        {"type": "nav-bar", "attributes": {"back": true}, "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "dismiss"}
+        ] },
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "What is your postcode?"},
+        {"type": "text-field", "attributes": {"label": "Postcode", "hint": "For example SW1A 2AA", "type": "postcode"}, "name": "postcode", "note": "Try RV1 2AB for one council, NM3 5QT for a district and a county council, or WE7 9LP for a postcode two councils share. Any other postcode in the right format finds no council.", "validation": [{"rule": "required"}, {"rule": "pattern", "value": "^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? *[0-9][A-Za-z]{2}$", "message": "Enter a postcode in the correct format"}]},
+        {"type": "heading", "attributes": {"level": "2", "size": "title-3"}, "text": "How we use this information"},
+        {"type": "text", "text": "We only use your postcode to find out what your local council is. It’s not saved or shared anywhere. You can enter a different postcode at any time on the app home page."},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "attributes": {"type": "submit"}, "text": "Confirm postcode", "action": "submit"}
+        ] }
+      ]
+    },
+    "choose-council": {
+      "attributes": {"background": "modal"},
+      "note": "Shown when two councils share the postcode, as WE7 9LP does. Choosing by address instead is the other way through.",
+      "next": [{"set": {"council": "picked-council"}, "go": "confirmation"}],
+      "components": [
+        {"type": "nav-bar", "attributes": {"back": true}, "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "dismiss"}
+        ] },
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "What is your local council?"},
+        {"type": "text", "text": "Your postcode {{ postcode }} is shared by more than one local council."},
+        {"type": "grouped-list", "children": [
+          {"type": "group", "each": "match.councils", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "selectable", "value": "{{ index }}"}, "text": "{{ item.name }}", "name": "chosen-council", "chosen": {"icon": "check"}, "validation": [{"rule": "required"}]}
+          ] }
+        ] },
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "attributes": {"type": "submit"}, "text": "Confirm local council", "action": "submit"},
+          {"type": "button", "attributes": {"variant": "grouped-secondary"}, "text": "Select your address instead", "action": {"go": "choose-address"}}
+        ] }
+      ]
+    },
+    "choose-address": {
+      "attributes": {"background": "modal"},
+      "next": [{"set": {"council": "picked-address.council"}, "go": "confirmation"}],
+      "components": [
+        {"type": "nav-bar", "attributes": {"back": true}, "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "dismiss"}
+        ] },
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "What is your address?"},
+        {"type": "text", "text": "We’ll use your address to find your local council."},
+        {"type": "grouped-list", "children": [
+          {"type": "group", "each": "match.addresses", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "selectable", "value": "{{ index }}"}, "text": "{{ item.address }}", "name": "chosen-address", "chosen": {"icon": "check"}, "validation": [{"rule": "required"}]}
+          ] }
+        ] },
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "attributes": {"type": "submit"}, "text": "Confirm address", "action": "submit"}
+        ] }
+      ]
+    },
+    "confirmation": {
+      "attributes": {"background": "modal"},
+      "components": [
+        {"type": "nav-bar", "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "dismiss"}
+        ] },
+        {"type": "group", "when": {"missing": "council.parent"}, "children": [
+          {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Your local council is {{ council.name }}"},
+          {"type": "text", "text": "You can now access your local council’s website from the bottom of the app home page."}
+        ] },
+        {"type": "group", "when": {"present": "council.parent"}, "children": [
+          {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Services in your area are provided by 2 local councils"},
+          {"type": "text", "text": "Different local councils are responsible for different services."},
+          {"type": "text", "text": "Your local councils are:"},
+          {"type": "bulleted-list", "children": [
+            {"type": "bulleted-list-item", "text": "{{ council.parent.name }}"},
+            {"type": "bulleted-list-item", "text": "{{ council.name }}"}
+          ] },
+          {"type": "text", "text": "You can now access your local councils’ websites from the bottom of the app home page."}
+        ] },
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Done", "action": "dismiss"}
+        ] }
+      ]
+    },
+    "driving": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Driving", "large-title": true, "back": true}},
+        {"type": "segmented-control", "attributes": {"label": "Driving"}, "children": [
+          {"type": "segmented-control-item", "attributes": {"selected": true}, "text": "Vehicles", "action": {"go": "driving", "history": "replace"}},
+          {"type": "segmented-control-item", "text": "Licence", "action": {"go": "licence", "history": "replace"}}
+        ] },
+        {"type": "grouped-list", "attributes": {"dividers": "full"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "stack", "attributes": {"direction": "horizontal", "distribute": "end"}, "children": [
+              {"type": "number-plate", "text": "LH09 PZ2"},
+              {"type": "menu-button", "children": [
+                {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/vehicle-tax"}, "text": "Tax this vehicle"},
+                {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/getting-an-mot"}, "text": "Book an MOT"},
+                {"type": "menu-button-item", "text": "Remove vehicle"}
+              ] }
+            ] },
+            {"type": "heading", "attributes": {"level": "2", "size": "title-1"}, "text": "Lamborghini"},
+            {"type": "text", "text": "Aventador LP 770-4 Super Veloce Jota 63 Edition Roadster"}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+            {"type": "summary-columns", "children": [
+              {"type": "summary-column", "children": [
+                {"type": "status", "attributes": {"state": "due", "progress": "0.6", "label": "Tax due", "caption": "18 days"}}
+              ] },
+              {"type": "summary-column", "children": [
+                {"type": "status", "attributes": {"label": "MOT", "caption": "Valid"}}
+              ] }
+            ] }
+          ] },
+          {"type": "grouped-list-row", "text": "Details", "action": {"go": "vehicle"}}
+        ] },
+        {"type": "grouped-list", "attributes": {"dividers": "full"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "stack", "attributes": {"direction": "horizontal", "distribute": "end"}, "children": [
+              {"type": "number-plate", "text": "RD26 4RY"},
+              {"type": "menu-button", "children": [
+                {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/vehicle-tax"}, "text": "Tax this vehicle"},
+                {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/getting-an-mot"}, "text": "Book an MOT"},
+                {"type": "menu-button-item", "text": "Remove vehicle"}
+              ] }
+            ] },
+            {"type": "heading", "attributes": {"level": "2", "size": "title-1"}, "text": "Volvo"},
+            {"type": "text", "text": "V50 2.0D"}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+            {"type": "summary-columns", "children": [
+              {"type": "summary-column", "children": [
+                {"type": "status", "attributes": {"label": "Tax", "caption": "Valid"}}
+              ] },
+              {"type": "summary-column", "children": [
+                {"type": "status", "attributes": {"state": "none", "label": "MOT", "caption": "Not required"}}
+              ] }
+            ] }
+          ] },
+          {"type": "grouped-list-row", "text": "Details"}
+        ] },
+        {"type": "grouped-list", "attributes": {"background": "accent"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "action"}, "text": "Add vehicle"}
+        ] },
+        {"type": "section", "attributes": {"title": "Check a vehicle", "description": "View information for any vehicle"}, "children": [
+          {"type": "search-box", "attributes": {"placeholder": "Start", "label": "Registration number"}, "name": "registration", "action": {"go": "vehicle"}, "children": [
+            {"type": "number-plate", "attributes": {"variant": "front"}, "text": "ABC", "slot": "accessory"}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Related"}, "children": [
+          {"type": "grouped-list", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/personalised-vehicle-registration-numbers"}, "text": "Personalised number plates"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/vehicle-insurance"}, "text": "Vehicle insurance"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/child-car-seats-the-rules"}, "text": "Child car seats"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/parking-fines-penalty-charge-notices"}, "text": "Parking fines and penalty charge notices"}
+          ] }
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "vehicle": {
+      "attributes": {"background": "modal"},
+      "components": [
+        {"type": "nav-bar", "attributes": {"back": true}, "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "more_horiz"}, "text": "More"}
+        ] },
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Lamborghini"},
+        {"type": "text", "text": "Aventador LP 770-4 Super Veloce Jota 63 Edition Roadster"},
+        {"type": "banner", "attributes": {"type": "warning", "icon": "warning", "title": "Stay insured", "dismissible": true}, "text": "Driving without vehicle tax can invalidate your insurance"},
+        {"type": "section", "attributes": {"title": "Overview"}, "children": [
+          {"type": "number-plate", "text": "LH09 PZ2", "slot": "accessory"},
+          {"type": "grouped-list", "attributes": {"background": "subtle"}, "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+              {"type": "summary-columns", "children": [
+                {"type": "summary-column", "children": [
+                  {"type": "labelled-icon", "attributes": {"icon": "calendar_month", "label": "Year of manufacture: 2017"}, "text": "2017"}
+                ] },
+                {"type": "summary-column", "children": [
+                  {"type": "labelled-icon", "attributes": {"icon": "local_gas_station", "label": "Fuel: Bi-fuel"}, "text": "Bi-fuel"}
+                ] },
+                {"type": "summary-column", "children": [
+                  {"type": "labelled-icon", "attributes": {"icon": "palette", "label": "Colour: Red"}, "text": "Red"}
+                ] }
+              ] }
+            ] },
+            {"type": "grouped-list-row", "text": "Tech specs"}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Status"}, "children": [
+          {"type": "grouped-list", "attributes": {"background": "subtle"}, "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+              {"type": "status", "attributes": {"state": "due", "progress": "0.6", "label": "Tax expiring", "detail": "12 May 2026", "caption": "18 days"}},
+              {"type": "button", "text": "Renew tax"},
+              {"type": "text", "attributes": {"size": "subheadline", "colour": "secondary", "align": "center"}, "text": "It can take a couple of days after you’ve paid for your status to update"}
+            ] }
+          ] },
+          {"type": "grouped-list", "attributes": {"background": "subtle"}, "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+              {"type": "status", "attributes": {"label": "MOT", "caption": "Valid until 18 Dec 2026"}}
+            ] },
+            {"type": "grouped-list-row", "text": "History"}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Registered to"}, "children": [
+          {"type": "address", "attributes": {"name": "Ms Anna Ornella Arenö"}, "text": "29 Orchard Drive\nMilton Keynes\nPA98 J83"}
+        ] }
+      ]
+    },
+    "licence": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Driving", "large-title": true, "back": true}},
+        {"type": "segmented-control", "attributes": {"label": "Driving"}, "children": [
+          {"type": "segmented-control-item", "text": "Vehicles", "action": {"go": "driving", "history": "replace"}},
+          {"type": "segmented-control-item", "attributes": {"selected": true}, "text": "Licence", "action": {"go": "licence", "history": "replace"}}
+        ] },
+        {"type": "grouped-list", "attributes": {"dividers": "full"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "stack", "attributes": {"direction": "horizontal", "distribute": "between"}, "children": [
+              {"type": "text", "attributes": {"size": "subheadline", "colour": "secondary"}, "text": "Full licence"},
+              {"type": "menu-button", "children": [
+                {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/change-address-driving-licence"}, "text": "Change address"},
+                {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/replacement-driving-licence"}, "text": "Replace licence"}
+              ] }
+            ] },
+            {"type": "heading", "attributes": {"level": "2", "size": "title-1"}, "text": "ARENO803236AA170"}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "address", "attributes": {"name": "Ms Anna Ornella Arenö"}, "text": "29 Orchard Drive\nMilton Keynes\nPA98 J83"}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "status", "attributes": {"state": "due", "progress": "0.75", "label": "Expiring", "detail": "24 April 2026", "caption": "59 days"}},
+            {"type": "button", "text": "Renew licence"},
+            {"type": "text", "attributes": {"size": "subheadline", "colour": "secondary", "align": "center"}, "text": "Your licence status may not update immediately when you renew it"}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Driver record", "description": "There are no offences on your record."}, "children": [
+          {"type": "grouped-list", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+              {"type": "summary-columns", "children": [
+                {"type": "summary-column", "children": [
+                  {"type": "count", "attributes": {"value": "0"}, "text": "Offences"}
+                ] },
+                {"type": "summary-column", "children": [
+                  {"type": "count", "attributes": {"value": "0"}, "text": "Points"}
+                ] }
+              ] }
+            ] },
+            {"type": "grouped-list-row", "text": "History"}
+          ] }
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "licence-expired": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Driving", "large-title": true, "back": true}},
+        {"type": "segmented-control", "attributes": {"label": "Driving"}, "children": [
+          {"type": "segmented-control-item", "text": "Vehicles", "action": {"go": "driving", "history": "replace"}},
+          {"type": "segmented-control-item", "attributes": {"selected": true}, "text": "Licence", "action": {"go": "licence", "history": "replace"}}
+        ] },
+        {"type": "grouped-list", "attributes": {"dividers": "full"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+            {"type": "card-header", "children": [
+              {"type": "stack", "attributes": {"direction": "horizontal", "distribute": "between"}, "children": [
+                {"type": "text", "attributes": {"size": "subheadline"}, "text": [{"type": "strong", "text": "Expired"}, " 28 March 2026"]},
+                {"type": "menu-button", "children": [
+                  {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/change-address-driving-licence"}, "text": "Change address"},
+                  {"type": "menu-button-item", "attributes": {"href": "https://www.gov.uk/replacement-driving-licence"}, "text": "Replace licence"}
+                ] }
+              ] },
+              {"type": "heading", "attributes": {"level": "2", "size": "title-1"}, "text": "ARENO803236AA170"}
+            ] }
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "address", "attributes": {"name": "Ms Anna Ornella Arenö"}, "text": "29 Orchard Drive\nMilton Keynes\nPA98 J83"}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "button", "text": "Renew licence"},
+            {"type": "text", "attributes": {"size": "subheadline", "colour": "secondary", "align": "center"}, "text": "You must renew your licence before you can legally drive. Your status may not update immediately after renewal."}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Driver record", "description": "There are no offences on your record."}, "children": [
+          {"type": "grouped-list", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+              {"type": "summary-columns", "children": [
+                {"type": "summary-column", "children": [
+                  {"type": "count", "attributes": {"value": "0"}, "text": "Offences"}
+                ] },
+                {"type": "summary-column", "children": [
+                  {"type": "count", "attributes": {"value": "0"}, "text": "Points"}
+                ] }
+              ] }
+            ] },
+            {"type": "grouped-list-row", "text": "History"}
+          ] }
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "licence-revoked": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Driving", "large-title": true, "back": true}},
+        {"type": "segmented-control", "attributes": {"label": "Driving"}, "children": [
+          {"type": "segmented-control-item", "text": "Vehicles", "action": {"go": "driving", "history": "replace"}},
+          {"type": "segmented-control-item", "attributes": {"selected": true}, "text": "Licence", "action": {"go": "licence", "history": "replace"}}
+        ] },
+        {"type": "grouped-list", "attributes": {"dividers": "full"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+            {"type": "card-header", "attributes": {"tone": "warning", "tall": true}, "children": [
+              {"type": "heading", "attributes": {"level": "2", "size": "title-1"}, "text": "Revoked"}
+            ] }
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "text", "text": "Your driving licence has been revoked. Before you can drive again, you must apply for a new provisional licence and pass the required tests."}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "link", "href": "https://www.gov.uk/apply-first-provisional-driving-licence"}, "text": "Get a provisional licence"}
+        ] },
+        {"type": "section", "attributes": {"title": "Related"}, "children": [
+          {"type": "grouped-list", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/driving-medical-conditions"}, "text": "Medical conditions, disabilities and driving"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/driving-eyesight-rules"}, "text": "Driving eyesight rules"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/driving-licence-fees"}, "text": "Driving licence fees"}
+          ] }
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "licence-disqualified": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Driving", "large-title": true, "back": true}},
+        {"type": "segmented-control", "attributes": {"label": "Driving"}, "children": [
+          {"type": "segmented-control-item", "text": "Vehicles", "action": {"go": "driving", "history": "replace"}},
+          {"type": "segmented-control-item", "attributes": {"selected": true}, "text": "Licence", "action": {"go": "licence", "history": "replace"}}
+        ] },
+        {"type": "grouped-list", "attributes": {"dividers": "full"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+            {"type": "card-header", "attributes": {"tone": "danger", "tall": true}, "children": [
+              {"type": "heading", "attributes": {"level": "2", "size": "title-1"}, "text": "Disqualified"}
+            ] }
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "text", "text": "You have been disqualified from driving until 24 April 2026."},
+            {"type": "text", "text": "Once your ban ends, you must apply for a new provisional licence and pass the required tests before you can legally drive again."}
+          ] },
+          {"type": "grouped-list-row", "attributes": {"type": "content"}, "children": [
+            {"type": "text", "text": [{"type": "strong", "text": "1 year 28 days"}, " remaining"]}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Driver record", "description": "There are 2 offences on your record."}, "children": [
+          {"type": "grouped-list", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "content", "flush": true}, "children": [
+              {"type": "summary-columns", "children": [
+                {"type": "summary-column", "children": [
+                  {"type": "count", "attributes": {"value": "2"}, "text": "Offences"}
+                ] },
+                {"type": "summary-column", "children": [
+                  {"type": "count", "attributes": {"value": "12"}, "text": "Points"}
+                ] }
+              ] }
+            ] },
+            {"type": "grouped-list-row", "text": "History"}
+          ] }
+        ] },
+        {"type": "section", "attributes": {"title": "Related"}, "children": [
+          {"type": "grouped-list", "children": [
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/driving-disqualifications"}, "text": "Driving disqualifications"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/penalty-points-endorsements"}, "text": "Penalty points"},
+            {"type": "grouped-list-row", "attributes": {"type": "link", "no-arrow": true, "href": "https://www.gov.uk/speeding-penalties"}, "text": "Speeding penalties"}
+          ] }
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "chat": {
+      "attributes": {"background": "chat"},
+      "next": [{"set": {"asked": "question"}, "go": "chat-generating", "history": "replace"}],
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-input", "slot": "footer", "action": "submit", "name": "question", "note": "Ask about passports, caring for someone or council tax. Anything else, or a question about more than one of them, gets a reply saying what Chat can answer, with questions to try.", "children": [
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "chat-generating": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 1.5, "go": "chat-answer", "history": "replace"},
+      "next": [{"set": {"asked": "question"}, "go": "chat-generating", "history": "replace"}],
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "{{ asked }}"},
+        {"type": "chat-loading"},
+        {"type": "chat-input", "name": "question", "action": "submit", "slot": "footer", "note": "Ask about passports, caring for someone or council tax. Anything else, or a question about more than one of them, gets a reply saying what Chat can answer, with questions to try.", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "chat-answer": {
+      "attributes": {"background": "chat"},
+      "next": [{"set": {"asked": "question"}, "go": "chat-generating", "history": "replace"}],
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "{{ asked }}"},
+        {"type": "chat-answer", "when": {"all": [{"is": {"understood": true}}, {"is": {"about-passport": true}}]}, "children": [
+          {"type": "text", "text": "You can renew your adult passport online or with a paper form. Applying online is cheaper and usually quicker."},
+          {"type": "heading", "attributes": {"level": "2", "size": "body"}, "text": "Renewing online"},
+          {"type": "bulleted-list", "attributes": {"spacing": "compact"}, "children": [
+            {"type": "bulleted-list-item", "text": "costs £94.50"},
+            {"type": "bulleted-list-item", "text": ["you need a ", {"type": "link", "attributes": {"href": "https://www.gov.uk/photos-for-passports"}, "text": "digital photo"}, " and a credit or debit card"]},
+            {"type": "bulleted-list-item", "text": "you usually get your new passport within 3 weeks"}
+          ] },
+          {"type": "heading", "attributes": {"level": "2", "size": "body"}, "text": "Renewing with a paper form"},
+          {"type": "text", "text": "It costs £107. You can get a form from a Post Office that offers the Check and Send service."},
+          {"type": "text", "text": [{"type": "link", "attributes": {"href": "https://www.gov.uk/renew-adult-passport"}, "text": "Start your online application"}, " on GOV.UK."]},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/renew-adult-passport"}, "text": "Renew or replace your adult passport"},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/passport-fees"}, "text": "Passport fees"},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/photos-for-passports"}, "text": "Getting a digital passport photo"}
+        ] },
+        {"type": "chat-answer", "when": {"all": [{"is": {"understood": true}}, {"is": {"about-caring": true}}]}, "children": [
+          {"type": "text", "text": "If you care for someone for at least 35 hours a week, you might be able to get Carer’s Allowance. You do not have to be related to them or live with them."},
+          {"type": "heading", "attributes": {"level": "2", "size": "body"}, "text": "Other help you might get"},
+          {"type": "bulleted-list", "attributes": {"spacing": "compact"}, "children": [
+            {"type": "bulleted-list-item", "text": ["Carer’s Credit, to fill gaps in your ", {"type": "link", "attributes": {"href": "https://www.gov.uk/national-insurance"}, "text": "National Insurance"}, " record"]},
+            {"type": "bulleted-list-item", "text": "extra Universal Credit, if you already get it"},
+            {"type": "bulleted-list-item", "text": "a carer’s assessment from your local council, to see what support you need"}
+          ] },
+          {"type": "text", "text": [{"type": "link", "attributes": {"href": "https://www.gov.uk/carers-allowance"}, "text": "Check if you can get Carer’s Allowance"}, " on GOV.UK."]},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/carers-allowance"}, "text": "Carer’s Allowance"},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/carers-credit"}, "text": "Carer’s Credit"}
+        ] },
+        {"type": "chat-answer", "when": {"all": [{"is": {"understood": true}}, {"is": {"about-council-tax": true}}]}, "children": [
+          {"type": "text", "text": "Your council tax bill tells you how much you need to pay and when."},
+          {"type": "text", "text": "Most people pay in 10 monthly instalments, from April to January. You can ask your council to spread it over 12 months instead."},
+          {"type": "text", "text": "If you have missed a payment, contact your council as soon as you can."},
+          {"type": "text", "text": [{"type": "link", "attributes": {"href": "https://www.gov.uk/pay-council-tax"}, "text": "Pay your council tax"}, " on GOV.UK."]},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/pay-council-tax"}, "text": "Pay your Council Tax"},
+          {"type": "chat-source", "attributes": {"href": "https://www.gov.uk/council-tax"}, "text": "Council Tax"}
+        ] },
+        {"type": "chat-answer", "when": {"is": {"understood": false}}, "children": [
+          {"type": "text", "text": "Sorry, I can’t answer that in this prototype. I can tell you about passports, caring for someone or council tax."}
+        ] },
+        {"type": "chat-example-questions", "when": {"is": {"understood": false}}, "children": [
+          {"type": "chat-example-question", "name": "question", "attributes": {"value": "How do I renew my passport?"}, "text": "How do I renew my passport?", "action": "submit"},
+          {"type": "chat-example-question", "name": "question", "attributes": {"value": "What benefits can I get if I’m caring for someone?"}, "text": "What benefits can I get if I’m caring for someone?", "action": "submit"},
+          {"type": "chat-example-question", "name": "question", "attributes": {"value": "When is my council tax due?"}, "text": "When is my council tax due?", "action": "submit"}
+        ] },
+        {"type": "chat-input", "name": "question", "action": "submit", "slot": "footer", "note": "Ask about passports, caring for someone or council tax. Anything else, or a question about more than one of them, gets a reply saying what Chat can answer, with questions to try.", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-to-vote": {
+      "attributes": {"background": "chat"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-input", "slot": "footer", "name": "address", "action": {"go": "register-sending", "history": "replace"}, "note": "Type any address. Chat remembers it, and it shows up later in info from chats.", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-sending": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 0.6, "go": "register-generating", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-question", "text": "{{ address }}", "when": {"present": "address"}},
+        {"type": "chat-question", "text": "6 Market Street, Saxford, SX1 1CD", "when": {"missing": "address"}},
+        {"type": "chat-loading", "attributes": {"stage": "sending"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-generating": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 1.5, "go": "register-answered", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-question", "text": "{{ address }}", "when": {"present": "address"}},
+        {"type": "chat-question", "text": "6 Market Street, Saxford, SX1 1CD", "when": {"missing": "address"}},
+        {"type": "chat-loading", "attributes": {"stage": "generating"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-answered": {
+      "attributes": {"background": "chat"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-question", "text": "{{ address }}", "when": {"present": "address"}},
+        {"type": "chat-question", "text": "6 Market Street, Saxford, SX1 1CD", "when": {"missing": "address"}},
+        {"type": "chat-remembered", "text": "You live at {{ address }}", "action": {"go": "info-from-chats", "history": "present"}, "when": {"present": "address"}},
+        {"type": "chat-remembered", "text": "You live at 6 Market Street, Saxford, SX1 1CD", "action": {"go": "info-from-chats", "history": "present"}, "when": {"missing": "address"}},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "You can register to vote online. It takes about 5 minutes."},
+          {"type": "text", "text": "You’ll need your National Insurance number. You’ll be asked for your new address, and the address you lived at before you moved."}
+        ] },
+        {"type": "chat-input", "slot": "footer", "name": "question", "action": {"go": "register-more-sending", "history": "replace"}, "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-more-sending": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 0.6, "go": "register-more-generating", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-question", "text": "{{ address }}", "when": {"present": "address"}},
+        {"type": "chat-question", "text": "6 Market Street, Saxford, SX1 1CD", "when": {"missing": "address"}},
+        {"type": "chat-remembered", "text": "You live at {{ address }}", "action": {"go": "info-from-chats", "history": "present"}, "when": {"present": "address"}},
+        {"type": "chat-remembered", "text": "You live at 6 Market Street, Saxford, SX1 1CD", "action": {"go": "info-from-chats", "history": "present"}, "when": {"missing": "address"}},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "You can register to vote online. It takes about 5 minutes."},
+          {"type": "text", "text": "You’ll need your National Insurance number. You’ll be asked for your new address, and the address you lived at before you moved."}
+        ] },
+        {"type": "chat-question", "text": "{{ question }}"},
+        {"type": "chat-loading", "attributes": {"stage": "sending"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-more-generating": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 1.5, "go": "register-more", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-question", "text": "{{ address }}", "when": {"present": "address"}},
+        {"type": "chat-question", "text": "6 Market Street, Saxford, SX1 1CD", "when": {"missing": "address"}},
+        {"type": "chat-remembered", "text": "You live at {{ address }}", "action": {"go": "info-from-chats", "history": "present"}, "when": {"present": "address"}},
+        {"type": "chat-remembered", "text": "You live at 6 Market Street, Saxford, SX1 1CD", "action": {"go": "info-from-chats", "history": "present"}, "when": {"missing": "address"}},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "You can register to vote online. It takes about 5 minutes."},
+          {"type": "text", "text": "You’ll need your National Insurance number. You’ll be asked for your new address, and the address you lived at before you moved."}
+        ] },
+        {"type": "chat-question", "text": "{{ question }}"},
+        {"type": "chat-loading", "attributes": {"stage": "generating"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "register-more": {
+      "attributes": {"background": "chat"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I just moved house and want to register to vote"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "What’s your address?"}
+        ] },
+        {"type": "chat-question", "text": "{{ address }}", "when": {"present": "address"}},
+        {"type": "chat-question", "text": "6 Market Street, Saxford, SX1 1CD", "when": {"missing": "address"}},
+        {"type": "chat-remembered", "text": "You live at {{ address }}", "action": {"go": "info-from-chats", "history": "present"}, "when": {"present": "address"}},
+        {"type": "chat-remembered", "text": "You live at 6 Market Street, Saxford, SX1 1CD", "action": {"go": "info-from-chats", "history": "present"}, "when": {"missing": "address"}},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "You can register to vote online. It takes about 5 minutes."},
+          {"type": "text", "text": "You’ll need your National Insurance number. You’ll be asked for your new address, and the address you lived at before you moved."}
+        ] },
+        {"type": "chat-question", "text": "{{ question }}"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "This is a prototype, so I can only answer the questions it was written for."}
+        ] },
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "info-from-chats": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Info from chats"}, "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "back"}
+        ] },
+        {"type": "text", "text": "The app picks up information from your chats, to personalise your experience. You can remove anything it has picked up."},
+        {"type": "grouped-list", "attributes": {"footer": "If you turn this off, the app will keep what it has already picked up until you remove it."}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "toggle", "checked": true}, "text": "Pick up info from chats", "name": "pick-up"}
+        ] },
+        {"type": "grouped-list", "attributes": {"footer": "You told Chat on 23 November 2026."}, "when": {"missing": "removed-address"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "information", "description": "{{ address }}"}, "text": "Your address", "when": {"present": "address"}},
+          {"type": "grouped-list-row", "attributes": {"type": "information", "description": "6 Market Street, Saxford, SX1 1CD"}, "text": "Your address", "when": {"missing": "address"}},
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "destructive": true}, "text": "Remove", "action": {"set": {"removed-address": true}}}
+        ] },
+        {"type": "grouped-list", "attributes": {"footer": "You told Chat on 2 October 2026."}, "when": {"missing": "removed-income"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "information", "description": "£6,238 per year"}, "text": "Your income"},
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "destructive": true}, "text": "Remove", "action": {"set": {"removed-income": true}}}
+        ] },
+        {"type": "grouped-list", "attributes": {"footer": "You told Chat on 2 October 2026."}, "when": {"missing": "removed-rent"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "information", "description": "£730"}, "text": "Monthly rent"},
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "destructive": true}, "text": "Remove", "action": {"set": {"removed-rent": true}}}
+        ] },
+        {"type": "grouped-list", "attributes": {"footer": "You told Chat on 14 August 2026."}, "when": {"missing": "removed-disability"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "information", "description": "£76.70 per week"}, "text": "You have a disability and get"},
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "destructive": true}, "text": "Remove", "action": {"set": {"removed-disability": true}}}
+        ] },
+        {"type": "grouped-list", "when": {"missing": "removed-all"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "destructive": true}, "text": "Remove everything", "action": {"set": {"removed-all": true, "removed-address": true, "removed-income": true, "removed-rent": true, "removed-disability": true}}}
+        ] },
+        {"type": "text", "attributes": {"colour": "secondary"}, "text": "The app hasn’t picked up anything from your chats.", "when": {"all": [{"is": {"removed-address": true}}, {"is": {"removed-income": true}}, {"is": {"removed-rent": true}}, {"is": {"removed-disability": true}}]}}
+      ]
+    },
+    "universal-credit": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 0.6, "go": "universal-credit-generating", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I broke up with my partner who will be moving out but not sure when yet"},
+        {"type": "chat-question", "text": "How will this change my Universal Credit?"},
+        {"type": "chat-loading", "attributes": {"stage": "sending"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "universal-credit-generating": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 1.5, "go": "universal-credit-asked", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I broke up with my partner who will be moving out but not sure when yet"},
+        {"type": "chat-question", "text": "How will this change my Universal Credit?"},
+        {"type": "chat-loading", "attributes": {"stage": "generating"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "universal-credit-asked": {
+      "attributes": {"background": "chat"},
+      "next": [{"go": "universal-credit-sending"}],
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I broke up with my partner who will be moving out but not sure when yet"},
+        {"type": "chat-question", "text": "How will this change my Universal Credit?"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "I can calculate the amount you’re entitled to."}
+        ] },
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "Can I use the info you’ve previously saved in the app?"}
+        ] },
+        {"type": "chat-saved-details", "attributes": {"action": "Continue"}, "name": "saved-details", "action": "submit", "children": [
+          {"type": "chat-saved-detail", "attributes": {"label": "Name", "source": "From your GOV.UK One Login"}, "name": "use-name", "text": "Priya Shah"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Date of birth", "source": "From your GOV.UK One Login"}, "name": "use-date-of-birth", "text": "8 March 1993"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Your income", "source": "You told Chat on 2 October 2026"}, "name": "use-income", "text": "£6,238 per year"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Monthly rent", "source": "You told Chat on 2 October 2026"}, "name": "use-rent", "text": "£730"},
+          {"type": "chat-saved-detail", "attributes": {"label": "You have a disability and get", "source": "You told Chat on 14 August 2026"}, "name": "use-disability", "text": "£76.70 per week"}
+        ] },
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "universal-credit-sending": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 0.6, "go": "universal-credit-thinking", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I broke up with my partner who will be moving out but not sure when yet"},
+        {"type": "chat-question", "text": "How will this change my Universal Credit?"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "I can calculate the amount you’re entitled to."}
+        ] },
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "Can I use the info you’ve previously saved in the app?"}
+        ] },
+        {"type": "chat-saved-details", "attributes": {"action": "Continue", "sent": true}, "children": [
+          {"type": "chat-saved-detail", "attributes": {"label": "Name", "source": "From your GOV.UK One Login"}, "name": "use-name", "text": "Priya Shah"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Date of birth", "source": "From your GOV.UK One Login"}, "name": "use-date-of-birth", "text": "8 March 1993"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Your income", "source": "You told Chat on 2 October 2026"}, "name": "use-income", "text": "£6,238 per year"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Monthly rent", "source": "You told Chat on 2 October 2026"}, "name": "use-rent", "text": "£730"},
+          {"type": "chat-saved-detail", "attributes": {"label": "You have a disability and get", "source": "You told Chat on 14 August 2026"}, "name": "use-disability", "text": "£76.70 per week"}
+        ] },
+        {"type": "chat-question", "text": "Use my saved info", "when": {"any": [{"is": {"use-name": true}}, {"is": {"use-date-of-birth": true}}, {"is": {"use-income": true}}, {"is": {"use-rent": true}}, {"is": {"use-disability": true}}]}},
+        {"type": "chat-question", "text": "Don’t use my saved info", "when": {"all": [{"any": [{"missing": "use-name"}, {"is": {"use-name": false}}]}, {"any": [{"missing": "use-date-of-birth"}, {"is": {"use-date-of-birth": false}}]}, {"any": [{"missing": "use-income"}, {"is": {"use-income": false}}]}, {"any": [{"missing": "use-rent"}, {"is": {"use-rent": false}}]}, {"any": [{"missing": "use-disability"}, {"is": {"use-disability": false}}]}]}},
+        {"type": "chat-loading", "attributes": {"stage": "sending"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "universal-credit-thinking": {
+      "attributes": {"background": "chat"},
+      "after": {"seconds": 1.5, "go": "universal-credit-answered", "history": "replace"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I broke up with my partner who will be moving out but not sure when yet"},
+        {"type": "chat-question", "text": "How will this change my Universal Credit?"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "I can calculate the amount you’re entitled to."}
+        ] },
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "Can I use the info you’ve previously saved in the app?"}
+        ] },
+        {"type": "chat-saved-details", "attributes": {"action": "Continue", "sent": true}, "children": [
+          {"type": "chat-saved-detail", "attributes": {"label": "Name", "source": "From your GOV.UK One Login"}, "name": "use-name", "text": "Priya Shah"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Date of birth", "source": "From your GOV.UK One Login"}, "name": "use-date-of-birth", "text": "8 March 1993"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Your income", "source": "You told Chat on 2 October 2026"}, "name": "use-income", "text": "£6,238 per year"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Monthly rent", "source": "You told Chat on 2 October 2026"}, "name": "use-rent", "text": "£730"},
+          {"type": "chat-saved-detail", "attributes": {"label": "You have a disability and get", "source": "You told Chat on 14 August 2026"}, "name": "use-disability", "text": "£76.70 per week"}
+        ] },
+        {"type": "chat-question", "text": "Use my saved info", "when": {"any": [{"is": {"use-name": true}}, {"is": {"use-date-of-birth": true}}, {"is": {"use-income": true}}, {"is": {"use-rent": true}}, {"is": {"use-disability": true}}]}},
+        {"type": "chat-question", "text": "Don’t use my saved info", "when": {"all": [{"any": [{"missing": "use-name"}, {"is": {"use-name": false}}]}, {"any": [{"missing": "use-date-of-birth"}, {"is": {"use-date-of-birth": false}}]}, {"any": [{"missing": "use-income"}, {"is": {"use-income": false}}]}, {"any": [{"missing": "use-rent"}, {"is": {"use-rent": false}}]}, {"any": [{"missing": "use-disability"}, {"is": {"use-disability": false}}]}]}},
+        {"type": "chat-loading", "attributes": {"stage": "generating"}},
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "universal-credit-answered": {
+      "attributes": {"background": "chat"},
+      "scroll": "end",
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "title-2", "align": "center"}, "text": "GOV.UK Chat"},
+        {"type": "chat-answer", "attributes": {"note": "Messages will be saved for 90 days."}, "children": [
+          {"type": "text", "text": "Hi, I’m GOV.UK Chat 👋. I use AI to help you find what you need on GOV.UK."}
+        ] },
+        {"type": "chat-question", "text": "I broke up with my partner who will be moving out but not sure when yet"},
+        {"type": "chat-question", "text": "How will this change my Universal Credit?"},
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "I can calculate the amount you’re entitled to."}
+        ] },
+        {"type": "chat-answer", "children": [
+          {"type": "text", "text": "Can I use the info you’ve previously saved in the app?"}
+        ] },
+        {"type": "chat-saved-details", "attributes": {"action": "Continue", "sent": true}, "children": [
+          {"type": "chat-saved-detail", "attributes": {"label": "Name", "source": "From your GOV.UK One Login"}, "name": "use-name", "text": "Priya Shah"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Date of birth", "source": "From your GOV.UK One Login"}, "name": "use-date-of-birth", "text": "8 March 1993"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Your income", "source": "You told Chat on 2 October 2026"}, "name": "use-income", "text": "£6,238 per year"},
+          {"type": "chat-saved-detail", "attributes": {"label": "Monthly rent", "source": "You told Chat on 2 October 2026"}, "name": "use-rent", "text": "£730"},
+          {"type": "chat-saved-detail", "attributes": {"label": "You have a disability and get", "source": "You told Chat on 14 August 2026"}, "name": "use-disability", "text": "£76.70 per week"}
+        ] },
+        {"type": "chat-question", "text": "Use my saved info", "when": {"any": [{"is": {"use-name": true}}, {"is": {"use-date-of-birth": true}}, {"is": {"use-income": true}}, {"is": {"use-rent": true}}, {"is": {"use-disability": true}}]}},
+        {"type": "chat-question", "text": "Don’t use my saved info", "when": {"all": [{"any": [{"missing": "use-name"}, {"is": {"use-name": false}}]}, {"any": [{"missing": "use-date-of-birth"}, {"is": {"use-date-of-birth": false}}]}, {"any": [{"missing": "use-income"}, {"is": {"use-income": false}}]}, {"any": [{"missing": "use-rent"}, {"is": {"use-rent": false}}]}, {"any": [{"missing": "use-disability"}, {"is": {"use-disability": false}}]}]}},
+        {"type": "group", "when": {"any": [{"is": {"use-name": true}}, {"is": {"use-date-of-birth": true}}, {"is": {"use-income": true}}, {"is": {"use-rent": true}}, {"is": {"use-disability": true}}]}, "children": [
+          {"type": "chat-answer", "children": [
+            {"type": "text", "text": "Thanks. I’ll use what you chose to work out how your Universal Credit could change once your partner moves out."}
+          ] },
+          {"type": "chat-answer", "children": [
+            {"type": "text", "text": "When do you think they’ll move out? If you’re not sure yet, tell me roughly when."}
+          ] }
+        ] },
+        {"type": "group", "when": {"all": [{"any": [{"missing": "use-name"}, {"is": {"use-name": false}}]}, {"any": [{"missing": "use-date-of-birth"}, {"is": {"use-date-of-birth": false}}]}, {"any": [{"missing": "use-income"}, {"is": {"use-income": false}}]}, {"any": [{"missing": "use-rent"}, {"is": {"use-rent": false}}]}, {"any": [{"missing": "use-disability"}, {"is": {"use-disability": false}}]}]}, "children": [
+          {"type": "chat-answer", "children": [
+            {"type": "text", "text": "That’s fine. I’ll ask you for what I need as we go."}
+          ] },
+          {"type": "chat-answer", "children": [
+            {"type": "text", "text": "First, how much do you earn a year, before tax?"}
+          ] }
+        ] },
+        {"type": "chat-input", "slot": "footer", "children": [
+          {"type": "menu-button-item", "attributes": {"destructive": true, "icon": "delete"}, "text": "Clear chat", "action": {"go": "chat", "history": "replace"}},
+          {"type": "menu-button-item", "text": "Privacy notice"},
+          {"type": "menu-button-item", "text": "About"},
+          {"type": "menu-button-item", "text": "Give feedback"}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "settings": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Settings", "large-title": true}},
+        {"type": "grouped-list", "attributes": {"footer": "You might need to sign in again to manage your GOV.UK One Login details."}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "information", "description": "test@example.com"}, "text": "Your GOV.UK One Login"},
+          {"type": "grouped-list-row", "attributes": {"type": "link", "href": "https://home.account.gov.uk"}, "text": "Manage your GOV.UK One Login"}
+        ] },
+        {"type": "grouped-list", "children": [
+          {"type": "grouped-list-row", "text": "Your accounts"}
+        ] },
+        {"type": "grouped-list", "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "count", "detail": "2", "unread": true}, "text": "Messages"}
+        ] },
+        {"type": "grouped-list", "attributes": {"footer": "You can share statistics about how you use the GOV.UK app so we can make improvements to it. We will not use these statistics to directly identify you. Read more about this in the privacy notice."}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "detail": "Off"}, "text": "Notifications"},
+          {"type": "grouped-list-row", "text": "Face ID", "action": {"go": "face-id"}},
+          {"type": "grouped-list-row", "attributes": {"type": "toggle", "checked": true}, "name": "statistics", "text": "Share app usage statistics"}
+        ] },
+        {"type": "grouped-list", "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "information", "detail": "1.2.3 (123)"}, "text": "App version number"},
+          {"type": "grouped-list-row", "attributes": {"type": "link", "href": "https://www.gov.uk"}, "text": "Help and feedback"}
+        ] },
+        {"type": "grouped-list", "attributes": {"title": "Privacy and legal"}, "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "link", "href": "https://www.gov.uk"}, "text": "Privacy notice"},
+          {"type": "grouped-list-row", "attributes": {"type": "link", "href": "https://www.gov.uk"}, "text": "Accessibility statement"},
+          {"type": "grouped-list-row", "text": "Open source licences"},
+          {"type": "grouped-list-row", "attributes": {"type": "link", "href": "https://www.gov.uk"}, "text": "Terms and conditions"},
+          {"type": "grouped-list-row", "text": "Your app data", "action": {"go": "your-app-data"}}
+        ] },
+        {"type": "grouped-list", "children": [
+          {"type": "grouped-list-row", "attributes": {"type": "detail", "destructive": true}, "text": "Sign out", "action": {"go": "sign-out", "history": "present"}}
+        ] },
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings", "selected": true}, "text": "Settings", "action": {"tab": "settings"}}
+        ] }
+      ]
+    },
+    "face-id": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Face ID", "large-title": true, "back": true}},
+        {"type": "text", "text": "If you have Face ID turned on, you’ll be able to use your face to unlock the app."},
+        {"type": "text", "text": "If you do not want to use Face ID, you can use your phone’s passcode instead."},
+        {"type": "text", "text": "Anyone who can unlock your phone with their face or with your phone’s passcode might be able to access your app."},
+        {"type": "text", "text": "You can turn off Face ID at any time."},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Change Face ID settings"}
+        ] }
+      ]
+    },
+    "sign-out": {
+      "attributes": {"background": "modal"},
+      "components": [
+        {"type": "nav-bar", "children": [
+          {"type": "nav-bar-item", "attributes": {"icon": "close"}, "text": "Close", "action": "back"}
+        ] },
+        {"type": "heading", "attributes": {"level": "1", "size": "title-1"}, "text": "Are you sure you want to sign out?"},
+        {"type": "text", "text": "If you’re using Face ID or Touch ID to unlock the app, this will be turned off. You can turn it on again the next time you sign in."},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "attributes": {"variant": "destructive"}, "text": "Sign out", "action": {"go": "signed-out", "history": "reset"}},
+          {"type": "button", "attributes": {"variant": "grouped-secondary"}, "text": "Cancel", "action": "back"}
+        ] }
+      ]
+    },
+    "signed-out": {
+      "attributes": {"background": "modal"},
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "align": "center"}, "text": "You’ve signed out"},
+        {"type": "text", "attributes": {"align": "center"}, "text": "You need to sign in again to use the app"},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Sign in with GOV.UK One Login", "action": {"go": "settings", "history": "reset"}}
+        ] }
+      ]
+    },
+    "your-app-data": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Your app data", "large-title": true, "back": true}},
+        {"type": "text", "text": "We store a small amount of data about you to improve your experience in the app, like:"},
+        {"type": "bulleted-list", "attributes": {"spacing": "compact"}, "children": [
+          {"type": "bulleted-list-item", "text": "your notification settings"},
+          {"type": "bulleted-list-item", "text": "a unique ID for this app (Push ID)"}
+        ] },
+        {"type": "text", "text": "This does not include any other information you have shared with us or with other government services."},
+        {"type": "text", "text": "You can ask us to delete your data at any time. Read more about this in the privacy notice."},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Request data"}
+        ] }
+      ]
+    }
+  }
+}

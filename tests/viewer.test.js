@@ -55,10 +55,10 @@ test('serves every file the viewer keeps for use offline', async () => {
   }
 })
 
-test('the schema\'s own examples are public, as templates', async () => {
+test('this site\'s copies of the schema\'s examples are what the viewer gets', async () => {
   const response = await fetch(`${base}/prototypes/app.json`)
   assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), JSON.parse(readFileSync(`${SCHEMA}prototypes/app.json`, 'utf8')))
+  assert.equal(await response.text(), readFileSync(`${ROOT}templates/app.json`, 'utf8'))
 })
 
 test('serves nothing of the packages but what the viewer reads', async () => {

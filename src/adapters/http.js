@@ -16,11 +16,15 @@ import { createServer } from 'node:http'
  * like, and a search engine is how strangers would find one.
  *
  * No referrer is sent, as an invitation's address is a secret.
+ *
+ * The one inline script allowed is GOV.UK Frontend's, by its hash, which its
+ * documentation gives: it marks the page as having JavaScript. A test fails
+ * if the built site has any other, or this one changes.
  */
 export const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'none'",
-    "script-src 'self'",
+    "script-src 'self' 'sha256-GUQ5ad8JK5KmEWmROf3LZd9ge94daqNvd8xy9YS1iDw='",
     "style-src 'self'",
     "img-src 'self'",
     "font-src 'self'",

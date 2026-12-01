@@ -1,0 +1,188 @@
+# Instructions for agents
+
+You're helping a designer prototype a journey through the GOV.UK app. A prototype is one JSON file, written in the [GOV.UK app prototype schema](https://alphagov.github.io/govuk-mobile-prototype-schema/). This site checks it, keeps every version, and shows it in a viewer that looks and behaves like the app, to anyone the designer invites.
+
+Every address here is on this site: the one you read this from.
+
+## Rules
+
+- **Synthetic data only.** Never put a real person's name, address, number or any other detail in a prototype, even if the designer gives you one. Make up details that look real.
+- **Keep the token secret.** It lets you save prototypes as the designer. Send it only in the `Authorization` header to this site. Never put it in a prototype, a file, a commit or a message.
+- **Start from a template**, never a blank prototype, and change it.
+- **Save the same prototype again when you change it.** Keep its id, and send each change as a new version, so the designer's links keep working.
+- **Use only what the schema has.** Every component a prototype uses is one from the [component library](https://alphagov.github.io/govuk-mobile-prototype-components/). If you need something it hasn't got, a custom component can fill the gap: the schema says how.
+
+## What you need
+
+A token, from the designer. They get it from whoever runs this site. Send it with every request to `/api/`:
+
+```text
+Authorization: Bearer <token>
+```
+
+## 1. Start from a template
+
+The templates are listed at `/templates.json`, each with its `name`, `title`, and where its JSON is.
+
+```http
+GET /templates.json
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[{ "name": "app", "title": "The GOV.UK app: Home, Chat and Settings", "json": "/prototypes/app.json", … }]
+```
+
+Get the one to start from:
+
+```http
+GET /prototypes/app.json
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "version": "0", "id": "app", "title": "The GOV.UK app: Home, Chat and Settings", … }
+```
+
+Change it as the designer asks: its `title` first, then its screens.
+
+## 2. Save it
+
+Send the whole prototype. The first time, `POST` it:
+
+```http
+POST /api/prototypes
+Authorization: Bearer <token>
+Content-Type: application/json
+
+<prototype>
+```
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+
+{ "id": "<id>", "version": 1 }
+```
+
+Keep the `id`. It's how you save it again, and how the designer's links find it.
+
+## 3. Fix what's wrong
+
+The site checks every prototype exactly as the viewer will, and keeps nothing that doesn't pass. If anything's wrong, you get a `422` and every error, each saying where it is, as a path into the JSON, and what's wrong:
+
+```http
+POST /api/prototypes
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "version": "0", "id": "hello", "title": "Hello" }
+```
+
+```http
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json
+
+{ "errors": ["/: missing required property \"start\"", "/: missing required property \"screens\""] }
+```
+
+Fix each one, and save again. Nothing was kept, so nothing needs undoing.
+
+## 4. Save each change
+
+`PUT` the whole prototype, changed, to its id. Each save is a new version, and the latest is what people see:
+
+```http
+PUT /api/prototypes/<id>
+Authorization: Bearer <token>
+Content-Type: application/json
+
+<prototype>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "id": "<id>", "version": 2 }
+```
+
+The designer's prototypes, newest first:
+
+```http
+GET /api/prototypes
+Authorization: Bearer <token>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[{ "id": "<id>", "version": 2, "title": "…", "savedAt": "…" }]
+```
+
+## 5. Share it
+
+To let anyone see it, the designer too, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version, without an account. Give it a `label`, so the designer can tell their invitations apart, and an `endsAt` if it should stop working, within a year:
+
+```http
+POST /api/prototypes/<id>/invitations
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "label": "User research", "endsAt": "<ends>" }
+```
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+
+{ "url": "…/invitations/…", "invitation": { "id": "<invitation>", "label": "User research", "live": true, … } }
+```
+
+The `url` is shown only now: the site keeps no copy it can show again. Give it to the designer straight away. If it's lost, make another.
+
+A prototype's invitations, and whether each still works:
+
+```http
+GET /api/prototypes/<id>/invitations
+Authorization: Bearer <token>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[{ "id": "<invitation>", "label": "User research", "live": true, … }]
+```
+
+To stop one working, at once:
+
+```http
+DELETE /api/prototypes/<id>/invitations/<invitation>
+Authorization: Bearer <token>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "id": "<invitation>", "live": false, "withdrawnAt": "…", … }
+```
+
+## When something goes wrong
+
+Every error comes with `{ "errors": [...] }`, saying what to do.
+
+| Status | What it means |
+|---|---|
+| `401` | No token, or one this site didn't make. Ask the designer for theirs |
+| `404` | No such prototype or invitation of the designer's. Check the id |
+| `405` | That address doesn't take that method. The `Allow` header lists what it does |
+| `413` | Too big. A prototype may be at most 5MB, mostly its custom components' images |
+| `415` | Send JSON, with `Content-Type: application/json` |
+| `422` | Something's wrong with what you sent. Fix each error, and send it again |

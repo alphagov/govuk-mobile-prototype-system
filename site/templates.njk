@@ -1,0 +1,19 @@
+---
+layout: page
+title: Templates
+description: Working copies of the GOV.UK app, to start a prototype from.
+---
+
+<p class="govuk-body">Start a prototype from one of these, never a blank page. Each is a working copy of part of the app. Open it to try it, or ask your agent to start from it: it's listed for agents at <a class="govuk-link" href="/templates.json">/templates.json</a>.</p>
+
+<dl class="govuk-summary-list">
+  {% for template in templates %}
+  <div class="govuk-summary-list__row">
+    <dt class="govuk-summary-list__key">{{ template.title }}</dt>
+    <dd class="govuk-summary-list__value">{{ template.screens }} {{ 'screen' if template.screens == 1 else 'screens' }}. Its name is <code>{{ template.name }}</code>.</dd>
+    <dd class="govuk-summary-list__actions">
+      <a class="govuk-link" href="{{ template.viewer }}">Open<span class="govuk-visually-hidden"> {{ template.title }}</span></a>
+    </dd>
+  </div>
+  {% endfor %}
+</dl>

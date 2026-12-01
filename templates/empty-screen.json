@@ -1,0 +1,41 @@
+{
+  "version": "0",
+  "id": "empty-screen",
+  "title": "An empty screen, with a title, some text and the tab bar",
+  "start": "home",
+  "screens": {
+    "home": {
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Home"},
+        {"type": "text", "text": "Example text. Replace it with what this screen shows."},
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home", "selected": true}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ]}
+      ]
+    },
+    "chat": {
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Chat"},
+        {"type": "text", "text": "Example text. Replace it with what this screen shows."},
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble", "selected": true}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings"}, "text": "Settings", "action": {"tab": "settings"}}
+        ]}
+      ]
+    },
+    "settings": {
+      "components": [
+        {"type": "heading", "attributes": {"level": "1", "size": "large-title"}, "text": "Settings"},
+        {"type": "text", "text": "Example text. Replace it with what this screen shows."},
+        {"type": "tab-bar", "children": [
+          {"type": "tab-bar-item", "attributes": {"icon": "home"}, "text": "Home", "action": {"tab": "home"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "chat_bubble"}, "text": "Chat", "action": {"tab": "chat"}},
+          {"type": "tab-bar-item", "attributes": {"icon": "settings", "selected": true}, "text": "Settings", "action": {"tab": "settings"}}
+        ]}
+      ]
+    }
+  }
+}

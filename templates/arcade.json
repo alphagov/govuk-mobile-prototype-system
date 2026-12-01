@@ -1,0 +1,49 @@
+{
+  "version": "0",
+  "id": "arcade",
+  "title": "Sky hopper: a custom component",
+  "start": "name",
+  "screens": {
+    "name": {
+      "note": "The game on the next screen is this prototype's own custom component, in HTML, CSS and JavaScript, run in a sandboxed frame.",
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Sky hopper", "large-title": true}},
+        {"type": "text", "text": "Tap to hop through the gaps. Your score comes back to the prototype when the game ends."},
+        {"type": "text", "attributes": {"size": "subheadline", "colour": "secondary"}, "text": "High score: {{ high-score }}", "when": {"present": "high-score"}},
+        {"type": "text-field", "attributes": {"label": "Your name"}, "name": "player"},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Play", "action": {"go": "play"}}
+        ]}
+      ]
+    },
+    "play": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Sky hopper", "back": true}},
+        {"type": "custom", "component": "sky-hopper", "attributes": {"player": "{{ player }}", "best": "{{ high-score }}"}, "name": "score", "values": {"best": "high-score"}, "action": {"go": "result"},
+          "note": "Given the name typed on the last screen as `player`, and the high score as `best`. When a game ends it sends the score, kept as `score`. Submit score sends a better high score as `best`, kept as `high-score`, then presses its action, going to the result. The high score lasts until the prototype is opened again."}
+      ]
+    },
+    "result": {
+      "components": [
+        {"type": "nav-bar", "attributes": {"title": "Your score", "back": true}},
+        {"type": "heading", "attributes": {"level": "2"}, "text": "{{ player }} scored {{ score }}", "when": {"present": "player"}},
+        {"type": "heading", "attributes": {"level": "2"}, "text": "You scored {{ score }}", "when": {"missing": "player"}},
+        {"type": "text", "text": "High score: {{ high-score }}"},
+        {"type": "text", "text": "The scores came out of the sandbox as values, like a field's, so any screen can show them or test them."},
+        {"type": "button-stack", "slot": "footer", "children": [
+          {"type": "button", "text": "Play again", "action": {"go": "play"}}
+        ]}
+      ]
+    }
+  },
+  "custom-components": {
+    "sky-hopper": {
+      "html": "<!--\n  Sky hopper: tap to hop, and get through the gaps. A prototype's own\n  component, run in a sandboxed frame, with its own picture, plane.svg. It reads `player` and the\n  high score, `best`, from its attributes. It sends its score as its value\n  when a game ends, and when the score is submitted, sends a new high score\n  as `best`, then presses its action.\n-->\n<div class=\"hopper\">\n  <canvas role=\"img\" aria-label=\"Sky hopper. Tap or press space to hop.\" tabindex=\"0\"></canvas>\n  <div class=\"hopper__over\" hidden>\n    <img class=\"hopper__plane\" src=\"plane.svg\" alt=\"\">\n    <p class=\"hopper__title\"></p>\n    <p class=\"hopper__best\"></p>\n    <button class=\"hopper__submit\" type=\"button\">Submit score</button>\n    <p>Or tap the game to play again</p>\n  </div>\n</div>\n",
+      "css": ".hopper { position: relative; margin: 0 var(--app-space-medium, 16px); border-radius: 12px; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }\n.hopper canvas { display: block; width: 100%; height: 440px; }\n.hopper__over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 16px; }\n.hopper__over[hidden] { display: none; }\n.hopper__title { font-size: var(--app-font-title-2-size); font-weight: var(--app-font-title-2-weight); }\n.hopper__submit { justify-self: center; min-height: var(--app-size-touch-target, 44px); padding: 0 24px; border-radius: var(--app-radius-capsule, 999px); background: var(--app-surface-button-primary); color: var(--app-text-button-primary); font-weight: 600; cursor: pointer; }\n.hopper__plane { justify-self: center; width: 64px; height: 48px; }\n",
+      "js": "const canvas = document.querySelector('.hopper canvas')\nconst over = document.querySelector('.hopper__over')\nconst context = canvas.getContext('2d')\nconst player = () => component.attributes.player || 'You'\n// The plane: one of the component's own images, drawn on the canvas.\nconst plane = new Image()\nplane.src = component.images['plane.svg']\n\n// The app's colours, resolved from its tokens, so it follows light and dark.\nconst probe = document.createElement('span')\ndocument.querySelector('.hopper').append(probe)\nconst colour = token => { probe.style.color = `var(${token})`; return getComputedStyle(probe).color }\nlet colours\nconst readColours = () => colours = {\n  sky: colour('--app-surface-list'),\n  column: colour('--app-surface-button-primary'),\n  text: colour('--app-text-primary'),\n  quiet: colour('--app-text-secondary'),\n}\n\nconst GRAVITY = 1500, HOP = -460, SPEED = 150, GAP = 150, WIDTH = 56, EVERY = 1.5\n// The high score the prototype holds, given as `best`. A better one is\n// sent back as `best` when the score is submitted, not as the game ends: the\n// prototype then draws this screen again, which would restart the game.\nconst stored = () => Number(component.attributes.best) || 0\nlet width, height, game, best = stored(), last\n\nfunction size() {\n  const scale = devicePixelRatio || 1\n  width = canvas.clientWidth\n  height = canvas.clientHeight\n  canvas.width = width * scale\n  canvas.height = height * scale\n  context.setTransform(scale, 0, 0, scale, 0, 0)\n}\n\nfunction reset() {\n  game = { state: 'ready', y: height / 2, velocity: 0, columns: [], until: 0.6, score: 0 }\n  over.hidden = true\n}\n\nfunction hop() {\n  if (game.state === 'over') { reset(); return }\n  if (game.state === 'ready') game.state = 'playing'\n  game.velocity = HOP\n}\n\nfunction end() {\n  game.state = 'over'\n  const beaten = game.score > best\n  best = Math.max(best, game.score)\n  component.send(game.score)\n  over.querySelector('.hopper__title').textContent = `${player()} scored ${game.score}`\n  over.querySelector('.hopper__best').textContent = beaten && game.score > 0 ? 'A new high score!' : `High score: ${best}`\n  over.hidden = false\n  canvas.setAttribute('aria-label', `Game over. ${player()} scored ${game.score}.`)\n}\n\nfunction step(seconds) {\n  if (game.state !== 'playing') return\n  game.velocity += GRAVITY * seconds\n  game.y += game.velocity * seconds\n  game.until -= seconds\n  if (game.until <= 0) {\n    game.until = EVERY\n    const top = 40 + Math.random() * (height - GAP - 80)\n    game.columns.push({ x: width, top, passed: false })\n  }\n  const x = width * 0.3, r = 14\n  for (const column of game.columns) {\n    column.x -= SPEED * seconds\n    if (!column.passed && column.x + WIDTH < x - r) { column.passed = true; game.score += 1 }\n    const across = x + r > column.x && x - r < column.x + WIDTH\n    const outside = game.y - r < column.top || game.y + r > column.top + GAP\n    if (across && outside) return end()\n  }\n  game.columns = game.columns.filter(column => column.x + WIDTH > 0)\n  if (game.y + r > height || game.y - r < 0) end()\n}\n\nfunction draw() {\n  context.fillStyle = colours.sky\n  context.fillRect(0, 0, width, height)\n  context.fillStyle = colours.column\n  for (const column of game.columns) {\n    context.beginPath()\n    context.roundRect(column.x, -8, WIDTH, column.top + 8, 8)\n    context.roundRect(column.x, column.top + GAP, WIDTH, height - column.top - GAP + 8, 8)\n    context.fill()\n  }\n  // The plane, tilted as it rises and falls.\n  const x = width * 0.3\n  context.save()\n  context.translate(x, game.y)\n  context.rotate(Math.max(-0.5, Math.min(0.8, game.velocity / 900)))\n  if (plane.complete && plane.naturalWidth) context.drawImage(plane, -20, -15, 40, 30)\n  context.restore()\n\n  context.fillStyle = colours.text\n  context.textAlign = 'center'\n  context.font = '700 40px system-ui, -apple-system, sans-serif'\n  if (game.state !== 'over') context.fillText(String(game.score), width / 2, 64)\n  if (game.state === 'ready') {\n    context.font = '600 17px system-ui, -apple-system, sans-serif'\n    context.fillText(`Tap to hop, ${player()}`, width / 2, height / 2 + 64)\n  }\n}\n\nfunction frame(now) {\n  const seconds = last === undefined ? 0 : Math.min((now - last) / 1000, 1 / 20)\n  last = now\n  step(seconds)\n  draw()\n  requestAnimationFrame(frame)\n}\n\ncanvas.addEventListener('pointerdown', event => { event.preventDefault(); hop() })\ncanvas.addEventListener('keydown', event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); hop() } })\nover.addEventListener('pointerdown', event => { if (!event.target.closest('button')) hop() })\nover.querySelector('.hopper__submit').addEventListener('click', () => {\n  if (best > stored()) component.send(best, 'best')\n  component.press()\n})\ncomponent.onAttributes(() => draw())\nmatchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColours)\n\nreadColours()\nsize()\nreset()\nnew ResizeObserver(size).observe(canvas)\nrequestAnimationFrame(frame)\n",
+      "images": {
+        "plane.svg": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCAzNiI+PHBhdGggZD0iTTMgMTcgTDQ1IDMgTDMwIDMzIEwyMiAyMSBaIiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9IiMxZDcwYjgiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTIyIDIxIEw0NSAzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDcwYjgiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIyIDIxIEwyNCAzMCBMMzAgMzMgWiIgZmlsbD0iIzhlYjhkYyIgc3Ryb2tlPSIjMWQ3MGI4IiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4="
+      }
+    }
+  }
+}

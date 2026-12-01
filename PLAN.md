@@ -175,8 +175,12 @@ Each step is one pull request, reviewed before the next.
 4. Designers signing in, and private prototypes.
 5. Invitations: making, opening and withdrawing them. Done, through the API,
    until designers can sign in to the site.
-6. The site: getting started, building, templates.
-7. The agent instructions and skills, with Shaun.
+6. The site: getting started, building, templates. Built, with the
+   templates from the schema's examples; getting started stays thin until
+   it's agreed how this sits with the component library's HTML starter.
+7. The agent instructions and skills, with Shaun. The instructions are
+   built, at `/agents.md`, and tested against the API; skills can build on
+   them.
 8. Hosting it somewhere real.
 
 ## Open questions

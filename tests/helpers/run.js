@@ -19,12 +19,13 @@ export function removeStore(name) {
 }
 
 /**
- * Starts `npm start` with these settings, on a free port. Returns its address
- * and a function that stops it.
+ * Starts the server, `npm run serve`, as `npm start` does once it's built the
+ * site, with these settings, on a free port. `npm test` builds the site
+ * first. Returns its address and a function that stops it.
  */
 export async function startServer(env) {
   // Its own process group, so stopping it stops npm and node alike.
-  const running = spawn('npm', ['start', '--silent'], { cwd: ROOT, env: { ...process.env, PORT: '0', ...env }, detached: true })
+  const running = spawn('npm', ['run', 'serve', '--silent'], { cwd: ROOT, env: { ...process.env, PORT: '0', ...env }, detached: true })
   const base = await new Promise((resolve, reject) => {
     let output = ''
     running.stdout.on('data', chunk => {
@@ -33,7 +34,7 @@ export async function startServer(env) {
       if (address) resolve(address[1])
     })
     running.stderr.on('data', chunk => { output += chunk })
-    running.on('exit', code => reject(new Error(`npm start stopped, with ${code}:\n${output}`)))
+    running.on('exit', code => reject(new Error(`npm run serve stopped, with ${code}:\n${output}`)))
   })
   return { base, stop: () => process.kill(-running.pid) }
 }

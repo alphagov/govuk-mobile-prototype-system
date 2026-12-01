@@ -46,8 +46,7 @@ a reason to stop and raise it.
 
 ## Dependencies
 
-None yet. The only ones allowed, which `tests/dependencies.test.js` holds
-to:
+The only ones allowed, which `tests/dependencies.test.js` holds to:
 
 - At runtime, `govuk-mobile-prototype-schema` (the viewer and the checker) and
   `govuk-mobile-prototype-components` (what the viewer draws with), each from
@@ -61,8 +60,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 - **No npm package at runtime.** Node's own modules, and the two libraries.
 - **No package's install script runs.** `.npmrc` sets `ignore-scripts`, so
   `npm install` and `npm ci` skip them, here and in CI.
-- **The server runs under `--permission`**: `npm start` lets it read only
-  `src/`, `public/` and the two libraries' packages, write nothing, and use
+- **The server runs under `--permission`**: `npm run serve` lets it read
+  only `src/`, the built site, `templates/` and the two libraries' packages, write nothing, and use
   the network, which is why it
   needs Node 26. Widening it is a decision for the owner. A test checks the
   flags.
@@ -87,7 +86,9 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
-| `public/` | The site, for now a placeholder page and `robots.txt` |
+| `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples |
+| `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
+| `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
 
@@ -123,9 +124,10 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
 With Node 26, as `.nvmrc` says: `nvm use`.
 
 ```
-npm install  # nothing yet, but install scripts never run
-npm start    # the server, at http://127.0.0.1:8002/
-npm test     # everything
+npm install  # install scripts never run
+npm start    # builds the site, then serves it, at http://127.0.0.1:8002/
+npm run serve # serves what's built, without building it
+npm test     # builds the site, then runs everything
 npm run token -- <email> [label]   # a token for a designer's agent
 ```
 
@@ -141,6 +143,10 @@ unless it says otherwise.
   then check its shape. Never assume valid JSON is the right shape.
 - **Every response carries a strict Content Security Policy**, set in one
   place no handler can bypass. No `unsafe-inline`, no inline script or style.
+  The one inline script allowed is GOV.UK Frontend's, by the hash its
+  documentation gives; `tests/site.test.js` fails if the built site has any
+  other, or any inline style or event handler. The viewer's pages are sent
+  the policy the viewer's page states.
 - **A secret is stored only as a hash**, compared in constant time. That
   includes invitation tokens, sign-in links and API tokens.
 - **Prototypes are never indexed.**

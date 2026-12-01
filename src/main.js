@@ -3,7 +3,8 @@
  * only place that reads its settings.
  *
  * `npm start` runs it under Node's permission model, allowed to read only
- * `src/`, `public/`, and the schema's and component library's packages, to
+ * `src/`, the built site in `_site/`, `templates/`, and the schema's and
+ * component library's packages, to
  * write nothing, and to use the network. SQLite isn't
  * held by the permission model, so the store keeps itself to its one file in
  * `data/`: see src/adapters/sqlite.js.
@@ -17,7 +18,7 @@
  * it's not set, it's the address it listens on. Cookies are sent only over
  * HTTPS when it's https.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { api } from './adapters/api.js'
@@ -68,7 +69,8 @@ const handleGuests = guests({
   now,
   secure: process.env.ORIGIN?.startsWith('https://') ?? false,
 })
-const site = await staticFiles(fileURLToPath(new URL('../public', import.meta.url)))
+const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))
+const templates = await staticFiles(fileURLToPath(new URL('../templates', import.meta.url)))
 const theViewer = await viewer({
   schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
@@ -82,6 +84,12 @@ const handle = request => {
   // A designer's prototype is behind an invitation. The schema's examples,
   // with names rather than ids, are the viewer's, and public.
   if (first === 'prototypes' && PROTOTYPE_ID.test(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
+  // This site's templates, public. The schema's own examples, served after
+  // them by the viewer's handler, are there for its offline cache, which
+  // keeps app.json and arcade.json; this site's copies of those come first.
+  if (first === 'prototypes' && /^[a-z][a-z0-9-]*\.json$/.test(second ?? '') && existsSync(new URL(`../templates/${second}`, import.meta.url))) {
+    return templates({ method: request.method, url: `/${second}` })
+  }
   if (theViewer.serves(pathname)) return theViewer.handle(request)
   return site(request)
 }

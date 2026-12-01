@@ -9,8 +9,8 @@ Prototypes are written in the
 and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
-So far it's a server with a placeholder page, an API that agents save
-prototypes to, and invitation links to share them. [PLAN.md](PLAN.md) says
+So far it's a site with templates and instructions for agents, an API that
+agents save prototypes to, invitation links to share them, and the viewer. [PLAN.md](PLAN.md) says
 what we're building and in what order. [AGENTS.md](AGENTS.md) says how it's
 built, and the rules for working on it.
 
@@ -20,7 +20,7 @@ You need Node 26, as `.nvmrc` says: `nvm use`.
 
 ```sh
 npm install
-npm start    # http://127.0.0.1:8002/
+npm start    # builds the site, then serves it, at http://127.0.0.1:8002/
 npm test
 ```
 
