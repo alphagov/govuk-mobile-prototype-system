@@ -6,7 +6,8 @@
 //
 // writes site/apple-touch-icon.png, which an iPhone asks for by that name,
 // and site/icons/icon-192.png and icon-512.png, which a prototype's own
-// manifest lists. tests/icons.test.js fails if they're not what this draws.
+// manifest lists. tests/icons.test.js fails if they're not what this draws:
+// their pixels, as each platform's zlib may compress them differently.
 //
 // Drawn with node:zlib alone: each pixel is sampled 4 by 4 times, to smooth
 // the edges, and written as a PNG with no transparency. The background fills
@@ -35,8 +36,11 @@ function white(x, y) {
   return outline || inside(x, y, 28, 46, 8, 3, 1.5)
 }
 
-/** The icon, `size` pixels square, as a PNG. */
-export function icon(size) {
+/**
+ * The icon's pixels, `size` square: each row a filter byte, 0, then red,
+ * green and blue for each pixel, as a PNG holds them before compression.
+ */
+export function pixels(size) {
   const samples = 4
   const rows = []
   for (let row = 0; row < size; row++) {
@@ -57,7 +61,11 @@ export function icon(size) {
     }
     rows.push(line)
   }
+  return Buffer.concat(rows)
+}
 
+/** The icon, `size` pixels square, as a PNG. */
+export function icon(size) {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(size, 0)
   header.writeUInt32BE(size, 4)
@@ -65,7 +73,7 @@ export function icon(size) {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.concat(rows), { level: 9 })),
+    chunk('IDAT', deflateSync(pixels(size), { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ])
 }

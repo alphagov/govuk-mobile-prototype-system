@@ -42,6 +42,9 @@ test('never runs a package\'s install scripts', () => {
 })
 
 test('runs the server under the permission model, reading only its code, the built site, its templates and the two libraries, writing nothing, and using the network', () => {
+  // exec, so the shell npm runs it in becomes the server, and a signal to
+  // stop reaches it, whichever shell that is.
+  assert.match(pkg.scripts.serve, /^exec node /)
   const flags = pkg.scripts.serve.split(/\s+/).filter(word => word.startsWith('--'))
   assert.deepEqual(flags, ['--permission', '--allow-net', '--allow-fs-read=./src', '--allow-fs-read=./_site', '--allow-fs-read=./templates', '--allow-fs-read=./node_modules/govuk-mobile-prototype-schema', '--allow-fs-read=./node_modules/govuk-mobile-prototype-components'])
 })
