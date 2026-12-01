@@ -32,3 +32,8 @@ jobs:
 
       - name: Test
         run: npm test
+
+      # The image a host runs, built as it would be, so a change that breaks
+      # it fails here.
+      - name: Build the image
+        run: docker build --tag govuk-mobile-prototype-system .

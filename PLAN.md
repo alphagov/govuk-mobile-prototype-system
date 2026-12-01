@@ -167,17 +167,15 @@ Each step is one pull request, reviewed before the next.
 1. The server skeleton: serving static files with the security headers,
    tests, CI.
 2. The viewer served from the pinned schema package, showing a template.
-   Built, against a package made locally from the schema's branches; it
-   merges once the schema has a release to pin.
+   Done, with the schema's v0.1.0 pinned.
 3. Saving: the API, versions, SQLite, and checking with the schema's own
-   checks. Built; the checks merge with the viewer, once the schema has a
-   release. Tokens are made
-   by `npm run token` until designers can sign in.
+   checks. Done. Tokens are made by `npm run token` until designers can
+   sign in.
 4. Designers signing in, and private prototypes.
 5. Invitations: making, opening and withdrawing them. Done, through the API,
    until designers can sign in to the site.
-6. The site: getting started, building, templates. Built, with the
-   templates from the schema's examples; getting started stays thin until
+6. The site: getting started, building, templates. Done, with templates of
+   its own in `templates/`; getting started stays thin until
    it's agreed how this sits with the component library's HTML starter.
 7. The agent instructions and skills, with Shaun. The instructions are
    built, at `/agents.md`, and tested against the API; skills can build on

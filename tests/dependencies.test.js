@@ -45,3 +45,11 @@ test('runs the server under the permission model, reading only its code, the bui
   const flags = pkg.scripts.serve.split(/\s+/).filter(word => word.startsWith('--'))
   assert.deepEqual(flags, ['--permission', '--allow-net', '--allow-fs-read=./src', '--allow-fs-read=./_site', '--allow-fs-read=./templates', '--allow-fs-read=./node_modules/govuk-mobile-prototype-schema', '--allow-fs-read=./node_modules/govuk-mobile-prototype-components'])
 })
+
+test('pins the component library the schema it pins is made for', () => {
+  // The server serves the library to the viewer itself, so it's a
+  // dependency here too, and must be the release the schema's viewer and
+  // checker were made with.
+  const schema = JSON.parse(read('node_modules/govuk-mobile-prototype-schema/package.json'))
+  assert.equal(pkg.dependencies['govuk-mobile-prototype-components'], schema.dependencies['govuk-mobile-prototype-components'])
+})
