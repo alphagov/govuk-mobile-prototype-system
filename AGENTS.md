@@ -112,9 +112,11 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
 - **An invitation is checked on every request**, so withdrawing one, or its
   ending, shuts people out at once. Withdrawn invitations are kept, marked,
   so the designer can see what was shared.
-- **Not yet checked against the schema.** That waits for the schema's own
-  checker, in a release: `check` in `src/main.js` checks nothing until then,
-  so this mustn't be deployed. A test is waiting for it.
+- **Checked with the schema's own checks**, `src/domain/check.js` in its
+  package, exactly as its viewer makes them, before anything is kept: the
+  schema, custom components and their images, and the bank's tables. What's
+  wrong comes back in the viewer's own words. `src/main.js` reads the
+  schema's files and the bank's tables from the package when it starts.
 
 ## Commands
 

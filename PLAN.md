@@ -168,8 +168,9 @@ Each step is one pull request, reviewed before the next.
 2. The viewer served from the pinned schema package, showing a template.
    Built, against a package made locally from the schema's branches; it
    merges once the schema has a release to pin.
-3. Saving: the API, versions, SQLite. Done, apart from checking against the
-   schema, which waits for the schema's checker in a release. Tokens are made
+3. Saving: the API, versions, SQLite, and checking with the schema's own
+   checks. Built; the checks merge with the viewer, once the schema has a
+   release. Tokens are made
    by `npm run token` until designers can sign in.
 4. Designers signing in, and private prototypes.
 5. Invitations: making, opening and withdrawing them. Done, through the API,

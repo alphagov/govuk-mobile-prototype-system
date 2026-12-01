@@ -2,12 +2,13 @@
 // made by `npm run token`, against the server as `npm start` runs it.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
 import { MAX_BYTES, MAX_DEPTH } from '../src/domain/prototype.js'
 import { storePath } from '../src/adapters/sqlite.js'
-import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 let running
@@ -65,7 +66,7 @@ test('gives every prototype an id of its own', async () => {
 })
 
 test('keeps the prototype exactly as it was sent', async () => {
-  const text = '{"title":"Spaced",   "version":"0", "screens":{}}\n'
+  const text = `{"version":"0",  "id":"hello", "title":"Spaced",   "start":"hello", "screens":${JSON.stringify(hello().screens)}}\n`
   const saved = await (await send('POST', api, { token: ada, body: text })).json()
   assert.equal(await (await send('GET', `${api}/${saved.id}`, { token: ada })).text(), text)
 })
@@ -131,9 +132,11 @@ test('says what\'s wrong with a prototype it won\'t keep', async () => {
   assert.deepEqual(await notText.json(), { errors: ["It isn't text in UTF-8"] })
 })
 
-test('keeps a prototype nested as deeply as it allows', async () => {
+test('lets a prototype nest as deeply as it allows, for the schema to check', async () => {
   const deepest = `${'{"a":'.repeat(MAX_DEPTH - 1)}{}${'}'.repeat(MAX_DEPTH - 1)}`
-  assert.equal((await send('POST', api, { token: ada, body: deepest })).status, 201)
+  const { errors } = await (await send('POST', api, { token: ada, body: deepest })).json()
+  assert.ok(errors.length > 0)
+  assert.ok(errors.every(error => !error.includes('nested')), errors.join('\n'))
 })
 
 test('takes only JSON', async () => {
@@ -207,4 +210,22 @@ test('keeps only a hash of each token, never the token', () => {
   assert.ok(!kept.includes(ada) && !kept.includes(grace))
 })
 
-test.todo('refuses a prototype the schema refuses, with the schema\'s own errors: needs the schema\'s checker (PLAN.md)')
+test('refuses a prototype the schema refuses, with the schema\'s own errors, and keeps nothing', async () => {
+  const app = JSON.parse(readFileSync(`${ROOT}node_modules/govuk-mobile-prototype-schema/prototypes/app.json`, 'utf8'))
+  const arcade = JSON.parse(readFileSync(`${ROOT}node_modules/govuk-mobile-prototype-schema/prototypes/arcade.json`, 'utf8'))
+  const before = (await (await send('GET', api, { token: ada })).json()).length
+  const refused = {
+    'against the schema': [{ ...hello(), start: 7 }, /^\/start: /],
+    'a custom component it hasn\'t got': [{ ...arcade, 'custom-components': {} }, /the prototype has no custom component called/],
+    'a table at another version': [{ ...app, uses: { ...app.uses, councils: '9' } }, /^bank\/councils\.json: the prototype uses version 9/],
+    'a table the bank hasn\'t got': [{ ...app, uses: { ...app.uses, weather: '0' } }, /There's no table called "weather" in the bank/],
+  }
+  for (const [what, [prototype, error]] of Object.entries(refused)) {
+    const response = await send('POST', api, { token: ada, body: prototype })
+    assert.equal(response.status, 422, what)
+    assert.match((await response.json()).errors[0], error, what)
+  }
+  assert.equal((await (await send('GET', api, { token: ada })).json()).length, before)
+  assert.equal((await send('POST', api, { token: ada, body: app })).status, 201, 'the schema\'s own example')
+  assert.equal((await send('POST', api, { token: ada, body: arcade })).status, 201, 'and the one with a custom component')
+})

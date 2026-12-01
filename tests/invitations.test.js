@@ -26,7 +26,7 @@ after(() => {
   removeStore(store)
 })
 
-const prototype = title => ({ version: '0', title, start: 'home', screens: { home: { components: [] } } })
+const prototype = title => ({ version: '0', id: 'hello', title, start: 'home', screens: { home: { components: [{ type: 'text', text: title }] } } })
 
 function call(method, path, token, body) {
   const headers = { Authorization: `Bearer ${token}` }

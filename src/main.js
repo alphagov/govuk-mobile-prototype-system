@@ -17,7 +17,9 @@
  * it's not set, it's the address it listens on. Cookies are sent only over
  * HTTPS when it's https.
  */
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { api } from './adapters/api.js'
 import { guests } from './adapters/guests.js'
 import { server } from './adapters/http.js'
@@ -36,11 +38,16 @@ const host = process.env.HOST ?? '127.0.0.1'
 const store = openStore(storePath(process.env.STORE ?? 'system.db'))
 const now = () => new Date().toISOString()
 
-// The schema's own checker goes here, once the schema has a release with it
-// (PLAN.md). Until then nothing is checked against the schema, so this must
-// not be deployed: a test that it refuses what the schema refuses is waiting
-// in tests/prototypes.test.js.
-const check = () => []
+// The schema's own checks, exactly as its viewer makes them, from the
+// schema's files and the bank's tables in its package.
+const schema = new URL('../node_modules/govuk-mobile-prototype-schema/', import.meta.url)
+const readJson = path => JSON.parse(readFileSync(new URL(path, schema), 'utf8'))
+const { validate, validateTable } = createChecker(SCHEMA_FILES.map(name => readJson(`schema/0/${name}.schema.json`)))
+const bank = Object.fromEntries(TABLES.map(name => [name, readJson(`bank/${name}.json`)]))
+const check = prototype => {
+  const errors = checkPrototype(prototype, validate)
+  return errors.length > 0 ? errors : checkTables(prototype, bank, validateTable)
+}
 
 const ports = { store, check, newId: newPrototypeId, newInvitationId, newToken, hash, now }
 
@@ -63,7 +70,7 @@ const handleGuests = guests({
 })
 const site = await staticFiles(fileURLToPath(new URL('../public', import.meta.url)))
 const theViewer = await viewer({
-  schema: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-schema', import.meta.url)),
+  schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
 })
 
