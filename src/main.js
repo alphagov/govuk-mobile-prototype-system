@@ -3,7 +3,8 @@
  * only place that reads its settings.
  *
  * `npm start` runs it under Node's permission model, allowed to read only
- * `src/` and `public/`, to write nothing, and to use the network. SQLite isn't
+ * `src/`, `public/`, and the schema's and component library's packages, to
+ * write nothing, and to use the network. SQLite isn't
  * held by the permission model, so the store keeps itself to its one file in
  * `data/`: see src/adapters/sqlite.js.
  *
@@ -23,9 +24,11 @@ import { server } from './adapters/http.js'
 import { hash, newInvitationId, newPrototypeId, newToken } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
+import { viewer } from './adapters/viewer.js'
 import { authenticate } from './use-cases/designers.js'
 import { invite, listInvitations, openInvitation, prototypeForGuest, withdraw } from './use-cases/invitations.js'
 import { createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
+import { PROTOTYPE_ID } from './domain/prototype.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
@@ -59,11 +62,20 @@ const handleGuests = guests({
   secure: process.env.ORIGIN?.startsWith('https://') ?? false,
 })
 const site = await staticFiles(fileURLToPath(new URL('../public', import.meta.url)))
+const theViewer = await viewer({
+  schema: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-schema', import.meta.url)),
+  library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
+})
 
 const handle = request => {
-  const [, first] = request.url.split(/[/?]/)
+  const { pathname } = new URL(request.url, 'http://localhost')
+  const [, first, second] = pathname.split('/')
   if (first === 'api') return handleApi(request)
-  if (first === 'invitations' || first === 'prototypes') return handleGuests(request)
+  if (first === 'invitations') return handleGuests(request)
+  // A designer's prototype is behind an invitation. The schema's examples,
+  // with names rather than ids, are the viewer's, and public.
+  if (first === 'prototypes' && PROTOTYPE_ID.test(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
+  if (theViewer.serves(pathname)) return theViewer.handle(request)
   return site(request)
 }
 

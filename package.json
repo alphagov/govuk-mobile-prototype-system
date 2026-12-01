@@ -12,7 +12,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "start": "node --permission --allow-net --allow-fs-read=./src --allow-fs-read=./public src/main.js",
+    "start": "node --permission --allow-net --allow-fs-read=./src --allow-fs-read=./public --allow-fs-read=./node_modules/govuk-mobile-prototype-schema --allow-fs-read=./node_modules/govuk-mobile-prototype-components src/main.js",
     "test": "node --test \"tests/**/*.test.js\"",
     "token": "node --permission --allow-fs-read=./src --allow-fs-read=./tools tools/token.js"
   }

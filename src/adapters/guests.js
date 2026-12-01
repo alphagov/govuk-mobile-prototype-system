@@ -41,7 +41,7 @@ export function guests({ openInvitation, prototypeForGuest, now, secure }) {
       return {
         status: 303,
         headers: {
-          Location: `/view/?prototype=${invitation.prototype}`,
+          Location: `/viewer/?prototype=${invitation.prototype}`,
           'Set-Cookie': cookie(invitation, name, now(), secure),
           ...NO_STORE,
         },

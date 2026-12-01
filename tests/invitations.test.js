@@ -74,7 +74,7 @@ test('the link lets anyone see the prototype, without an account, and takes the 
   const { url } = await invitation(ada, id)
   const { response, cookie } = await follow(url)
   assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), `/view/?prototype=${id}`)
+  assert.equal(response.headers.get('location'), `/viewer/?prototype=${id}`)
   assert.match(response.headers.get('set-cookie'), new RegExp(`^invitation-${id}=[A-Za-z0-9_-]{43}; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`))
 
   const seen = await guest(id, cookie)
@@ -192,12 +192,6 @@ test('a link that isn\'t an invitation is answered as one that\'s ended', async 
   assert.equal((await fetch(`${base}/prototypes/`)).status, 404)
   assert.equal((await fetch(`${base}/prototypes/hello.json`)).status, 404)
   assert.equal((await fetch(`${base}/prototypes/hello.json`, { method: 'POST' })).status, 405)
-})
-
-test('the page an invitation leads to is there', async () => {
-  const response = await fetch(`${base}/view/?prototype=pabcdefghijklmnopqrst`)
-  assert.equal(response.status, 200)
-  assert.match(await response.text(), /<script type="module" src="view.js"><\/script>/)
 })
 
 test('served over HTTPS, links start with its address, and the cookie goes only over HTTPS', async () => {

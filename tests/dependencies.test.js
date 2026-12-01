@@ -41,7 +41,7 @@ test('never runs a package\'s install scripts', () => {
   assert.match(read('.npmrc'), /^ignore-scripts=true$/m)
 })
 
-test('runs the server under the permission model, reading only what it serves, writing nothing, and using the network', () => {
+test('runs the server under the permission model, reading only its code, what it serves and the two libraries, writing nothing, and using the network', () => {
   const flags = pkg.scripts.start.split(/\s+/).filter(word => word.startsWith('--'))
-  assert.deepEqual(flags, ['--permission', '--allow-net', '--allow-fs-read=./src', '--allow-fs-read=./public'])
+  assert.deepEqual(flags, ['--permission', '--allow-net', '--allow-fs-read=./src', '--allow-fs-read=./public', '--allow-fs-read=./node_modules/govuk-mobile-prototype-schema', '--allow-fs-read=./node_modules/govuk-mobile-prototype-components'])
 })

@@ -62,7 +62,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 - **No package's install script runs.** `.npmrc` sets `ignore-scripts`, so
   `npm install` and `npm ci` skip them, here and in CI.
 - **The server runs under `--permission`**: `npm start` lets it read only
-  `src/` and `public/`, write nothing, and use the network, which is why it
+  `src/`, `public/` and the two libraries' packages, write nothing, and use
+  the network, which is why it
   needs Node 26. Widening it is a decision for the owner. A test checks the
   flags.
 - **`node:sqlite` doesn't obey the permission model.** It can open or create
@@ -84,8 +85,9 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, and invitations, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
+| `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
-| `public/` | The site, for now a placeholder page and `robots.txt`. `public/view/` stands in for the viewer until it's served here |
+| `public/` | The site, for now a placeholder page and `robots.txt` |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
 

@@ -166,6 +166,8 @@ Each step is one pull request, reviewed before the next.
 1. The server skeleton: serving static files with the security headers,
    tests, CI.
 2. The viewer served from the pinned schema package, showing a template.
+   Built, against a package made locally from the schema's branches; it
+   merges once the schema has a release to pin.
 3. Saving: the API, versions, SQLite. Done, apart from checking against the
    schema, which waits for the schema's checker in a release. Tokens are made
    by `npm run token` until designers can sign in.
