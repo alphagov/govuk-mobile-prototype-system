@@ -127,7 +127,7 @@ Content-Type: application/json
 
 ## 5. Share it
 
-To let anyone see it, the designer too, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version, without an account. Give it a `label`, so the designer can tell their invitations apart, and an `endsAt` if it should stop working, within a year:
+To let anyone see it, the designer too, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version, without an account. The link is the invitation: treat it as a secret, like the token. Give it a `label`, so the designer can tell their invitations apart, and an `endsAt` if it should stop working, within a year:
 
 ```http
 POST /api/prototypes/<id>/invitations
@@ -141,10 +141,12 @@ Content-Type: application/json
 HTTP/1.1 201 Created
 Content-Type: application/json
 
-{ "url": "…/invitations/…", "invitation": { "id": "<invitation>", "label": "User research", "live": true, … } }
+{ "url": "…/viewer/?prototype=…", "invitation": { "id": "<invitation>", "label": "User research", "live": true, … } }
 ```
 
 The `url` is shown only now: the site keeps no copy it can show again. Give it to the designer straight away. If it's lost, make another.
+
+On a phone, anyone with the link can add the prototype to their home screen, to open it like an app. The site's page `/home-screen/` says how.
 
 A prototype's invitations, and whether each still works:
 

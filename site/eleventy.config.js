@@ -21,6 +21,7 @@ export default async function (eleventyConfig) {
       navigation: [
         { text: 'Get started', href: '/get-started/' },
         { text: 'Templates', href: '/templates/' },
+        { text: 'On a phone', href: '/home-screen/' },
         { text: 'For agents', href: '/agents/' },
       ],
     },

@@ -1,5 +1,5 @@
 // Inviting people to see a prototype, as a designer's agent does it and as
-// the people invited follow the link: against the server as `npm start` runs
+// the viewer opens the link: against the server as `npm start` runs
 // it, with tokens from `npm run token`.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -44,21 +44,22 @@ async function invitation(token, id, asked = {}) {
   return response.json()
 }
 
-/** Follows an invitation's link as a browser would, keeping its cookie. */
-async function follow(url) {
-  const response = await fetch(url, { redirect: 'manual' })
-  const cookie = response.headers.get('set-cookie')
-  return { response, cookie: cookie?.split(';')[0] }
+/** An invitation's key, from its link. */
+function keyOf(url) {
+  return new URL(url).searchParams.get('prototype')
 }
 
-function guest(id, cookie) {
-  return fetch(`${base}/prototypes/${id}.json`, { headers: cookie ? { Cookie: cookie } : {} })
+/** What the viewer gets for an invitation's key: the prototype, from where it loads it. */
+function guest(key) {
+  return fetch(`${base}/prototypes/${key}.json`)
 }
+
+const madeUp = `k${'a'.repeat(52)}`
 
 test('makes an invitation, with a link to send that\'s shown only now', async () => {
   const id = await saved(ada)
   const made = await invitation(ada, id, { label: 'Research, 3 December', endsAt: '2027-01-01T00:00:00Z' })
-  assert.match(made.url, new RegExp(`^${base}/invitations/[A-Za-z0-9_-]{43}$`))
+  assert.match(made.url, new RegExp(`^${base}/viewer/\\?prototype=k[a-z2-7]{52}$`))
   assert.match(made.invitation.id, /^i[a-z2-7]{16}$/)
   assert.deepEqual({ ...made.invitation, id: undefined, createdAt: undefined }, {
     id: undefined, createdAt: undefined, label: 'Research, 3 December', endsAt: '2027-01-01T00:00:00.000Z', withdrawnAt: null, live: true,
@@ -66,60 +67,59 @@ test('makes an invitation, with a link to send that\'s shown only now', async ()
 
   const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
   assert.deepEqual(listed, [made.invitation])
-  assert.ok(!JSON.stringify(listed).includes(made.url.split('/').at(-1)))
+  assert.ok(!JSON.stringify(listed).includes(keyOf(made.url)))
 })
 
-test('the link lets anyone see the prototype, without an account, and takes the secret out of the address', async () => {
+test('the link opens the prototype in the viewer, for anyone, without an account', async () => {
   const id = await saved(ada, 'For research')
   const { url } = await invitation(ada, id)
-  const { response, cookie } = await follow(url)
-  assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), `/viewer/?prototype=${id}`)
-  assert.match(response.headers.get('set-cookie'), new RegExp(`^invitation-${id}=[A-Za-z0-9_-]{43}; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`))
+  assert.match(url, new RegExp(`^${base}/viewer/\\?prototype=k[a-z2-7]{52}$`))
+  assert.equal((await fetch(url)).status, 200)
 
-  const seen = await guest(id, cookie)
+  const seen = await guest(keyOf(url))
   assert.equal(seen.status, 200)
   assert.equal(seen.headers.get('cache-control'), 'no-store')
+  assert.equal(seen.headers.get('set-cookie'), null)
   assert.equal((await seen.json()).title, 'For research')
+})
+
+test('each invitation has a key of its own', async () => {
+  const id = await saved(ada)
+  const first = keyOf((await invitation(ada, id)).url)
+  const second = keyOf((await invitation(ada, id)).url)
+  assert.notEqual(first, second)
+  assert.ok(!first.includes(id) && !second.includes(id), 'the prototype\'s id isn\'t in its links')
 })
 
 test('people invited see the latest version as it\'s saved', async () => {
   const id = await saved(ada, 'First')
-  const { cookie } = await follow((await invitation(ada, id)).url)
+  const key = keyOf((await invitation(ada, id)).url)
   await call('PUT', `/${id}`, ada, prototype('Second'))
-  assert.equal((await (await guest(id, cookie)).json()).title, 'Second')
+  assert.equal((await (await guest(key)).json()).title, 'Second')
 })
 
-test('nobody sees a prototype without an invitation to it', async () => {
+test('nobody sees a designer\'s prototype without an invitation\'s key', async () => {
   const id = await saved(ada)
-  const other = await saved(ada)
-  const { cookie } = await follow((await invitation(ada, other)).url)
-  const [name, value] = cookie.split('=')
-
-  assert.equal((await guest(id)).status, 404)
-  assert.equal((await guest(id, `invitation-${id}=${value}`)).status, 404, 'another prototype\'s secret')
-  assert.equal((await guest(id, `invitation-${id}=${'a'.repeat(43)}`)).status, 404, 'a made-up secret')
-  assert.equal((await guest(id, `${name}=${value}`)).status, 404, 'a cookie for another prototype')
-  // The owner's own token isn't a way in here: they see it through the API.
-  assert.equal((await fetch(`${base}/prototypes/${id}.json`, { headers: { Authorization: `Bearer ${ada}` } })).status, 404)
+  assert.equal((await fetch(`${base}/prototypes/${id}.json`)).status, 404, 'by its id')
+  assert.equal((await fetch(`${base}/prototypes/${id}.json`, { headers: { Authorization: `Bearer ${ada}` } })).status, 404, 'by its id, with the designer\'s token')
+  assert.equal((await guest(madeUp)).status, 404, 'a made-up key')
+  const key = keyOf((await invitation(ada, id)).url)
+  assert.equal((await guest(key.toUpperCase())).status, 404, 'a key changed')
+  assert.equal((await guest(key.slice(0, -1))).status, 404, 'a key cut short')
 })
 
-test('withdrawing an invitation shuts people out at once, link and cookie alike', async () => {
+test('withdrawing an invitation shuts people out at once', async () => {
   const id = await saved(ada)
   const made = await invitation(ada, id)
-  const { cookie } = await follow(made.url)
+  const key = keyOf(made.url)
+  assert.equal((await guest(key)).status, 200)
 
   const response = await call('DELETE', `/${id}/invitations/${made.invitation.id}`, ada)
   assert.equal(response.status, 200)
   const withdrawn = await response.json()
   assert.equal(withdrawn.live, false)
   assert.match(withdrawn.withdrawnAt, /^\d{4}-/)
-
-  assert.equal((await guest(id, cookie)).status, 404)
-  const again = await follow(made.url)
-  assert.equal(again.response.status, 404)
-  assert.equal(again.cookie, undefined)
-  assert.match(await again.response.text(), /This invitation isn't open/)
+  assert.equal((await guest(key)).status, 404)
 
   const twice = await (await call('DELETE', `/${id}/invitations/${made.invitation.id}`, ada)).json()
   assert.equal(twice.withdrawnAt, withdrawn.withdrawnAt, 'withdrawing again changes nothing')
@@ -128,11 +128,10 @@ test('withdrawing an invitation shuts people out at once, link and cookie alike'
 test('an invitation ends when it says it will', async () => {
   const id = await saved(ada)
   const made = await invitation(ada, id, { endsAt: new Date(Date.now() + 1500).toISOString() })
-  const { cookie } = await follow(made.url)
-  assert.equal((await guest(id, cookie)).status, 200)
+  const key = keyOf(made.url)
+  assert.equal((await guest(key)).status, 200)
   await wait(1600)
-  assert.equal((await guest(id, cookie)).status, 404)
-  assert.equal((await follow(made.url)).response.status, 404)
+  assert.equal((await guest(key)).status, 404)
   assert.equal((await (await call('GET', `/${id}/invitations`, ada)).json())[0].live, false)
 })
 
@@ -141,7 +140,8 @@ test('withdrawing one invitation leaves the others open', async () => {
   const first = await invitation(ada, id, { label: 'Team' })
   const second = await invitation(ada, id, { label: 'Research' })
   await call('DELETE', `/${id}/invitations/${first.invitation.id}`, ada)
-  assert.equal((await guest(id, (await follow(second.url)).cookie)).status, 200)
+  assert.equal((await guest(keyOf(first.url))).status, 404)
+  assert.equal((await guest(keyOf(second.url))).status, 200)
   const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
   assert.deepEqual(listed.map(({ label, live }) => ({ label, live })), [{ label: 'Research', live: true }, { label: 'Team', live: false }])
 })
@@ -152,7 +152,7 @@ test('only a prototype\'s designer can invite people to it, list or withdraw its
   assert.equal((await call('POST', `/${id}/invitations`, grace, {})).status, 404)
   assert.equal((await call('GET', `/${id}/invitations`, grace)).status, 404)
   assert.equal((await call('DELETE', `/${id}/invitations/${made.invitation.id}`, grace)).status, 404)
-  assert.equal((await guest(id, (await follow(made.url)).cookie)).status, 200, 'still open')
+  assert.equal((await guest(keyOf(made.url))).status, 200, 'still open')
 
   const theirs = await saved(grace)
   assert.equal((await call('DELETE', `/${theirs}/invitations/${made.invitation.id}`, grace)).status, 404, 'an invitation to another prototype')
@@ -173,37 +173,33 @@ test('says what\'s wrong with an invitation it won\'t make', async () => {
   assert.deepEqual(await (await call('GET', `/${id}/invitations`, ada)).json(), [])
 })
 
-test('keeps only a hash of each invitation\'s secret', async () => {
+test('keeps only a hash of each invitation\'s key', async () => {
   const id = await saved(ada)
-  const { url } = await invitation(ada, id)
+  const key = keyOf((await invitation(ada, id)).url)
   const db = new DatabaseSync(storePath(store), { readOnly: true })
   const kept = JSON.stringify(db.prepare('SELECT * FROM invitations').all())
   db.close()
-  assert.ok(!kept.includes(url.split('/').at(-1)))
+  assert.ok(!kept.includes(key))
   assert.match(kept, /"hash":"[0-9a-f]{64}"/)
 })
 
-test('a link that isn\'t an invitation is answered as one that\'s ended', async () => {
-  for (const path of ['/invitations/', '/invitations/nonsense', `/invitations/${'a'.repeat(43)}`, `/invitations/${'a'.repeat(43)}/more`]) {
-    const response = await fetch(`${base}${path}`, { redirect: 'manual' })
-    assert.equal(response.status, 404, path)
-    assert.equal(response.headers.get('set-cookie'), null, path)
+test('answers nothing but a prototype at /prototypes/, and only to GET', async () => {
+  for (const path of ['/prototypes/', `/prototypes/${madeUp}`, `/prototypes/${madeUp}.json/more`, '/invitations/anything']) {
+    assert.equal((await fetch(`${base}${path}`)).status, 404, path)
   }
-  assert.equal((await fetch(`${base}/prototypes/`)).status, 404)
-  assert.equal((await fetch(`${base}/prototypes/hello.json`)).status, 404)
-  assert.equal((await fetch(`${base}/prototypes/hello.json`, { method: 'POST' })).status, 405)
+  const id = await saved(ada)
+  const key = keyOf((await invitation(ada, id)).url)
+  assert.equal((await fetch(`${base}/prototypes/${key}.json`, { method: 'POST' })).status, 405)
 })
 
-test('served over HTTPS, links start with its address, and the cookie goes only over HTTPS', async () => {
-  const secure = await startServer({ STORE: store, ORIGIN: 'https://prototypes.example.gov.uk/' })
+test('served at another address, links start with it', async () => {
+  const elsewhere = await startServer({ STORE: store, ORIGIN: 'https://prototypes.example.gov.uk/' })
   try {
     const id = await saved(ada)
-    const response = await fetch(`${secure.base}/api/prototypes/${id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${ada}`, 'Content-Type': 'application/json' }, body: '{}' })
+    const response = await fetch(`${elsewhere.base}/api/prototypes/${id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${ada}`, 'Content-Type': 'application/json' }, body: '{}' })
     const { url } = await response.json()
-    assert.match(url, /^https:\/\/prototypes\.example\.gov\.uk\/invitations\/[A-Za-z0-9_-]{43}$/)
-    const opened = await fetch(url.replace('https://prototypes.example.gov.uk', secure.base), { redirect: 'manual' })
-    assert.match(opened.headers.get('set-cookie'), /; Secure$/)
+    assert.match(url, /^https:\/\/prototypes\.example\.gov\.uk\/viewer\/\?prototype=k[a-z2-7]{52}$/)
   } finally {
-    secure.stop()
+    elsewhere.stop()
   }
 })

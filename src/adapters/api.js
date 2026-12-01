@@ -29,8 +29,8 @@ const MAX_INVITATION_BYTES = 4096
 
 /**
  * The API's handler. `authenticate(token)` finds the designer; the others are
- * the use cases, with their ports already given. `invitationUrl(token)` is the
- * link an invitation's token is sent in.
+ * the use cases, with their ports already given. `invitationUrl(key)` is the
+ * link an invitation's key is sent in.
  */
 export function api(useCases) {
   const { authenticate, invitationUrl } = useCases
@@ -77,7 +77,7 @@ export function api(useCases) {
         const result = useCases.invite(designer, id, asked)
         if (result.notFound) return notFound()
         if (result.errors) return json(422, { errors: result.errors })
-        return json(201, { url: invitationUrl(result.token), invitation: result.invitation })
+        return json(201, { url: invitationUrl(result.key), invitation: result.invitation })
       },
     },
     {

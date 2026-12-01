@@ -16,25 +16,45 @@
  * Its pages are sent that policy as their header, read from the page itself
  * so there's only one copy, with `frame-ancestors 'none'`, which a <meta>
  * tag can't say.
+ *
+ * Added to a phone's home screen, the viewer must open the prototype it was
+ * showing, not the viewer's default: its own manifest starts at `./`, so
+ * every icon would open the same thing, called "Prototypes". So the page for
+ * `?prototype=<name>` links to a manifest of its own,
+ * `manifest.webmanifest?prototype=<name>`: the viewer's, starting at that
+ * prototype, with an id of its own so a phone can have several, and named
+ * for the prototype's title. A designer's prototype's name is an
+ * invitation's key, so its title is given only for a live one. Only the manifest's
+ * link in the page changes; a test checks the page still has it.
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { staticFiles } from './static.js'
+
+/** The viewer page's link to its manifest, which a prototype's page points at its own. */
+const MANIFEST_LINK = '<link rel="manifest" href="manifest.webmanifest">'
+
+/** A prototype's name, in `?prototype=`: an id, or a template's name. */
+const NAME = /^[a-z][a-z0-9-]*$/
 
 /** The library's code, where the viewer loads it from: only its src/. */
 const LIBRARY = 'node_modules/govuk-mobile-prototype-components/src'
 
 /**
  * The handler, for the schema package at `schema` and the component library
- * at `library`, each a directory. Answers `undefined` for a path that isn't
- * the viewer's, so the caller can try another handler.
+ * at `library`, each a directory. `titleOf(name)` is the title of the
+ * prototype of that name, if there's one to be seen, or undefined.
  */
-export async function viewer({ schema, library }) {
+export async function viewer({ schema, library, titleOf }) {
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
   const mounts = [[LIBRARY, await staticFiles(join(library, 'src'))]]
   for (const directory of files) mounts.push([directory, await staticFiles(join(schema, directory))])
 
   const policy = await viewerPolicy(join(schema, 'viewer', 'index.html'))
+  const manifest = JSON.parse(await readFile(join(schema, 'viewer', 'manifest.webmanifest'), 'utf8'))
+  if (!(await readFile(join(schema, 'viewer', 'index.html'), 'utf8')).includes(MANIFEST_LINK)) {
+    throw new Error(`The viewer's page doesn't link its manifest as ${MANIFEST_LINK}`)
+  }
 
   return {
     /** Whether a path is one of the viewer's. */
@@ -47,6 +67,20 @@ export async function viewer({ schema, library }) {
       const answer = await files({ method: request.method, url: pathname.slice(directory.length + 1) })
       if (answer.status === 301) return { ...answer, headers: { ...answer.headers, Location: `/${directory}${answer.headers.Location}${search}` } }
       if (directory !== 'viewer') return answer
+
+      const name = new URLSearchParams(search).get('prototype')
+      const page = pathname === '/viewer/' || pathname === '/viewer/index.html'
+      if (answer.status === 200 && name && NAME.test(name)) {
+        if (page) {
+          const html = answer.body.toString('utf8').replace(MANIFEST_LINK, `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`)
+          return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': policy, 'Cache-Control': 'no-store' }, body: html }
+        }
+        if (pathname === '/viewer/manifest.webmanifest') {
+          const title = await titleOf(name)
+          const own = { ...manifest, id: `./?prototype=${name}`, start_url: `./?prototype=${name}`, ...(title ? { name: title, short_name: title } : {}) }
+          return { ...answer, headers: { ...answer.headers, 'Cache-Control': 'no-store' }, body: JSON.stringify(own) }
+        }
+      }
       return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': policy } }
     },
   }

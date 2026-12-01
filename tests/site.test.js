@@ -25,7 +25,7 @@ function pages() {
 }
 
 test('has its pages', async () => {
-  for (const [path, says] of [['/', /Prototype the GOV\.UK app/], ['/get-started/', /Get started/], ['/templates/', /Templates/], ['/agents/', /Instructions for agents/]]) {
+  for (const [path, says] of [['/', /Prototype the GOV\.UK app/], ['/get-started/', /Get started/], ['/templates/', /Templates/], ['/agents/', /Instructions for agents/], ['/home-screen/', /Add a prototype to your phone.s home screen/]]) {
     const response = await fetch(`${running.base}${path}`)
     assert.equal(response.status, 200, path)
     assert.match(await response.text(), says, path)

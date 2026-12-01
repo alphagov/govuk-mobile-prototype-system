@@ -15,8 +15,7 @@
  * STORE is the name of the store's file in `data/`, system.db if not set.
  * ORIGIN is the address people reach the site at, such as
  * https://prototypes.example.gov.uk, which invitation links start with. If
- * it's not set, it's the address it listens on. Cookies are sent only over
- * HTTPS when it's https.
+ * it's not set, it's the address it listens on.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -24,14 +23,14 @@ import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from
 import { api } from './adapters/api.js'
 import { guests } from './adapters/guests.js'
 import { server } from './adapters/http.js'
-import { hash, newInvitationId, newPrototypeId, newToken } from './adapters/secrets.js'
+import { hash, newInvitationId, newInvitationKey, newPrototypeId, newToken } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { authenticate } from './use-cases/designers.js'
-import { invite, listInvitations, openInvitation, prototypeForGuest, withdraw } from './use-cases/invitations.js'
+import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
-import { PROTOTYPE_ID } from './domain/prototype.js'
+import { INVITATION_KEY } from './domain/invitation.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
@@ -50,7 +49,7 @@ const check = prototype => {
   return errors.length > 0 ? errors : checkTables(prototype, bank, validateTable)
 }
 
-const ports = { store, check, newId: newPrototypeId, newInvitationId, newToken, hash, now }
+const ports = { store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, hash, now }
 
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
@@ -61,17 +60,26 @@ const handleApi = api({
   invite: (designer, id, asked) => invite(designer, id, asked, ports),
   listInvitations: (designer, id) => listInvitations(designer, id, ports),
   withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
-  invitationUrl: token => `${origin()}/invitations/${token}`,
+  invitationUrl: key => `${origin()}/viewer/?prototype=${key}`,
 })
-const handleGuests = guests({
-  openInvitation: token => openInvitation(token, ports),
-  prototypeForGuest: (id, tokens) => prototypeForGuest(id, tokens, ports),
-  now,
-  secure: process.env.ORIGIN?.startsWith('https://') ?? false,
-})
+const handleGuests = guests({ prototypeForKey: key => prototypeForKey(key, ports) })
 const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))
 const templates = await staticFiles(fileURLToPath(new URL('../templates', import.meta.url)))
+// A prototype's title, for its own manifest: a designer's through a live
+// invitation's key, a template's to anyone.
+const titleOf = name => {
+  let text
+  if (INVITATION_KEY.test(name)) text = prototypeForKey(name, ports)?.body
+  else {
+    const file = [new URL(`../templates/${name}.json`, import.meta.url), new URL(`prototypes/${name}.json`, schema)].find(existsSync)
+    if (file) text = readFileSync(file, 'utf8')
+  }
+  const title = text && JSON.parse(text).title
+  return typeof title === 'string' ? title : undefined
+}
+
 const theViewer = await viewer({
+  titleOf,
   schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
 })
@@ -80,10 +88,9 @@ const handle = request => {
   const { pathname } = new URL(request.url, 'http://localhost')
   const [, first, second] = pathname.split('/')
   if (first === 'api') return handleApi(request)
-  if (first === 'invitations') return handleGuests(request)
-  // A designer's prototype is behind an invitation. The schema's examples,
-  // with names rather than ids, are the viewer's, and public.
-  if (first === 'prototypes' && PROTOTYPE_ID.test(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
+  // A designer's prototype is behind an invitation's key. Templates and the
+  // schema's examples, with names, are public.
+  if (first === 'prototypes' && INVITATION_KEY.test(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
   // This site's templates, public. The schema's own examples, served after
   // them by the viewer's handler, are there for its offline cache, which
   // keeps app.json and arcade.json; this site's copies of those come first.

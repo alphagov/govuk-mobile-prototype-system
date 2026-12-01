@@ -137,9 +137,10 @@ Designers' prototypes are untrusted input, written by agents.
 - **A strict Content Security Policy on every response**, set where no
   handler can miss it. As a server, we can send it as a header, which GitHub
   Pages couldn't.
-- **Invitation tokens** are 128 bits from `node:crypto`. Only a hash of each
-  is stored, and they're compared in constant time. Opening a link sets a
-  cookie for that prototype, so the token doesn't stay in the address bar.
+- **Invitations are secret links.** Each is the viewer's address with a key
+  in it, 260 random bits from `node:crypto`, of its own for each invitation.
+  Only a hash of each is stored. No cookie: the key is in the address, so a
+  phone's home screen keeps it.
 - **Not indexed**: `noindex` on every prototype, and a `robots.txt`.
 - **Synthetic data only.** The skills tell agents this. Nothing can check it
   automatically, so the site says it where designers save.

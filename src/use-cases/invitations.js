@@ -4,28 +4,28 @@
  *
  * Ports:
  *
- * - `store`: where invitations are kept, each by its token's hash
- * - `newToken()`: a new random token, the secret in the link
+ * - `store`: where invitations are kept, each by its key's hash
+ * - `newInvitationKey()`: a new random key, the secret in the link
  * - `newInvitationId()`: a new invitation's id
- * - `hash(token)`: the hash it's kept and found by
+ * - `hash(key)`: the hash it's kept and found by
  * - `now()`: the time, as an ISO 8601 string
  *
- * A token is never kept, only its hash, so the link is shown once.
+ * A key is never kept, only its hash, so the link is shown once.
  * Withdrawing an invitation keeps it, marked withdrawn, so its designer can
  * see what was shared, and when.
  */
-import { isLive, readInvitation } from '../domain/invitation.js'
+import { INVITATION_KEY, isLive, readInvitation } from '../domain/invitation.js'
 
 /** Makes an invitation to one of the designer's prototypes. */
-export function invite(designer, prototype, asked, { store, newToken, newInvitationId, hash, now }) {
+export function invite(designer, prototype, asked, { store, newInvitationKey, newInvitationId, hash, now }) {
   if (!isTheirs(designer, prototype, store)) return { notFound: true }
   const time = now()
   const read = readInvitation(asked, time)
   if (read.errors) return read
-  const token = newToken()
+  const key = newInvitationKey()
   const invitation = { id: newInvitationId(), prototype, ...read.invitation, createdAt: time, withdrawnAt: null }
-  store.addInvitation({ ...invitation, hash: hash(token) })
-  return { invitation: shown(invitation, time), token }
+  store.addInvitation({ ...invitation, hash: hash(key) })
+  return { invitation: shown(invitation, time), key }
 }
 
 /** The invitations to one of the designer's prototypes, newest first. */
@@ -46,23 +46,15 @@ export function withdraw(designer, prototype, id, { store, now }) {
 }
 
 /**
- * The live invitation a token is the secret of, or undefined if there's none,
- * or it's ended or been withdrawn.
+ * The latest version of the prototype an invitation's key opens, or undefined
+ * if the key is no invitation's, or its invitation has ended or been
+ * withdrawn. Asked on every request, so withdrawing works at once.
  */
-export function openInvitation(token, { store, hash, now }) {
-  if (typeof token !== 'string' || token === '') return undefined
-  const invitation = store.invitationByHash(hash(token))
-  return invitation && isLive(invitation, now()) ? invitation : undefined
-}
-
-/**
- * The latest version of a prototype, for a guest holding these tokens, if one
- * is a live invitation to it. Asked every time, so withdrawing an invitation
- * works at once.
- */
-export function prototypeForGuest(prototype, tokens, ports) {
-  const allowed = tokens.some(token => openInvitation(token, ports)?.prototype === prototype)
-  return allowed ? ports.store.latestVersion(prototype) : undefined
+export function prototypeForKey(key, { store, hash, now }) {
+  if (typeof key !== 'string' || !INVITATION_KEY.test(key)) return undefined
+  const invitation = store.invitationByHash(hash(key))
+  if (!invitation || !isLive(invitation, now())) return undefined
+  return store.latestVersion(invitation.prototype)
 }
 
 function shown({ id, label, endsAt, createdAt, withdrawnAt }, time) {

@@ -80,7 +80,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/use-cases/` | Saving, reading and listing a designer's prototypes; making tokens and finding whose a token is; inviting people, and what someone invited can see |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, before any handler runs |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
-| `src/adapters/guests.js` | What people invited reach without an account: the invitation's link, and the prototype for the viewer |
+| `src/adapters/guests.js` | What people invited reach without an account: the prototype an invitation's key opens, for the viewer |
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, and invitations, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
@@ -105,11 +105,13 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
 - **What's wrong comes back as `{ errors: [...] }`**, sentences an agent can
   act on.
 - **A prototype is kept exactly as it was sent**, after being checked.
-- **A designer shares a prototype with invitations**, each a link with a
-  secret in it, shown once, as only its hash is kept. Opening it sets a
-  cookie for that prototype only, and sends people on to the viewer, so the
-  secret leaves the address bar. The cookie can't be read by scripts, and
-  goes only over HTTPS when `ORIGIN` is https.
+- **A designer shares a prototype with invitations**, each a link to the
+  viewer with a secret in it, the invitation's key:
+  `/viewer/?prototype=<key>`. The viewer loads `/prototypes/<key>.json`, and
+  the key decides which prototype that is. It's shown once, as only its hash
+  is kept. There's no cookie: a phone's home screen keeps the key in the
+  address it starts at. Each invitation has a key of its own, never the
+  prototype's id, so one can be withdrawn without the others.
 - **An invitation is checked on every request**, so withdrawing one, or its
   ending, shuts people out at once. Withdrawn invitations are kept, marked,
   so the designer can see what was shared.
@@ -148,7 +150,9 @@ unless it says otherwise.
   other, or any inline style or event handler. The viewer's pages are sent
   the policy the viewer's page states.
 - **A secret is stored only as a hash**, compared in constant time. That
-  includes invitation tokens, sign-in links and API tokens.
+  includes invitations' keys, sign-in links and API tokens.
+- **An invitation's key is in its address**, so no referrer is ever sent,
+  nothing logs addresses, and answers to it are never cached.
 - **Prototypes are never indexed.**
 - **Hosted only on an address we're sure of.** A GOV.UK-looking page with
   fields, on an address that isn't gov.uk, was flagged as phishing within

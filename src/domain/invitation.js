@@ -1,10 +1,18 @@
 /**
  * Invitations: how a designer lets people see a prototype. An invitation is a
- * link with a secret in it. Anyone with the link can see the prototype,
- * without an account, until it ends or the designer withdraws it.
+ * link with a secret in it, its key. Anyone with the link can see the
+ * prototype, without an account, until it ends or the designer withdraws it.
  *
  * Pure: the time is given, never read.
  */
+
+/**
+ * An invitation's key, the secret in its link: `k` and 52 characters of base
+ * 32, 260 random bits. The link opens the viewer at `?prototype=<key>`, so a
+ * key is a name the viewer takes: lower-case letters and digits, starting
+ * with a letter.
+ */
+export const INVITATION_KEY = /^k[a-z2-7]{52}$/
 
 /** An invitation's id, by which its designer lists and withdraws it. */
 export const INVITATION_ID = /^i[a-z2-7]{16}$/
