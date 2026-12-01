@@ -86,6 +86,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
+| `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
+| `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
@@ -133,6 +135,7 @@ npm run serve # serves what's built, without building it
 npm test     # builds the site, then runs everything
 npm run token -- <email> [label]   # a token for a designer's agent
 npm run icons  # draws the home screen icons again, after changing tools/icons.js
+npm run backup -- [name]  # copies the store to data/<name>, while it runs
 ```
 
 `PORT` and `HOST` change where it listens. It listens only on this machine
@@ -140,6 +143,26 @@ unless `HOST` says otherwise. `STORE` names the store's file in `data/`,
 `system.db` unless it says otherwise. `ORIGIN` is the address people reach
 the site at, which invitation links start with: the address it listens on
 unless it says otherwise.
+
+## Hosting
+
+The `Dockerfile` makes an image of the server. Whatever runs it needs to:
+
+- **keep `/app/data`**, the volume the store is in, and copy `npm run backup`'s
+  copies somewhere else, on a schedule;
+- **ask `/health`** whether it's working: `200` if it and its store answer,
+  `503` if the store doesn't;
+- **stop it with a signal, `SIGTERM`**: it finishes requests under way, closes
+  the store, and exits with `0`, within ten seconds;
+- **set `ORIGIN`** to the address people reach it at, over HTTPS, as
+  invitation links start with it;
+- **never log addresses.** An invitation's key is in its link's address and
+  in `/prototypes/<key>.json`, so a proxy or load balancer logging paths or
+  queries would log the keys.
+
+It can't be built from `main` until `package.json` pins the schema's first
+release. `tests/hosting.test.js` checks the health check, the clean stop and
+the backup, against the server as `npm run serve` runs it.
 
 ## Security
 

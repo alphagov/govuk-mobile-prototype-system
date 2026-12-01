@@ -8,7 +8,7 @@
  * another; defensive mode refuses SQL that could corrupt the file; and no SQL
  * is ever made from what a request sends, only given it as parameters.
  */
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, backup } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 
 /**
@@ -126,6 +126,20 @@ export function openStore(path) {
     withdrawInvitation: (id, at) => { statements.withdrawInvitation.run(at, id) },
     /** SQLite's limits on this connection, so a test can see ATTACH is refused. */
     limits: () => ({ ...db.limits }),
+    /** Whether the file answers, for the health check. */
+    answers: () => {
+      try {
+        return db.prepare('SELECT 1 AS one').get().one === 1
+      } catch {
+        return false
+      }
+    },
+    /**
+     * Copies the store, as it is at one moment, to another file, with SQLite's
+     * own backup, which is safe while the server is saving: `path` is from
+     * storePath, never from a request.
+     */
+    backupTo: path => backup(db, path),
     close: () => db.close(),
   }
 }

@@ -182,7 +182,8 @@ Each step is one pull request, reviewed before the next.
 7. The agent instructions and skills, with Shaun. The instructions are
    built, at `/agents.md`, and tested against the API; skills can build on
    them.
-8. Hosting it somewhere real.
+8. Hosting it somewhere real. Ready to host: an image, a health check, a
+   clean stop and backups. Where, and at what address, is still open.
 
 ## Open questions
 

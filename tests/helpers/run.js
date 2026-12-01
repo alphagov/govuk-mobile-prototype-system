@@ -36,7 +36,17 @@ export async function startServer(env) {
     running.stderr.on('data', chunk => { output += chunk })
     running.on('exit', code => reject(new Error(`npm run serve stopped, with ${code}:\n${output}`)))
   })
-  return { base, stop: () => process.kill(-running.pid) }
+  let output = ''
+  running.stdout.on('data', chunk => { output += chunk })
+  running.stderr.on('data', chunk => { output += chunk })
+  const exited = once(running, 'exit').then(([code, signal]) => ({ code, signal, output }))
+  return {
+    base,
+    stop: () => process.kill(-running.pid),
+    /** Sends a signal to npm and the server alike, as a host stopping it does. */
+    signal: name => process.kill(-running.pid, name),
+    exited,
+  }
 }
 
 /** Runs `npm run token` with these arguments. Returns its status and output. */

@@ -17,7 +17,8 @@
     "start": "npm run build && npm run serve",
     "test": "npm run build && node --test \"tests/**/*.test.js\"",
     "token": "node --permission --allow-fs-read=./src --allow-fs-read=./tools tools/token.js",
-    "icons": "node tools/icons.js"
+    "icons": "node tools/icons.js",
+    "backup": "node --permission --allow-fs-read=./src --allow-fs-read=./tools tools/backup.js"
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.8",

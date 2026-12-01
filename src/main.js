@@ -86,6 +86,12 @@ const theViewer = await viewer({
 
 const handle = request => {
   const { pathname } = new URL(request.url, 'http://localhost')
+  // For whatever runs the server to ask whether it's working: it is if it
+  // answers, and its store does.
+  if (pathname === '/health') {
+    const well = store.answers()
+    return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
+  }
   const [, first, second] = pathname.split('/')
   if (first === 'api') return handleApi(request)
   // A designer's prototype is behind an invitation's key. Templates and the
@@ -108,11 +114,33 @@ const listening = server(handle).listen(port, host, () => {
   console.log(`Listening on http://${host}:${port}/`)
 })
 
+// Asked to stop, as a host does before replacing it: stop taking requests,
+// finish those under way, then close the store, so its file is whole, and
+// stop cleanly. Each save is one statement, made at once, so none is ever
+// half made. Ten seconds is the most it waits for a slow request.
+let stopping = false
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    if (stopping) return
+    stopping = true
+    console.log(`Stopping, as asked (${signal})`)
+    setTimeout(() => {
+      console.error('Stopped with requests unfinished, after 10 seconds')
+      process.exit(1)
+    }, 10_000).unref()
+    listening.close(() => {
+      store.close()
+      process.exit(0)
+    })
+    listening.closeIdleConnections()
+  })
+}
+
 // A server that never listened must not look as though it stopped cleanly.
 // Node 26 can refuse to listen without a word: without --allow-net, after
 // reading a file, it ends the process with nothing said and a status of 0.
 process.on('exit', () => {
-  if (listening.listening) return
+  if (listening.listening || stopping) return
   console.error(`Couldn't listen on ${host}:${port}`)
   process.exitCode = 1
 })
