@@ -80,20 +80,14 @@ const titleOf = name => {
 
 const theViewer = await viewer({
   titleOf,
+  opens: name => INVITATION_KEY.test(name) && prototypeForKey(name, ports) !== undefined,
   schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
 })
 
-const handle = request => {
+const route = (request, { preview = false } = {}) => {
   const { pathname } = new URL(request.url, 'http://localhost')
-  // For whatever runs the server to ask whether it's working: it is if it
-  // answers, and its store does.
-  if (pathname === '/health') {
-    const well = store.answers()
-    return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
-  }
   const [, first, second] = pathname.split('/')
-  if (first === 'api') return handleApi(request)
   // A designer's prototype is behind an invitation's key. Templates and the
   // schema's examples, with names, are public.
   if (first === 'prototypes' && INVITATION_KEY.test(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
@@ -103,8 +97,26 @@ const handle = request => {
   if (first === 'prototypes' && /^[a-z][a-z0-9-]*\.json$/.test(second ?? '') && existsSync(new URL(`../templates/${second}`, import.meta.url))) {
     return templates({ method: request.method, url: `/${second}` })
   }
-  if (theViewer.serves(pathname)) return theViewer.handle(request)
-  return site(request)
+  if (theViewer.serves(pathname)) return theViewer.handle(request, { preview })
+  return undefined
+}
+
+const handle = request => {
+  const { pathname, search } = new URL(request.url, 'http://localhost')
+  // For whatever runs the server to ask whether it's working: it is if it
+  // answers, and its store does.
+  if (pathname === '/health') {
+    const well = store.answers()
+    return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
+  }
+  if (pathname.split('/')[1] === 'api') return handleApi(request)
+  // The viewer again, for previewing any template, under /preview/, which
+  // the host keeps behind a login with the site's pages: see AGENTS.md.
+  if (pathname === '/preview' || pathname.startsWith('/preview/')) {
+    const inner = { method: request.method, headers: request.headers, url: `${pathname.slice('/preview'.length) || '/'}${search}` }
+    return route(inner, { preview: true }) ?? site({ method: request.method, url: '/no-such-page' })
+  }
+  return route(request) ?? site(request)
 }
 
 const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')
