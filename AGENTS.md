@@ -161,6 +161,14 @@ The `Dockerfile` makes an image of the server. Whatever runs it needs to:
   in `/prototypes/<key>.json`, so a proxy or load balancer logging paths or
   queries would log the keys.
 
+**For now it's hosted on David's homelab**, at
+<https://prototypes.kneecapper.house>, on his home network only: nothing
+outside it can reach it, and there's no login in front of it, so it mustn't
+be made public as it is. A new version is deployed on request: ask David to
+run the homelab's `build-app` workflow for `prototypes`, at the commit to
+deploy. Tokens are made inside it, with `kubectl exec` running
+`npm run token`. Its store is backed up nightly.
+
 CI builds it on every pull request. `tests/hosting.test.js` checks the health check, the clean stop and
 the backup, against the server as `npm run serve` runs it.
 

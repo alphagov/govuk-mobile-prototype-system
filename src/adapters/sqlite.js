@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
  * `system.db`. A name can't lead anywhere else.
  */
 export function storePath(name) {
-  if (!/^[a-z0-9][a-z0-9.-]*\.db$/.test(name)) throw new Error(`"${name}" isn't a store's name, such as system.db`)
+  if (!/^[a-z0-9][a-z0-9.-]*\.db$/.test(name)) throw new Error(`"${name}" isn't a store's name: use lower-case letters, digits, dots and hyphens, ending .db, such as system.db`)
   return fileURLToPath(new URL(`../../data/${name}`, import.meta.url))
 }
 

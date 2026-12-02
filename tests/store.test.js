@@ -14,6 +14,10 @@ after(() => {
   removeStore(elsewhere)
 })
 
+test('says what a store\'s name must be', () => {
+  assert.throws(() => storePath('backup-Wed.db'), /use lower-case letters, digits, dots and hyphens, ending \.db/)
+})
+
 test('a store\'s file is always in data/, by a plain name', () => {
   assert.equal(storePath('system.db'), `${ROOT}data/system.db`)
   for (const refused of ['../system.db', '/tmp/system.db', 'data/system.db', '.db', 'system', 'system.db/..', 'System.db', '']) {
