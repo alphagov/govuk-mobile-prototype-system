@@ -67,7 +67,7 @@ function templatesIn(directory) {
       title: prototype.title,
       screens: Object.keys(prototype.screens).length,
       json: `/prototypes/${name}.json`,
-      viewer: `/viewer/?prototype=${name}`,
+      viewer: `/preview/viewer/?prototype=${name}`,
     }
   })
 }

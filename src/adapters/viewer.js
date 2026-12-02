@@ -51,8 +51,18 @@ const LIBRARY = 'node_modules/govuk-mobile-prototype-components/src'
  * The handler, for the schema package at `schema` and the component library
  * at `library`, each a directory. `titleOf(name)` is the title of the
  * prototype of that name, if there's one to be seen, or undefined.
+ * `opens(name)` is whether a name is a live invitation's key.
+ *
+ * The viewer looks like the GOV.UK app, with fields to fill in, on an
+ * address that isn't gov.uk, which is what phishing looks like. So its page
+ * opens, to someone going to it, only for a live invitation's key: never
+ * bare, or for a template, which the viewer would show. Fetched by the
+ * viewer's own service worker, to keep for use offline, it's served as it
+ * is. A request that doesn't say how it was made, as a crawler's doesn't,
+ * counts as going to it. Under /preview/, which is kept behind a login with
+ * the site's pages, it opens for any name: `handle(request, { preview })`.
  */
-export async function viewer({ schema, library, titleOf }) {
+export async function viewer({ schema, library, titleOf, opens }) {
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
   const mounts = [[LIBRARY, await staticFiles(join(library, 'src'))]]
   for (const directory of files) mounts.push([directory, await staticFiles(join(schema, directory))])
@@ -67,7 +77,7 @@ export async function viewer({ schema, library, titleOf }) {
     /** Whether a path is one of the viewer's. */
     serves: pathname => mounts.some(([directory]) => pathname.startsWith(`/${directory}/`) || pathname === `/${directory}`),
 
-    async handle(request) {
+    async handle(request, { preview = false } = {}) {
       const { pathname, search } = new URL(request.url, 'http://localhost')
       const [directory, files] = mounts.find(([directory]) => pathname.startsWith(`/${directory}/`) || pathname === `/${directory}`)
       if (pathname === `/${directory}`) return { status: 301, headers: { Location: `/${directory}/${search}` } }
@@ -77,6 +87,8 @@ export async function viewer({ schema, library, titleOf }) {
 
       const name = new URLSearchParams(search).get('prototype')
       const page = pathname === '/viewer/' || pathname === '/viewer/index.html'
+      const goingTo = (request.headers?.['sec-fetch-mode'] ?? 'navigate') === 'navigate'
+      if (answer.status === 200 && page && goingTo && !preview && !(name && NAME.test(name) && opens(name))) return notOpen()
       if (answer.status === 200 && name && NAME.test(name)) {
         if (page) {
           const html = answer.body.toString('utf8').replace(MANIFEST_LINK, `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`)
@@ -96,6 +108,15 @@ export async function viewer({ schema, library, titleOf }) {
       }
       return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': policy } }
     },
+  }
+}
+
+/** The answer to going to the viewer without a live invitation. Plain, and nothing like GOV.UK. */
+function notOpen() {
+  return {
+    status: 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    body: 'This prototype isn\'t open. Open it from the invitation link you were sent.\n',
   }
 }
 

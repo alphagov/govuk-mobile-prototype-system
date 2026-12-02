@@ -85,7 +85,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, and invitations, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
-| `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused |
+| `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
@@ -161,13 +161,28 @@ The `Dockerfile` makes an image of the server. Whatever runs it needs to:
   in `/prototypes/<key>.json`, so a proxy or load balancer logging paths or
   queries would log the keys.
 
-**For now it's hosted on David's homelab**, at
-<https://prototypes.kneecapper.house>, on his home network only: nothing
-outside it can reach it, and there's no login in front of it, so it mustn't
-be made public as it is. A new version is deployed on request: ask David to
-run the homelab's `build-app` workflow for `prototypes`, at the commit to
-deploy. Tokens are made inside it, with `kubectl exec` running
-`npm run token`. Its store is backed up nightly.
+**For now it's hosted on David's homelab**, through a Cloudflare tunnel, at
+<https://app-prototype-system.hortus.dev>: not a gov.uk address, so what
+looks like GOV.UK is kept from the public, as far as it can be:
+
+- **Behind Cloudflare Access** (a login, by email): the site's pages, and
+  `/preview/`, the viewer for any template. Everything not listed below.
+- **Open to anyone**, as they have no pages that look like GOV.UK, or open
+  only with a secret:
+  - `/viewer/` and what the viewer loads, at the paths it loads them from
+    (`/src/`, `/schema/`, `/bank/`, `/components/`, `/node_modules/`), and
+    `/prototypes/`, all JSON. Going to the viewer's page opens it only with
+    a live invitation's key; for anything else it says, in plain text, that
+    the prototype isn't open. `tests/viewer.test.js` checks this, for a
+    browser and for a crawler.
+  - `/api/`, which has its own tokens, `/health`, and `/agents.md` and
+    `/templates.json`, which an agent reads first.
+  - `/apple-touch-icon.png` and `/icons/`, which a phone asks for.
+
+A new version is deployed on request: ask David to run the homelab's
+`build-app` workflow for `prototypes`, at the commit to deploy. Tokens are
+made inside it, with `kubectl exec` running `npm run token`. Its store is
+backed up nightly.
 
 CI builds it on every pull request. `tests/hosting.test.js` checks the health check, the clean stop and
 the backup, against the server as `npm run serve` runs it.
