@@ -50,7 +50,8 @@ The only ones allowed, which `tests/dependencies.test.js` holds to:
 
 - At runtime, `govuk-mobile-prototype-schema` (the viewer and the checker) and
   `govuk-mobile-prototype-components` (what the viewer draws with), each from
-  its repository, pinned to a release's tag.
+  its repository, pinned to a release's tag. The library's pin must be the
+  one the schema's release pins, which a test checks: move them together.
 - For development, Eleventy and the GOV.UK Eleventy plugin, to build the
   site, as in the other two repos. Nothing the server runs uses them.
 
@@ -160,8 +161,7 @@ The `Dockerfile` makes an image of the server. Whatever runs it needs to:
   in `/prototypes/<key>.json`, so a proxy or load balancer logging paths or
   queries would log the keys.
 
-It can't be built from `main` until `package.json` pins the schema's first
-release. `tests/hosting.test.js` checks the health check, the clean stop and
+CI builds it on every pull request. `tests/hosting.test.js` checks the health check, the clean stop and
 the backup, against the server as `npm run serve` runs it.
 
 ## Security
