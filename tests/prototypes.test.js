@@ -216,6 +216,7 @@ test('refuses a prototype the schema refuses, with the schema\'s own errors, and
   const before = (await (await send('GET', api, { token: ada })).json()).length
   const refused = {
     'against the schema': [{ ...hello(), start: 7 }, /^\/start: /],
+    'a start naming no screen': [{ ...hello(), start: 'nowhere' }, /the prototype has no screen called "nowhere"/],
     'a custom component it hasn\'t got': [{ ...arcade, 'custom-components': {} }, /the prototype has no custom component called/],
     'a table at another version': [{ ...app, uses: { ...app.uses, councils: '9' } }, /^bank\/councils\.json: the prototype uses version 9/],
     'a table the bank hasn\'t got': [{ ...app, uses: { ...app.uses, weather: '0' } }, /There's no table called "weather" in the bank/],
