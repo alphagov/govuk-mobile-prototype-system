@@ -2,7 +2,7 @@
 // a designer's prototype opened in it through an invitation.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
@@ -63,8 +63,53 @@ test('this site\'s copies of the schema\'s examples are what the viewer gets', a
 })
 
 test('serves nothing of the packages but what the viewer reads', async () => {
-  for (const path of ['/package.json', '/node_modules/govuk-mobile-prototype-schema/package.json', '/node_modules/govuk-mobile-prototype-components/package.json', '/tests/check.test.js', '/tools/serve.js', '/schema/components.base.json', '/viewer/../package.json', '/src/../package.json']) {
-    assert.equal((await fetch(`${base}${path}`)).status, 404, path)
+  const library = '/node_modules/govuk-mobile-prototype-components/src'
+  for (const path of ['/package.json', '/node_modules/govuk-mobile-prototype-schema/package.json', '/node_modules/govuk-mobile-prototype-components/package.json', '/tests/check.test.js', '/tools/serve.js', '/schema/components.base.json', `${library}/starter/server.js`, `${library}/starter/CLAUDE.md`, `${library}/templates/chat/index.html`, `${library}/patterns/`, `${library}/schemas/`]) {
+    assert.equal((await go(path, 'cors')).status, 404, path)
+  }
+  for (const path of ['/viewer/../package.json', '/src/../package.json']) {
+    assert.notEqual((await go(path, 'cors')).status, 200, path)
+  }
+})
+
+test('going to any page of the packages but the viewer\'s finds nothing, as none is one to be seen', async () => {
+  // Every HTML file in what's served, such as a component's template: the
+  // viewer fetches them, and only the viewer's page is ever gone to.
+  const { files } = JSON.parse(readFileSync(`${SCHEMA}package.json`, 'utf8'))
+  const pages = [
+    ...files.flatMap(directory => readdirSync(`${SCHEMA}${directory}`, { recursive: true }).map(file => `/${directory}/${file}`)),
+    ...['components', 'foundation', 'frame'].flatMap(directory => readdirSync(`${ROOT}node_modules/govuk-mobile-prototype-components/src/${directory}`, { recursive: true }).map(file => `/node_modules/govuk-mobile-prototype-components/src/${directory}/${file}`)),
+  ].filter(path => path.endsWith('.html') && path !== '/viewer/index.html')
+  assert.ok(pages.length > 30, `found only ${pages.length} pages`)
+  for (const path of pages) {
+    assert.equal((await go(path)).status, 404, path)
+    assert.equal((await go(`/preview${path}`)).status, 404, `/preview${path}`)
+    assert.equal((await go(path, 'cors')).status, 200, `${path}, fetched`)
+  }
+})
+
+test('an address written any way but the plain one is refused, before anything else sees it', async () => {
+  // Each reaches a page that's gated or behind the login, if the address is
+  // tidied after the gate, or the login, has judged it.
+  for (const path of [
+    '/viewer/index%2Ehtml?prototype=app',
+    '/viewer/%69ndex.html?prototype=app',
+    '//viewer/preview/viewer/?prototype=app',
+    '//icons/get-started/',
+    '/icons/%2e%2e/get-started/',
+    '/icons/../get-started/',
+    '/icons\\..\\get-started/',
+    '/./viewer/?prototype=app',
+    '/viewer//',
+    '/preview//',
+    '//',
+    'http://elsewhere.example/viewer/?prototype=app',
+  ]) {
+    for (const mode of ['navigate', null, 'cors']) {
+      const response = await go(path, mode)
+      assert.equal(response.status, 400, `${mode ?? 'a crawler'}: ${path}`)
+      assert.doesNotMatch(response.body, /GOV\.UK|<input|<form/)
+    }
   }
 })
 
@@ -124,11 +169,16 @@ test('the viewer\'s own manifest, and a page for no prototype, are as they are',
   }
 })
 
-/** Asks for a page as a browser going to it does, or, with a mode of null, as a crawler does, saying nothing of how. */
+/**
+ * Asks for a page as a browser going to it does, or, with a mode of null, as
+ * a crawler does, saying nothing of how. The address is sent exactly as
+ * written: `fetch` would tidy it first, and someone trying to get round the
+ * gate wouldn't.
+ */
 function go(path, mode = 'navigate') {
   return new Promise((resolve, reject) => {
     const headers = mode ? { 'Sec-Fetch-Mode': mode, 'Sec-Fetch-Dest': 'document' } : {}
-    const req = request(`${base}${path}`, { headers }, response => {
+    const req = request(`${base}/`, { headers, path }, response => {
       let body = ''
       response.setEncoding('utf8')
       response.on('data', chunk => { body += chunk })

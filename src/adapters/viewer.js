@@ -1,7 +1,7 @@
 /**
  * Serves the schema's viewer, and everything it loads, at the paths it
  * expects: the viewer at /viewer/, and beside it the schema's own directories
- * and the component library's code, at
+ * and the directories of the component library's code it loads, under
  * ../node_modules/govuk-mobile-prototype-components/src/.
  * The viewer runs as it is, unchanged.
  *
@@ -44,8 +44,15 @@ const HOME_SCREEN_ICONS = [192, 512].map(size => ({ src: `/icons/icon-${size}.pn
 /** A prototype's name, in `?prototype=`: an invitation's key, or a template's name. */
 const NAME = /^[a-z][a-z0-9-]*$/
 
-/** The library's code, where the viewer loads it from: only its src/. */
+/**
+ * The library's code, where the viewer loads it from: only the directories
+ * of its src/ that the viewer loads. Its src/ also has whole pages, such as
+ * its templates, which look like GOV.UK and mustn't be open to anyone.
+ */
 const LIBRARY = 'node_modules/govuk-mobile-prototype-components/src'
+const LIBRARY_DIRECTORIES = ['components', 'foundation', 'frame']
+
+const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Not found\n' }
 
 /**
  * The handler, for the schema package at `schema` and the component library
@@ -64,7 +71,8 @@ const LIBRARY = 'node_modules/govuk-mobile-prototype-components/src'
  */
 export async function viewer({ schema, library, titleOf, opens }) {
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
-  const mounts = [[LIBRARY, await staticFiles(join(library, 'src'))]]
+  const mounts = []
+  for (const directory of LIBRARY_DIRECTORIES) mounts.push([`${LIBRARY}/${directory}`, await staticFiles(join(library, 'src', directory))])
   for (const directory of files) mounts.push([directory, await staticFiles(join(schema, directory))])
 
   const policy = await viewerPolicy(join(schema, 'viewer', 'index.html'))
@@ -83,12 +91,18 @@ export async function viewer({ schema, library, titleOf, opens }) {
       if (pathname === `/${directory}`) return { status: 301, headers: { Location: `/${directory}/${search}` } }
       const answer = await files({ method: request.method, url: pathname.slice(directory.length + 1) })
       if (answer.status === 301) return { ...answer, headers: { ...answer.headers, Location: `/${directory}${answer.headers.Location}${search}` } }
-      if (directory !== 'viewer') return answer
 
+      // Going to a page: the viewer's opens only for a live invitation, or
+      // under /preview/. Any other, such as a component's template, which
+      // the viewer fetches, is never one to go to. Addresses are plain (see
+      // plainAddress in http.js), so the viewer's page has only these two.
       const name = new URLSearchParams(search).get('prototype')
       const page = pathname === '/viewer/' || pathname === '/viewer/index.html'
       const goingTo = (request.headers?.['sec-fetch-mode'] ?? 'navigate') === 'navigate'
-      if (answer.status === 200 && page && goingTo && !preview && !(name && NAME.test(name) && opens(name))) return notOpen()
+      const html = answer.status === 200 && answer.headers['Content-Type'].startsWith('text/html')
+      if (html && goingTo && !page) return NOT_FOUND
+      if (html && goingTo && !preview && !(name && NAME.test(name) && opens(name))) return notOpen()
+      if (directory !== 'viewer') return answer
       if (answer.status === 200 && name && NAME.test(name)) {
         if (page) {
           const html = answer.body.toString('utf8').replace(MANIFEST_LINK, `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`)
