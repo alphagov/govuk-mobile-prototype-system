@@ -79,13 +79,13 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
 | `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say. Pure |
 | `src/use-cases/` | Saving, reading and listing a designer's prototypes; making tokens and finding whose a token is; inviting people, and what someone invited can see |
-| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, before any handler runs |
+| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
 | `src/adapters/guests.js` | What people invited reach without an account: the prototype an invitation's key opens, for the viewer |
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, and invitations, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
-| `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the library's `src/`. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template |
+| `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template. No other page it serves can be gone to |
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
@@ -170,14 +170,22 @@ looks like GOV.UK is kept from the public, as far as it can be:
 - **Open to anyone**, as they have no pages that look like GOV.UK, or open
   only with a secret:
   - `/viewer/` and what the viewer loads, at the paths it loads them from
-    (`/src/`, `/schema/`, `/bank/`, `/components/`, `/node_modules/`), and
+    (`/src/`, `/schema/`, `/bank/`, `/components/`, and the library's
+    `components/`, `foundation/` and `frame/` under `/node_modules/`), and
     `/prototypes/`, all JSON. Going to the viewer's page opens it only with
     a live invitation's key; for anything else it says, in plain text, that
-    the prototype isn't open. `tests/viewer.test.js` checks this, for a
-    browser and for a crawler.
+    the prototype isn't open. Going to any other page among them, such as a
+    component's template, finds nothing. `tests/viewer.test.js` checks
+    this, for a browser and for a crawler.
   - `/api/`, which has its own tokens, `/health`, and `/agents.md` and
     `/templates.json`, which an agent reads first.
   - `/apple-touch-icon.png` and `/icons/`, which a phone asks for.
+
+  Access judges an address as it's sent, and the server would tidy it
+  after: `//viewer/preview/viewer/` passes as `/viewer/` and is served as
+  `/preview/viewer/`. So the server refuses, with a 400, any address not
+  written the one plain way: no `%` escape, doubled slash, backslash, `.`
+  or `..`. Every address the site has is written that way.
 
 A new version is deployed on request: ask David to run the homelab's
 `build-app` workflow for `prototypes`, at the commit to deploy. Tokens are

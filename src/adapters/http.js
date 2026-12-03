@@ -44,11 +44,32 @@ export const SECURITY_HEADERS = {
 }
 
 /**
+ * Whether a request's path is written the one plain way: segments of
+ * letters, digits and the few marks paths use, each after one slash, and
+ * no `.` or `..` segment. No `%` escape, no doubled slash, no backslash.
+ * What follows a `?` isn't judged here.
+ *
+ * Every path this site has is written that way. Another spelling of the
+ * same path, such as `/viewer/index%2Ehtml` or `//viewer/preview/`, is how
+ * to get past a rule that's judged one way and served another: the viewer's
+ * gate, or the login in front of the site, which judges the path as sent
+ * before anything here tidies it.
+ */
+export function plainAddress(url) {
+  const path = url.split('?')[0]
+  return /^(\/[A-Za-z0-9_~!$&'()*+,;=:@.-]+)*\/?$/.test(path) && !path.split('/').some(part => part === '.' || part === '..')
+}
+
+const NOT_PLAIN = { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'That address isn\'t written the way this site writes its addresses.\n' }
+
+/**
  * A server that answers every request with `handle(request)`, which returns
  * `{ status, headers, body }`.
  *
- * A handler that throws is a 500, with the error logged and nothing about it
- * sent. A HEAD request is sent the headers alone.
+ * A request for an address that isn't plain is refused, before the handler
+ * sees it: see `plainAddress`. A handler that throws is a 500, with the
+ * error logged and nothing about it sent. A HEAD request is sent the headers
+ * alone.
  */
 export function server(handle, { log = console.error } = {}) {
   // A minute to send a whole request: a prototype at its biggest, 5MB, at
@@ -58,7 +79,7 @@ export function server(handle, { log = console.error } = {}) {
 
     let answer
     try {
-      answer = await handle(request)
+      answer = plainAddress(request.url) ? await handle(request) : NOT_PLAIN
     } catch (error) {
       log(error)
       answer = { status: 500 }

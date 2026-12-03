@@ -9,10 +9,11 @@ import { staticFiles } from '../src/adapters/static.js'
 
 let listening
 let base
+let site
 const logged = []
 
 before(async () => {
-  const site = await staticFiles(fileURLToPath(new URL('fixtures/site', import.meta.url)))
+  site = await staticFiles(fileURLToPath(new URL('fixtures/site', import.meta.url)))
   const handle = async req => {
     if (req.url === '/throws') throw new Error('a handler failed')
     return site(req)
@@ -99,9 +100,15 @@ test('serves nothing outside its directory, and nothing hidden', async () => {
     '/%E0%A4%A',
   ]
   for (const path of refused) {
+    // Through the server, which refuses most of these before the handler
+    // sees them, as they aren't plain; and to the handler itself, which
+    // refuses them all on its own, in case one ever gets through.
     const response = await send(path)
-    assert.equal(response.status, 404, path)
+    assert.ok([400, 404].includes(response.status), `${path}: ${response.status}`)
     assert.doesNotMatch(response.body, /outside|hidden|not served/, path)
+    const handled = await site({ method: 'GET', url: path })
+    assert.equal(handled.status, 404, `${path}, to the handler`)
+    assert.doesNotMatch(String(handled.body), /outside|hidden|not served/, path)
   }
 })
 
