@@ -187,4 +187,4 @@ Every error comes with `{ "errors": [...] }`, saying what to do.
 | `405` | That address doesn't take that method. The `Allow` header lists what it does |
 | `413` | Too big. A prototype may be at most 5MB, mostly its custom components' images |
 | `415` | Send JSON, with `Content-Type: application/json` |
-| `422` | Something's wrong with what you sent. Fix each error, and send it again |
+| `422` | Something's wrong with what you sent. Fix each error, and send it again. A prototype may have at most 20,000 values (each object, list, string, number, true, false and null); the biggest template has about 4,200 |

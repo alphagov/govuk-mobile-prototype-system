@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
-import { MAX_BYTES, MAX_DEPTH } from '../src/domain/prototype.js'
+import { MAX_BYTES, MAX_DEPTH, MAX_VALUES } from '../src/domain/prototype.js'
 import { storePath } from '../src/adapters/sqlite.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
@@ -122,6 +122,7 @@ test('says what\'s wrong with a prototype it won\'t keep', async () => {
     '"Hello"': "It isn't a JSON object",
     null: "It isn't a JSON object",
     [JSON.stringify(deep)]: `It's nested more than ${MAX_DEPTH} deep`,
+    [JSON.stringify({ ...hello(), personas: Array(MAX_VALUES).fill('ada') })]: `It has more than ${MAX_VALUES} values. Make it smaller, perhaps as more than one prototype`,
   }
   for (const [body, error] of Object.entries(refused)) {
     const response = await send('POST', api, { token: ada, body })

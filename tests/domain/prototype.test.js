@@ -1,7 +1,7 @@
 // What a saved prototype must be, before the schema's checker looks at it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_DEPTH, PROTOTYPE_ID, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
+import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
 
 const nested = levels => `${'{"a":'.repeat(levels - 1)}{}${'}'.repeat(levels - 1)}`
 
@@ -27,6 +27,27 @@ test('counts lists as levels too', () => {
 
 test('measures nesting far deeper than the stack without failing', () => {
   assert.ok(readPrototype(nested(100_000)).errors)
+})
+
+test('allows as many values as it counts, and no more, counting every object, list and value in them', () => {
+  // The prototype itself, its list, and the list's values.
+  const holding = count => `{"a":[${Array(count - 2).fill(1).join(',')}]}`
+  assert.ok(readPrototype(holding(MAX_VALUES)).prototype)
+  assert.deepEqual(readPrototype(holding(MAX_VALUES + 1)), { errors: [`It has more than ${MAX_VALUES} values. Make it smaller, perhaps as more than one prototype`] })
+  assert.ok(readPrototype(`{"a":[${Array(MAX_VALUES).fill('{"b":{}}').join(',')}]}`).errors)
+})
+
+test('counts the values of a very wide list quickly', () => {
+  const wide = `{"a":[${Array(1_000_000).fill(0).join(',')}]}`
+  const started = performance.now()
+  assert.ok(readPrototype(wide).errors)
+  assert.ok(performance.now() - started < 1000, `took ${performance.now() - started}ms`)
+})
+
+test('a template as large as the biggest we have is well inside the limits', async () => {
+  const { readFileSync } = await import('node:fs')
+  const app = readFileSync(new URL('../../templates/app.json', import.meta.url), 'utf8')
+  assert.ok(readPrototype(app).prototype)
 })
 
 test('finds the title and the schema\'s version only when they\'re text', () => {

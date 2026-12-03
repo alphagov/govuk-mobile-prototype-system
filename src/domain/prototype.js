@@ -1,6 +1,7 @@
 /**
  * What a saved prototype must be, before the schema's own checker looks at
- * it: JSON, an object, no bigger and no deeper than we'll keep.
+ * it: JSON, an object, no bigger, no deeper and with no more values than
+ * we'll keep.
  *
  * Pure: no I/O, so it runs anywhere and is tested directly.
  */
@@ -13,6 +14,15 @@ export const MAX_BYTES = 5 * 1024 * 1024
 
 /** How deeply it may nest. The schema's validator follows no deeper. */
 export const MAX_DEPTH = 64
+
+/**
+ * How many values it may have: every object, list, string, number, true,
+ * false and null in it. Checking it takes the server's one thread for as
+ * long as it takes, and that grows with how many values there are, not how
+ * many bytes: a 5MB image is one value. The biggest template, app.json, has
+ * about 4,200. At this many, the schema's checks take well under a second.
+ */
+export const MAX_VALUES = 20_000
 
 /**
  * A prototype's id, as the server makes them: `p` and 20 letters and digits
@@ -36,9 +46,9 @@ export function readPrototype(text) {
   if (prototype === null || typeof prototype !== 'object' || Array.isArray(prototype)) {
     return { errors: ["It isn't a JSON object"] }
   }
-  if (depth(prototype) > MAX_DEPTH) {
-    return { errors: [`It's nested more than ${MAX_DEPTH} deep`] }
-  }
+  const { deepest, values } = measure(prototype)
+  if (deepest > MAX_DEPTH) return { errors: [`It's nested more than ${MAX_DEPTH} deep`] }
+  if (values > MAX_VALUES) return { errors: [`It has more than ${MAX_VALUES} values. Make it smaller, perhaps as more than one prototype`] }
   return { prototype }
 }
 
@@ -59,18 +69,25 @@ export function schemaVersionOf(prototype) {
 }
 
 /**
- * How deeply a value nests, counting without recursion, so a value nested
- * deeper than the stack can't stop it.
+ * How deeply a value nests, and how many values it has, counting without
+ * recursion, so a value nested deeper than the stack can't stop it. It
+ * stops as soon as either is past its limit, and counts a list's values
+ * before keeping any of them to look into, so a very wide list costs no
+ * more than one at the limit.
  */
-function depth(value) {
+function measure(value) {
   let deepest = 0
+  let values = 1
   const stack = [[value, 1]]
   while (stack.length > 0) {
     const [current, level] = stack.pop()
     if (current === null || typeof current !== 'object') continue
     deepest = Math.max(deepest, level)
-    if (deepest > MAX_DEPTH) return deepest
-    for (const inner of Object.values(current)) stack.push([inner, level + 1])
+    if (deepest > MAX_DEPTH) break
+    const inner = Object.values(current)
+    values += inner.length
+    if (values > MAX_VALUES) break
+    for (const each of inner) stack.push([each, level + 1])
   }
-  return deepest
+  return { deepest, values }
 }
