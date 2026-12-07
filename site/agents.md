@@ -50,7 +50,45 @@ Content-Type: application/json
 
 Change it as the designer asks: its `title` first, then its screens.
 
-## 2. Save it
+## 2. Check it
+
+Check it as you build it, as often as you like. The site checks it exactly as the viewer will, and keeps nothing:
+
+```http
+POST /api/check
+Authorization: Bearer <token>
+Content-Type: application/json
+
+<prototype>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "errors": [] }
+```
+
+If anything's wrong, you get a `422` and every error, each saying where it is, as a path into the JSON, and what's wrong:
+
+```http
+POST /api/check
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "version": "0", "id": "hello", "title": "Hello" }
+```
+
+```http
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json
+
+{ "errors": ["/: missing required property \"start\"", "/: missing required property \"screens\""] }
+```
+
+Fix each one, and check again. Never tell the designer a prototype is done until it passes.
+
+## 3. Save it
 
 Send the whole prototype. The first time, `POST` it:
 
@@ -71,26 +109,7 @@ Content-Type: application/json
 
 Keep the `id`. It's how you save it again, and how the designer's links find it.
 
-## 3. Fix what's wrong
-
-The site checks every prototype exactly as the viewer will, and keeps nothing that doesn't pass. If anything's wrong, you get a `422` and every error, each saying where it is, as a path into the JSON, and what's wrong:
-
-```http
-POST /api/prototypes
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{ "version": "0", "id": "hello", "title": "Hello" }
-```
-
-```http
-HTTP/1.1 422 Unprocessable Entity
-Content-Type: application/json
-
-{ "errors": ["/: missing required property \"start\"", "/: missing required property \"screens\""] }
-```
-
-Fix each one, and save again. Nothing was kept, so nothing needs undoing.
+Saving checks it too, and keeps nothing that doesn't pass, with the same `422` and errors as checking.
 
 ## 4. Save each change
 

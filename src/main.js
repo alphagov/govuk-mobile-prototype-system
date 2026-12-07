@@ -29,7 +29,7 @@ import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { authenticate } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
+import { checkWithoutSaving, createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
 import { INVITATION_KEY } from './domain/invitation.js'
 
 const port = Number(process.env.PORT ?? 8002)
@@ -53,6 +53,7 @@ const ports = { store, check, newId: newPrototypeId, newInvitationId, newInvitat
 
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
+  checkWithoutSaving: text => checkWithoutSaving(text, ports),
   createPrototype: (designer, text) => createPrototype(designer, text, ports),
   savePrototype: (designer, id, text) => savePrototype(designer, id, text, ports),
   getPrototype: (designer, id) => getPrototype(designer, id, ports),
