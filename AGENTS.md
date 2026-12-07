@@ -78,7 +78,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
 | `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say. Pure |
-| `src/use-cases/` | Saving, reading and listing a designer's prototypes; making tokens and finding whose a token is; inviting people, and what someone invited can see |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes; making tokens and finding whose a token is; inviting people, and what someone invited can see |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
 | `src/adapters/guests.js` | What people invited reach without an account: the prototype an invitation's key opens, for the viewer |
@@ -124,6 +124,10 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
   schema, custom components and their images, and the bank's tables. What's
   wrong comes back in the viewer's own words. `src/main.js` reads the
   schema's files and the bank's tables from the package when it starts.
+- **An agent can check a prototype without saving it**, at `/api/check`, as
+  often as it likes while it builds one: the same checks, answered the same
+  way, with nothing kept. It needs the designer's token, as saving does, so
+  only people trusted to save can give the server that work.
 
 ## Commands
 

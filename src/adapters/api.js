@@ -1,6 +1,7 @@
 /**
  * The API agents save prototypes through, under /api/. JSON in and out.
  *
+ *   POST   /api/check                               check one, keeping nothing 200 { errors: [] }
  *   POST   /api/prototypes                          save a new prototype       201 { id, version }
  *   GET    /api/prototypes                          list the designer's        200 [{ id, version, title, savedAt }]
  *   GET    /api/prototypes/<id>                     its latest version         200, the prototype as saved
@@ -38,7 +39,16 @@ export function api(useCases) {
   /** Each address, by the shape of its path, and what each method does there. */
   const routes = [
     {
-      path: [],
+      path: ['check'],
+      POST: async (designer, request) => {
+        const body = await readText(request, MAX_BYTES, 'A prototype')
+        if (body.refused) return body.refused
+        const { errors } = useCases.checkWithoutSaving(body.text)
+        return json(errors.length > 0 ? 422 : 200, { errors })
+      },
+    },
+    {
+      path: ['prototypes'],
       GET: designer => json(200, useCases.listPrototypes(designer)),
       POST: async (designer, request) => {
         const body = await readText(request, MAX_BYTES, 'A prototype')
@@ -47,7 +57,7 @@ export function api(useCases) {
       },
     },
     {
-      path: [PROTOTYPE_ID],
+      path: ['prototypes', PROTOTYPE_ID],
       GET: (designer, request, [id]) => {
         const result = useCases.getPrototype(designer, id)
         if (result.notFound) return notFound()
@@ -60,7 +70,7 @@ export function api(useCases) {
       },
     },
     {
-      path: [PROTOTYPE_ID, 'invitations'],
+      path: ['prototypes', PROTOTYPE_ID, 'invitations'],
       GET: (designer, request, [id]) => {
         const result = useCases.listInvitations(designer, id)
         return result.notFound ? notFound() : json(200, result.invitations)
@@ -81,7 +91,7 @@ export function api(useCases) {
       },
     },
     {
-      path: [PROTOTYPE_ID, 'invitations', INVITATION_ID],
+      path: ['prototypes', PROTOTYPE_ID, 'invitations', INVITATION_ID],
       DELETE: (designer, request, [id, invitation]) => {
         const result = useCases.withdraw(designer, id, invitation)
         return result.notFound ? notFound() : json(200, result.withdrawn)
@@ -91,8 +101,8 @@ export function api(useCases) {
 
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
-    const [, api, collection, ...parts] = pathname.split('/')
-    if (api !== 'api' || collection !== 'prototypes') return notFound()
+    const [, api, ...parts] = pathname.split('/')
+    if (api !== 'api') return notFound()
 
     const route = routes.find(({ path }) => path.length === parts.length && path.every((part, index) => typeof part === 'string' ? part === parts[index] : part.test(parts[index])))
     if (!route) return notFound()

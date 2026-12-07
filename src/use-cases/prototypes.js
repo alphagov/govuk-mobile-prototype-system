@@ -1,6 +1,7 @@
 /**
- * What a designer, through their agent, can do with their prototypes: save a
- * new one, save a new version of one, read one, and list them.
+ * What a designer, through their agent, can do with their prototypes: check
+ * one without saving it, save a new one, save a new version of one, read
+ * one, and list them.
  *
  * Each takes the designer, as `authenticate` found them, and the ports it
  * needs:
@@ -14,6 +15,14 @@
  * nobody can find out which ids are in use.
  */
 import { readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
+
+/**
+ * What's wrong with a prototype, exactly as saving it would say, without
+ * keeping anything: `{ errors }`, none if it passes.
+ */
+export function checkWithoutSaving(text, { check }) {
+  return { errors: checked(text, check).errors ?? [] }
+}
 
 /** Saves a new prototype, as its first version. */
 export function createPrototype(designer, text, { store, check, newId, now }) {
