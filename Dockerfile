@@ -11,6 +11,7 @@ COPY package.json package-lock.json .npmrc ./
 RUN npm ci --ignore-scripts
 COPY site site
 COPY templates templates
+COPY skills skills
 RUN npm run build
 
 FROM docker.io/library/node:26-alpine

@@ -92,6 +92,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
+| `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
@@ -181,8 +182,8 @@ looks like GOV.UK is kept from the public, as far as it can be:
     the prototype isn't open. Going to any other page among them, such as a
     component's template, finds nothing. `tests/viewer.test.js` checks
     this, for a browser and for a crawler.
-  - `/api/`, which has its own tokens, `/health`, and `/agents.md` and
-    `/templates.json`, which an agent reads first.
+  - `/api/`, which has its own tokens, `/health`, and `/agents.md`,
+    `/templates.json` and `/skills/`, which an agent reads first.
   - `/apple-touch-icon.png` and `/icons/`, which a phone asks for.
 
   Access judges an address as it's sent, and the server would tidy it
