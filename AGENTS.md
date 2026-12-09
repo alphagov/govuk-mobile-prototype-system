@@ -86,7 +86,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/secrets.js` | Tokens, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template. No other page it serves can be gone to |
-| `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
+| `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, until designers can sign in and do it themselves |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
 | `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
@@ -140,7 +140,9 @@ npm install  # install scripts never run
 npm start    # builds the site, then serves it, at http://127.0.0.1:8002/
 npm run serve # serves what's built, without building it
 npm test     # builds the site, then runs everything
-npm run token -- <email> [label]   # a token for a designer's agent
+npm run token -- <email> [label]   # a link for a designer's agent, with a token in it
+npm run token -- --withdraw <link or token>   # stops one token working
+npm run token -- --withdraw-all <email>       # stops all of a designer's
 npm run icons  # draws the home screen icons again, after changing tools/icons.js
 npm run backup -- [name]  # copies the store to data/<name>, while it runs
 ```
@@ -269,6 +271,10 @@ the backup, against the server as `npm run serve` runs it.
   the policy the viewer's page states.
 - **A secret is stored only as a hash**, compared in constant time. That
   includes invitations' keys, sign-in links and API tokens.
+- **A designer's token is given in a link**, the instructions for agents
+  with the token after `#token=`, so a designer never handles a token on its
+  own. Nothing after a `#` is sent to a site, so it isn't logged on the way.
+  A token can be withdrawn, and is kept, marked, as an invitation is.
 - **An invitation's key is in its address**, so no referrer is ever sent,
   nothing logs addresses, and answers to it are never cached.
 - **Prototypes are never indexed.**

@@ -62,6 +62,7 @@ const MIGRATIONS = [
     created_at TEXT NOT NULL,
     withdrawn_at TEXT
   );`,
+  'ALTER TABLE tokens ADD COLUMN withdrawn_at TEXT;',
 ]
 
 /** An invitation's columns, as the use cases name them. Never its hash. */
@@ -83,7 +84,10 @@ export function openStore(path) {
     designerByEmail: db.prepare('SELECT id, email FROM designers WHERE email = ?'),
     addDesigner: db.prepare('INSERT INTO designers (email, created_at) VALUES (?, ?) RETURNING id, email'),
     addToken: db.prepare('INSERT INTO tokens (hash, designer, label, created_at) VALUES (?, ?, ?, ?)'),
-    designerForToken: db.prepare('SELECT designers.id, designers.email FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ?'),
+    designerForToken: db.prepare('SELECT designers.id, designers.email FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ? AND tokens.withdrawn_at IS NULL'),
+    token: db.prepare('SELECT designers.email, tokens.label, tokens.created_at AS createdAt, tokens.withdrawn_at AS withdrawnAt FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ?'),
+    withdrawToken: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE hash = ? AND withdrawn_at IS NULL'),
+    withdrawTokensOf: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE designer = ? AND withdrawn_at IS NULL'),
     addPrototype: db.prepare('INSERT INTO prototypes (id, designer, created_at) VALUES (?, ?, ?)'),
     prototype: db.prepare('SELECT id, designer, created_at AS createdAt FROM prototypes WHERE id = ?'),
     addVersion: db.prepare(`
@@ -113,6 +117,10 @@ export function openStore(path) {
     addDesigner: ({ email, createdAt }) => row(statements.addDesigner.get(email, createdAt)),
     addToken: ({ hash, designer, label, createdAt }) => { statements.addToken.run(hash, designer, label ?? null, createdAt) },
     designerForToken: hash => row(statements.designerForToken.get(hash)),
+    token: hash => row(statements.token.get(hash)),
+    withdrawToken: (hash, at) => { statements.withdrawToken.run(at, hash) },
+    /** Withdraws every live token of the designer. Returns how many. */
+    withdrawTokensOf: (designer, at) => Number(statements.withdrawTokensOf.run(at, designer).changes),
     addPrototype: ({ id, designer, createdAt }) => { statements.addPrototype.run(id, designer, createdAt) },
     prototype: id => row(statements.prototype.get(id)),
     addVersion: ({ prototype, body, title, schemaVersion, savedAt }) =>
