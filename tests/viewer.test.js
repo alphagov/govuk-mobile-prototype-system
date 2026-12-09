@@ -89,8 +89,8 @@ test('going to any page of the packages but the viewer\'s finds nothing, as none
 })
 
 test('an address written any way but the plain one is refused, before anything else sees it', async () => {
-  // Each reaches a page that's gated or behind the login, if the address is
-  // tidied after the gate, or the login, has judged it.
+  // Each reaches a page that's gated, if the address is tidied after the
+  // gate has judged it.
   for (const path of [
     '/viewer/index%2Ehtml?prototype=app',
     '/viewer/%69ndex.html?prototype=app',
@@ -223,7 +223,7 @@ test('the viewer\'s own service worker can still keep its page for use offline',
   assert.equal(page.body, readFileSync(`${SCHEMA}viewer/index.html`, 'utf8'))
 })
 
-test('under /preview/, kept behind a login, the viewer opens any template, with everything it loads', async () => {
+test('under /preview/, the viewer opens any template, with everything it loads', async () => {
   const response = await go('/preview/viewer/?prototype=app')
   assert.equal(response.status, 200)
   assert.match(response.body, /href="manifest\.webmanifest\?prototype=app"/)
