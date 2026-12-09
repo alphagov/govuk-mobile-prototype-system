@@ -1,9 +1,11 @@
 name: Deploy
 
-# Deploys main to AWS, when someone asks: Actions, Deploy, Run workflow.
-# See AGENTS.md.
+# Deploys main to AWS. The Test workflow calls it for each commit to main,
+# once its tests pass. Someone can also run it by hand: Actions, Deploy, Run
+# workflow. See AGENTS.md.
 
 on:
+  workflow_call:
   workflow_dispatch:
 
 concurrency:

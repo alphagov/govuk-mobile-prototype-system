@@ -1,6 +1,7 @@
 name: Test
 
-# Runs every test on every pull request, and on main.
+# Runs every test on every pull request, and on main. On main, once they
+# pass, deploys it, with the Deploy workflow.
 
 on:
   push:
@@ -37,3 +38,14 @@ jobs:
       # it fails here.
       - name: Build the image
         run: docker build --tag govuk-mobile-prototype-system .
+
+  # Each commit to main is deployed once its tests pass. Pull requests never
+  # are: the AWS role trusts main only. Called, not triggered, so it signs in
+  # as main and deploys exactly the commit that was tested.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
