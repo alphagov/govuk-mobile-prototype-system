@@ -26,6 +26,6 @@
   },
   "dependencies": {
     "govuk-mobile-prototype-components": "github:alphagov/govuk-mobile-prototype-components#v1.1.0",
-    "govuk-mobile-prototype-schema": "github:alphagov/govuk-mobile-prototype-schema#v0.5.0"
+    "govuk-mobile-prototype-schema": "github:alphagov/govuk-mobile-prototype-schema#v0.5.1"
   }
 }
