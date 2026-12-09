@@ -111,8 +111,7 @@ const handle = request => {
     return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
   }
   if (pathname.split('/')[1] === 'api') return handleApi(request)
-  // The viewer again, for previewing any template, under /preview/, which
-  // the host keeps behind a login with the site's pages: see AGENTS.md.
+  // The viewer again, for previewing any template, under /preview/.
   if (pathname === '/preview' || pathname.startsWith('/preview/')) {
     const inner = { method: request.method, headers: request.headers, url: `${pathname.slice('/preview'.length) || '/'}${search}` }
     return route(inner, { preview: true }) ?? site({ method: request.method, url: '/no-such-page' })

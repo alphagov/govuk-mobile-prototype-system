@@ -170,48 +170,27 @@ The `Dockerfile` makes an image of the server. Whatever runs it needs to:
   in `/prototypes/<key>.json`, so a proxy or load balancer logging paths or
   queries would log the keys.
 
-**For now it's hosted on David's homelab**, through a Cloudflare tunnel, at
-<https://app-prototype-system.hortus.dev>: not a gov.uk address, so what
-looks like GOV.UK is kept from the public, as far as it can be:
-
-- **Behind Cloudflare Access** (a login, by email): the site's pages, and
-  `/preview/`, the viewer for any template. Everything not listed below.
-- **Open to anyone**, as they have no pages that look like GOV.UK, or open
-  only with a secret:
-  - `/viewer/` and what the viewer loads, at the paths it loads them from
-    (`/src/`, `/schema/`, `/bank/`, `/components/`, and the library's
-    `components/`, `foundation/` and `frame/` under `/node_modules/`), and
-    `/prototypes/`, all JSON. Going to the viewer's page opens it only with
-    a live invitation's key; for anything else it says, in plain text, that
-    the prototype isn't open. Going to any other page among them, such as a
-    component's template, finds nothing. `tests/viewer.test.js` checks
-    this, for a browser and for a crawler.
-  - `/api/`, which has its own tokens, `/health`, and `/agents.md`,
-    `/templates.json` and `/skills/`, which an agent reads first.
-  - `/apple-touch-icon.png` and `/icons/`, which a phone asks for.
-
-  Access judges an address as it's sent, and the server would tidy it
-  after: `//viewer/preview/viewer/` passes as `/viewer/` and is served as
-  `/preview/viewer/`. So the server refuses, with a 400, any address not
-  written the one plain way: no `%` escape, doubled slash, backslash, `.`
-  or `..`. Every address the site has is written that way.
-
-A new version is deployed on request: ask David to run the homelab's
-`build-app` workflow for `prototypes`, at the commit to deploy. Tokens are
-made inside it, with `kubectl exec` running `npm run token`. Its store is
-backed up nightly.
-
-### On AWS
-
-**It's being moved to AWS**, at
+**It's hosted on AWS**, at
 <https://app-prototypes.sandbox.training.once.service.gov.uk>, in the
-`once-training-sandbox` account, in London (`eu-west-2`). It isn't live there
-yet. `infra/` is the Terraform for it, and `tests/infra.test.js` checks it
-agrees with the `Dockerfile` and the server.
+`once-training-sandbox` account, in London (`eu-west-2`). `infra/` is the
+Terraform for it, and `tests/infra.test.js` checks it agrees with the
+`Dockerfile` and the server.
 
 - **It's on a gov.uk address**, so nothing is behind a login. The load
   balancer serves the site only at that address. Anything sent to its own AWS
-  address gets a plain 404.
+  address gets a plain 404, as a page that looks like GOV.UK, on an address
+  that isn't gov.uk, gets flagged as phishing.
+- **What's a designer's is open only with a secret**: a prototype, with a
+  live invitation's key, and `/api/`, with a token. The viewer's page opens
+  only with a live invitation's key, and says, in plain text, that the
+  prototype isn't open for anything else. `/preview/` opens it for any
+  template. `tests/viewer.test.js` checks this, for a browser and for a
+  crawler.
+- **An address is served only as it's written.** The server refuses, with a
+  400, any address not written the one plain way: no `%` escape, doubled
+  slash, backslash, `.` or `..`. Otherwise another spelling of a path, such
+  as `//viewer/preview/viewer/`, could pass the viewer's gate as one page and
+  be served as another. Every address the site has is written that way.
 - **One task, so one server writes the store.** The old task stops before the
   new one starts, so each deploy is a short outage. Don't run more than one
   without moving the store off SQLite.

@@ -52,7 +52,7 @@ export const SECURITY_HEADERS = {
  * Every path this site has is written that way. Another spelling of the
  * same path, such as `/viewer/index%2Ehtml` or `//viewer/preview/`, is how
  * to get past a rule that's judged one way and served another: the viewer's
- * gate, or the login in front of the site, which judges the path as sent
+ * gate, or a rule in front of the server, which judges the path as sent
  * before anything here tidies it.
  */
 export function plainAddress(url) {

@@ -66,8 +66,8 @@ const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset
  * bare, or for a template, which the viewer would show. Fetched by the
  * viewer's own service worker, to keep for use offline, it's served as it
  * is. A request that doesn't say how it was made, as a crawler's doesn't,
- * counts as going to it. Under /preview/, which is kept behind a login with
- * the site's pages, it opens for any name: `handle(request, { preview })`.
+ * counts as going to it. Under /preview/, it opens for any name:
+ * `handle(request, { preview })`.
  */
 export async function viewer({ schema, library, titleOf, opens }) {
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
