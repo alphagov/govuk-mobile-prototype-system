@@ -1,0 +1,50 @@
+name: Deploy
+
+# Deploys main to AWS, when someone asks: Actions, Deploy, Run workflow.
+# See AGENTS.md.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # The AWS role trusts main only, so another branch would fail to sign in.
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::046867677977:role/github-deploy-govuk-mobile-prototype-system
+          aws-region: eu-west-2
+
+      # The service runs on ARM, and GitHub's runner is x86.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17"
+          terraform_wrapper: false
+
+      - name: Deploy
+        run: infra/deploy.sh -input=false -auto-approve

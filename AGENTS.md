@@ -89,6 +89,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `tools/token.js` | Makes a token for a designer, until they can sign in and make their own |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
+| `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
+| `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
@@ -195,6 +197,60 @@ A new version is deployed on request: ask David to run the homelab's
 `build-app` workflow for `prototypes`, at the commit to deploy. Tokens are
 made inside it, with `kubectl exec` running `npm run token`. Its store is
 backed up nightly.
+
+### On AWS
+
+**It's being moved to AWS**, at
+<https://app-prototypes.sandbox.training.once.service.gov.uk>, in the
+`once-training-sandbox` account, in London (`eu-west-2`). It isn't live there
+yet. `infra/` is the Terraform for it, and `tests/infra.test.js` checks it
+agrees with the `Dockerfile` and the server.
+
+- **It's on a gov.uk address**, so nothing is behind a login. The load
+  balancer serves the site only at that address. Anything sent to its own AWS
+  address gets a plain 404.
+- **One task, so one server writes the store.** The old task stops before the
+  new one starts, so each deploy is a short outage. Don't run more than one
+  without moving the store off SQLite.
+- **The store is on EFS**, at `/app/data`. Every night a task of its own runs
+  `npm run backup -- nightly.db`, and AWS Backup keeps a daily copy of the
+  whole file system for 35 days.
+- **Nothing logs addresses.** The load balancer's access logs are off.
+
+To deploy `main`, go to Actions, Deploy, and run the workflow, or:
+
+```
+gh workflow run deploy.yml --ref main
+```
+
+It signs in to AWS as the `github-deploy-govuk-mobile-prototype-system` role.
+Only this repository's `main` can use it. The role can change only what this
+service uses, and any role it makes is held to a permissions boundary, so it
+can't make one more powerful than the service needs. Both are in
+`infra/bootstrap/github.tf`.
+
+To make a token, run `npm run token` inside the task, with ECS Exec. You need
+the Session Manager plugin for the AWS CLI:
+
+```
+gds aws once-training-sandbox-admin -- aws ecs execute-command \
+  --cluster govuk-mobile-prototype-system --task <task id> --container app \
+  --interactive --command "npm run token --silent -- <email> [label]"
+```
+
+Terraform's state is shared, in the bucket
+`govuk-mobile-prototype-system-tfstate-046867677977`, and locked while anyone
+applies. To see what a change would do before deploying it:
+
+```
+cd infra
+gds aws once-training-sandbox-admin -- terraform init
+gds aws once-training-sandbox-admin -- terraform plan -var image_tag=<the tag deployed>
+```
+
+`infra/bootstrap/` is applied by an admin, by hand, with
+`gds aws once-training-sandbox-admin -- terraform apply`. The deploy role
+can't change it.
 
 CI builds it on every pull request. `tests/hosting.test.js` checks the health check, the clean stop and
 the backup, against the server as `npm run serve` runs it.
