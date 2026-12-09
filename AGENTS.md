@@ -216,6 +216,8 @@ agrees with the `Dockerfile` and the server.
   `npm run backup -- nightly.db`, and AWS Backup keeps a daily copy of the
   whole file system for 35 days.
 - **Nothing logs addresses.** The load balancer's access logs are off.
+- **Tagged as the account's other resources are**: `Product`, `Service`,
+  `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
 To deploy `main`, go to Actions, Deploy, and run the workflow, or:
 

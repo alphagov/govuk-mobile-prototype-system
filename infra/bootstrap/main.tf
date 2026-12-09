@@ -39,10 +39,17 @@ variable "project_name" {
 provider "aws" {
   region = var.region
 
+  # The keys the account's other Terraform tags with.
   default_tags {
     tags = {
-      Project   = var.project_name
-      ManagedBy = "terraform"
+      Product     = "govuk-app"
+      Service     = var.project_name
+      Component   = "bootstrap"
+      Environment = "sandbox"
+      Owner       = "david.capper2@dsit.gov.uk"
+      Source      = "https://github.com/alphagov/govuk-mobile-prototype-system"
+      Project     = var.project_name
+      ManagedBy   = "terraform"
     }
   }
 }

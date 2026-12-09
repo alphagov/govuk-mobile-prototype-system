@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # The service runs on ARM, so the image is built on ARM, not emulated.
+    runs-on: ubuntu-24.04-arm
     # The AWS role trusts main only, so another branch would fail to sign in.
     if: github.ref == 'refs/heads/main'
     steps:
@@ -30,12 +31,6 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::046867677977:role/github-deploy-govuk-mobile-prototype-system
           aws-region: eu-west-2
-
-      # The service runs on ARM, and GitHub's runner is x86.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm64
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
