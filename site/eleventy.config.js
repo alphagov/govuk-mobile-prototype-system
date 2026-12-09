@@ -43,6 +43,8 @@ export default async function (eleventyConfig) {
   eleventyConfig.ignores.add('site/agents.md')
   eleventyConfig.addPassthroughCopy({ 'site/agents.md': 'agents.md' })
   eleventyConfig.addPassthroughCopy({ 'site/robots.txt': 'robots.txt' })
+  // The skills agents build prototypes with, as written, at /skills/.
+  eleventyConfig.addPassthroughCopy({ skills: 'skills' })
   // The home screen icons, which tools/icons.js draws.
   eleventyConfig.addPassthroughCopy({ 'site/apple-touch-icon.png': 'apple-touch-icon.png', 'site/icons': 'icons' })
   // The file starts with its own title, for an agent reading it on its own.
