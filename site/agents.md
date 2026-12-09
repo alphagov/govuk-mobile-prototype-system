@@ -7,14 +7,22 @@ Every address here is on this site: the one you read this from.
 ## Rules
 
 - **Synthetic data only.** Never put a real person's name, address, number or any other detail in a prototype, even if the designer gives you one. Make up details that look real.
-- **Keep the token secret.** It lets you save prototypes as the designer. Send it only in the `Authorization` header to this site. Never put it in a prototype, a file, a commit or a message.
+- **Keep the token secret.** It lets you save prototypes as the designer. Send it only in the `Authorization` header to this site. Never put it, or the link it came in, in a prototype, a file, a commit or a message, and never say it back to the designer.
 - **Start from a template**, never a blank prototype, and change it.
 - **Save the same prototype again when you change it.** Keep its id, and send each change as a new version, so the designer's links keep working.
 - **Use only what the schema has.** Every component a prototype uses is one from the [component library](https://alphagov.github.io/govuk-mobile-prototype-components/). If you need something it hasn't got, a custom component can fill the gap: the schema says how.
 
 ## What you need
 
-A token, from the designer. They get it from whoever runs this site. Send it with every request to `/api/`:
+The designer's token. It's in the link the designer gave you to these instructions, after `#token=`:
+
+```text
+https://<this site>/agents.md#token=<token>
+```
+
+If they gave you this site's address without one, ask them for the link they were given. They get it from whoever runs this site. A new session needs the link again: don't write it down anywhere to remember it.
+
+Send the token with every request to `/api/`:
 
 ```text
 Authorization: Bearer <token>

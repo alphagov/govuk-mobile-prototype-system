@@ -24,7 +24,7 @@ npm start    # builds the site, then serves it, at http://127.0.0.1:8002/
 npm test
 ```
 
-To save a prototype, make a token, and send it with the prototype:
+To save a prototype, make a link for yourself, and send the token in it, after `#token=`, with the prototype:
 
 ```sh
 npm run token -- you@example.gov.uk

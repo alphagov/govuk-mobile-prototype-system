@@ -57,5 +57,8 @@ export async function runToken(env, ...args) {
   running.stdout.on('data', chunk => { stdout += chunk })
   running.stderr.on('data', chunk => { stderr += chunk })
   const [code] = await once(running, 'exit')
-  return { code, stdout, stderr, token: stdout.trim().split('\n').at(-1) }
+  // The link it prints for the designer's agent, and the token after its
+  // `#token=`.
+  const link = stdout.trim().split('\n').at(-1)
+  return { code, stdout, stderr, link, token: link.split('#token=')[1] }
 }
