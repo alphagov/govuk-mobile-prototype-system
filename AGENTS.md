@@ -224,8 +224,9 @@ agrees with the `Dockerfile` and the server.
 
 **Each commit to `main` is deployed**, once its tests pass: the Test
 workflow calls the Deploy workflow. Each deploy is a short outage, as
-above, so merging is releasing. Deploys run one at a time, and a merge
-made while one runs waits for it.
+above, so merging is releasing. Deploys run one at a time. A merge made
+while one runs waits for it, but only the latest waits: if there are
+several, the others are skipped, as the latest has their changes too.
 
 To deploy `main` again by hand, go to Actions, Deploy, and run the
 workflow, or:
