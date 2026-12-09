@@ -25,7 +25,7 @@
     "@x-govuk/govuk-eleventy-plugin": "^9.0.2"
   },
   "dependencies": {
-    "govuk-mobile-prototype-components": "github:alphagov/govuk-mobile-prototype-components#v1.1.0",
-    "govuk-mobile-prototype-schema": "github:alphagov/govuk-mobile-prototype-schema#v0.5.3"
+    "govuk-mobile-prototype-components": "github:alphagov/govuk-mobile-prototype-components#v1.1.1",
+    "govuk-mobile-prototype-schema": "github:alphagov/govuk-mobile-prototype-schema#v0.5.4"
   }
 }
