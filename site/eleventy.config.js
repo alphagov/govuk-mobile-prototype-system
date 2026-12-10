@@ -44,6 +44,9 @@ export default async function (eleventyConfig) {
   eleventyConfig.ignores.add('site/agents.md')
   eleventyConfig.addPassthroughCopy({ 'site/agents.md': 'agents.md' })
   eleventyConfig.addPassthroughCopy({ 'site/robots.txt': 'robots.txt' })
+  // The button to copy a new link for an agent, on the page that shows it.
+  // A file, as the site's policy allows no script inline.
+  eleventyConfig.addPassthroughCopy({ 'site/assets/copy-link.js': 'assets/copy-link.js' })
   // The skills agents build prototypes with, as written, at /skills/.
   eleventyConfig.addPassthroughCopy({ skills: 'skills' })
   // The home screen icons, which tools/icons.js draws.

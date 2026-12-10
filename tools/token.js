@@ -1,6 +1,6 @@
 // Makes the link a designer gives their agent, with a token in it, so it can
-// save prototypes as them. And withdraws tokens. Until designers can sign in
-// to the site and do this themselves, someone who runs the server does:
+// save prototypes as them. And withdraws tokens. Designers make and withdraw
+// their own, in their account; this is for whoever runs the site:
 //
 //   npm run token -- designer@digital.cabinet-office.gov.uk "Claude Code"
 //   npm run token -- --withdraw <the link, or its token>
@@ -10,7 +10,7 @@
 // Nothing after a # is ever sent to a site, so it isn't logged on the way.
 // It's shown once, and only the token's hash is kept. STORE names the store,
 // and ORIGIN the site's address, as for the server.
-import { hash, newToken } from '../src/adapters/secrets.js'
+import { hash, newToken, newTokenId } from '../src/adapters/secrets.js'
 import { openStore, storePath } from '../src/adapters/sqlite.js'
 import { linkFor, makeToken, withdrawToken, withdrawTokensOf } from '../src/use-cases/designers.js'
 
@@ -26,7 +26,7 @@ if (!first || (first.startsWith('--') && !second)) fail([USAGE])
 const origin = process.env.ORIGIN ?? `http://${process.env.HOST ?? '127.0.0.1'}:${process.env.PORT ?? 8002}`
 const now = () => new Date().toISOString()
 const store = openStore(storePath(process.env.STORE ?? 'system.db'))
-const ports = { store, newToken, hash, now }
+const ports = { store, newToken, newTokenId, hash, now }
 
 if (first === '--withdraw') {
   const result = finish(withdrawToken(second, ports))

@@ -7,8 +7,15 @@
  *   GET  /sign-in/check-your-email    says where it went
  *   GET  /sign-in/<secret>            the link: a page with a button to sign in
  *   POST /sign-in/<secret>            signs in, then goes to:
- *   GET  /account/                    who you're signed in as
+ *   GET  /account/                    who you're signed in as, and your agents' links
+ *   POST /account/agent-links         makes a link for an agent, and shows it, once
+ *   POST /account/agent-links/<id>/withdraw
+ *                                     withdraws one, then goes to your account
  *   POST /sign-out                    signs out, then goes to the home page
+ *
+ * A link for an agent is the instructions for agents with a token after
+ * `#token=`, as `npm run token` makes. It's shown once, in the answer to the
+ * form that makes it, as only its token's hash is kept.
  *
  * The link never signs in when it's opened, only when its button is pressed:
  * email security scanners, such as Microsoft's Safe Links, open the links in
@@ -46,10 +53,11 @@ const MAX_FORM_BYTES = 4096
 /**
  * The handler. `shell` is the shell's HTML. `origin()` is the site's address,
  * which a form's Origin must be. `available` is whether links can be sent.
- * `allowedDomains` are those addresses may be at. The rest are the use
- * cases, with their ports given. `log` is told why a link couldn't be sent.
+ * `allowedDomains` are those addresses may be at. `agentLink(token)` is the
+ * link a token is given to an agent in. The rest are the use cases, with
+ * their ports given. `log` is told why a link couldn't be sent.
  */
-export function account({ shell, origin, available, allowedDomains, askForLink, findLink, signIn, designerForSession, signOut, log = console.error }) {
+export function account({ shell, origin, available, allowedDomains, agentLink, askForLink, findLink, signIn, designerForSession, signOut, makeToken, tokensOf, withdrawToken, log = console.error }) {
   for (const marker of [TITLE_MARKER, CONTENT_MARKER]) {
     if (!shell.includes(marker)) throw new Error(`The account pages' shell has no ${marker}: build the site again`)
   }
@@ -67,24 +75,14 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
   const domains = allowedDomains.join(' or ')
 
   const signInForm = (status, { value = '', error } = {}) => page(status, `${error ? 'Error: ' : ''}Sign in`, column(html`
-    ${error ? html`
-    <div class="govuk-error-summary" data-module="govuk-error-summary">
-      <div role="alert">
-        <h2 class="govuk-error-summary__title">There is a problem</h2>
-        <div class="govuk-error-summary__body">
-          <ul class="govuk-list govuk-error-summary__list">
-            <li><a href="#email">${error}</a></li>
-          </ul>
-        </div>
-      </div>
-    </div>` : ''}
+    ${error ? errorSummary('email', error) : ''}
     <h1 class="govuk-heading-l">Sign in</h1>
     <p class="govuk-body">We will email you a link to sign in. You do not need a password.</p>
     <form method="post" action="/sign-in/" novalidate>
       <div class="govuk-form-group${error ? ' govuk-form-group--error' : ''}">
         <label class="govuk-label govuk-label--m" for="email">Email address</label>
         <div id="email-hint" class="govuk-hint">Use your ${domains} email address</div>
-        ${error ? html`<p id="email-error" class="govuk-error-message"><span class="govuk-visually-hidden">Error:</span> ${error}</p>` : ''}
+        ${error ? errorMessage('email', error) : ''}
         <input class="govuk-input${error ? ' govuk-input--error' : ''}" id="email" name="email" type="email" spellcheck="false" autocomplete="email" aria-describedby="email-hint${error ? ' email-error' : ''}" value="${value}">
       </div>
       <button type="submit" class="govuk-button" data-module="govuk-button">Continue</button>
@@ -118,6 +116,100 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
       <p class="govuk-body"><a class="govuk-link" href="/sign-in/">Get another link</a></p>`))
   }
 
+  const accountPage = (status, designer, { value = '', error, withdrawn } = {}) => {
+    const tokens = tokensOf(designer)
+    const gone = withdrawn && tokens.find(token => token.id === withdrawn && !token.live)
+    return page(status, `${error ? 'Error: ' : ''}Your account`, html`
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          ${gone ? html`
+          <div class="govuk-notification-banner govuk-notification-banner--success" role="alert" aria-labelledby="govuk-notification-banner-title" data-module="govuk-notification-banner">
+            <div class="govuk-notification-banner__header">
+              <h2 class="govuk-notification-banner__title" id="govuk-notification-banner-title">Success</h2>
+            </div>
+            <div class="govuk-notification-banner__content">
+              <p class="govuk-notification-banner__heading">You have withdrawn the link ${gone.label ? html`for <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. It has stopped working.</p>
+            </div>
+          </div>` : ''}
+          ${error ? errorSummary('label', error) : ''}
+          <h1 class="govuk-heading-l">Your account</h1>
+          <dl class="govuk-summary-list">
+            <div class="govuk-summary-list__row">
+              <dt class="govuk-summary-list__key">Signed in as</dt>
+              <dd class="govuk-summary-list__value">${designer.email}</dd>
+            </div>
+          </dl>
+          <form method="post" action="/sign-out" novalidate>
+            <button type="submit" class="govuk-button govuk-button--secondary" data-module="govuk-button">Sign out</button>
+          </form>
+          <h2 class="govuk-heading-m">Links for your agents</h2>
+          <p class="govuk-body">Your agent needs a link to save prototypes as you. Make one for each agent you use, and withdraw any you no longer need, or that someone else may have.</p>
+          ${tokens.length === 0 ? html`<p class="govuk-body">You have not made any links yet.</p>` : ''}
+        </div>
+      </div>
+      ${tokens.length === 0 ? '' : html`
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">Links for your agents</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Agent</th>
+            <th scope="col" class="govuk-table__header">Made</th>
+            <th scope="col" class="govuk-table__header">Last used</th>
+            <th scope="col" class="govuk-table__header">Status</th>
+            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">${tokens.map(tokenRow)}
+        </tbody>
+      </table>`}
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          <h2 class="govuk-heading-m">Make a link</h2>
+          <form method="post" action="/account/agent-links" novalidate>
+            <div class="govuk-form-group${error ? ' govuk-form-group--error' : ''}">
+              <label class="govuk-label govuk-label--s" for="label">
+                Which agent is this for? (optional)
+              </label>
+              <div id="label-hint" class="govuk-hint">For example, Claude Code on my laptop</div>
+              ${error ? errorMessage('label', error) : ''}
+              <input class="govuk-input${error ? ' govuk-input--error' : ''}" id="label" name="label" type="text" aria-describedby="label-hint${error ? ' label-error' : ''}" value="${value}">
+            </div>
+            <button type="submit" class="govuk-button" data-module="govuk-button">Make a link</button>
+          </form>
+        </div>
+      </div>`)
+  }
+
+  const tokenRow = token => html`
+          <tr class="govuk-table__row" id="${token.id}">
+            <th scope="row" class="govuk-table__header">${token.label ?? 'No label'}</th>
+            <td class="govuk-table__cell">${time(token.createdAt)}</td>
+            <td class="govuk-table__cell">${token.lastUsedAt ? time(token.lastUsedAt) : 'Not used yet'}</td>
+            <td class="govuk-table__cell">${token.live ? html`<strong class="govuk-tag govuk-tag--green">Live</strong>` : html`<strong class="govuk-tag govuk-tag--grey">Withdrawn</strong>`}</td>
+            <td class="govuk-table__cell">${token.live ? html`
+              <form method="post" action="/account/agent-links/${token.id}/withdraw" novalidate>
+                <button type="submit" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-module="govuk-button">Withdraw<span class="govuk-visually-hidden"> the link ${token.label ? html`for ${token.label}` : html`made ${readableTime(token.createdAt)}`}</span></button>
+              </form>` : ''}</td>
+          </tr>`
+
+  const newLink = (link, label) => page(200, 'Your new link', column(html`
+    <h1 class="govuk-heading-l">Your new link</h1>
+    ${label ? html`<p class="govuk-body">For <strong>${label}</strong>.</p>` : ''}
+    <div class="govuk-form-group">
+      <label class="govuk-label govuk-label--s" for="link">Your link</label>
+      <div id="link-hint" class="govuk-hint">Give this whole link to your agent at the start of each session.</div>
+      <textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint">${link}</textarea>
+    </div>
+    <div class="govuk-warning-text">
+      <span class="govuk-warning-text__icon" aria-hidden="true">!</span>
+      <strong class="govuk-warning-text__text">
+        <span class="govuk-visually-hidden">Warning</span>
+        Do not share it, or put it in a prototype, a document or a chat. It lets an agent save prototypes as you.
+      </strong>
+    </div>
+    <p class="govuk-body">We will not show it again. If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="/account/">your account</a>, and make another.</p>
+    <script type="module" src="/assets/copy-link.js"></script>`))
+
   const notFromHere = () => page(403, 'Sorry, that did not work', column(html`
     <h1 class="govuk-heading-l">Sorry, that did not work</h1>
     <p class="govuk-body">This site takes forms only from its own pages.</p>
@@ -128,7 +220,7 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
     <p class="govuk-body">If you typed the web address, check it is correct.</p>`))
 
   return async function handle(request) {
-    const { pathname } = new URL(request.url, 'http://localhost')
+    const { pathname, searchParams } = new URL(request.url, 'http://localhost')
     const method = request.method === 'HEAD' ? 'GET' : request.method
     if (method !== 'GET' && method !== 'POST') return onlyMethods('GET', 'POST')
 
@@ -186,25 +278,74 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
       return goTo('/', { 'Set-Cookie': `${SESSION_COOKIE}=; ${COOKIE}; Max-Age=0` })
     }
 
-    if (pathname === '/account/') {
-      if (method !== 'GET') return onlyMethods('GET')
-      const designer = designerForSession(cookie(request, SESSION_COOKIE))
-      if (!designer) return goTo('/sign-in/')
-      return page(200, 'Your account', column(html`
-        <h1 class="govuk-heading-l">Your account</h1>
-        <dl class="govuk-summary-list">
-          <div class="govuk-summary-list__row">
-            <dt class="govuk-summary-list__key">Signed in as</dt>
-            <dd class="govuk-summary-list__value">${designer.email}</dd>
-          </div>
-        </dl>
-        <form method="post" action="/sign-out" novalidate>
-          <button type="submit" class="govuk-button govuk-button--secondary" data-module="govuk-button">Sign out</button>
-        </form>`))
+    // Everything else here is a signed-in designer's.
+    const withdrawing = /^\/account\/agent-links\/([^/]+)\/withdraw$/.exec(pathname)
+    if (pathname !== '/account/' && pathname !== '/account/agent-links' && !withdrawing) return notFound()
+    const allowed = pathname === '/account/' ? 'GET' : 'POST'
+    if (method !== allowed) return onlyMethods(allowed)
+    const designer = designerForSession(cookie(request, SESSION_COOKIE))
+    if (!designer) {
+      request.resume()
+      return goTo('/sign-in/')
     }
 
-    return notFound()
+    if (pathname === '/account/') return accountPage(200, designer, { withdrawn: searchParams.get('withdrawn') })
+
+    if (withdrawing) {
+      request.resume()
+      const result = withdrawToken(designer, withdrawing[1])
+      if (result.notFound) return notFound()
+      return goTo(`/account/?withdrawn=${result.withdrawn}`)
+    }
+
+    const form = await readForm(request)
+    if (form.refused) return form.refused
+    const value = form.fields.get('label') ?? ''
+    const made = makeToken(designer, value)
+    if (made.errors) return accountPage(422, designer, { value, error: made.errors[0] })
+    return newLink(agentLink(made.token), made.label)
   }
+}
+
+/** A time, as GOV.UK writes it, in a `<time>` element. */
+function time(iso) {
+  return html`<time datetime="${iso}">${readableTime(iso)}</time>`
+}
+
+const LONDON = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/**
+ * A time, an ISO 8601 string, as GOV.UK writes one, in London's time:
+ * "10 December 2026 at 3:04pm", "at 5pm", "at midday", "at midnight".
+ */
+export function readableTime(iso) {
+  const { day, month, year, hour, minute } = Object.fromEntries(LONDON.formatToParts(new Date(iso)).map(({ type, value }) => [type, value]))
+  const hours = Number(hour)
+  let at
+  if (minute === '00' && hours === 12) at = 'midday'
+  else if (minute === '00' && hours === 0) at = 'midnight'
+  else at = `${hours % 12 || 12}${minute === '00' ? '' : `:${minute}`}${hours < 12 ? 'am' : 'pm'}`
+  return `${day} ${month} ${year} at ${at}`
+}
+
+/** GOV.UK's error summary, for one error, linking to the field it's about. */
+function errorSummary(field, error) {
+  return html`
+    <div class="govuk-error-summary" data-module="govuk-error-summary">
+      <div role="alert">
+        <h2 class="govuk-error-summary__title">There is a problem</h2>
+        <div class="govuk-error-summary__body">
+          <ul class="govuk-list govuk-error-summary__list">
+            <li><a href="#${field}">${error}</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>`
+}
+
+/** GOV.UK's error message, above a field. */
+function errorMessage(field, error) {
+  return html`<p id="${field}-error" class="govuk-error-message"><span class="govuk-visually-hidden">Error:</span> ${error}</p>`
 }
 
 /** Content in the two-thirds column GOV.UK pages with forms use. */
@@ -219,10 +360,11 @@ class Html {
 
 /**
  * HTML, from a template, with every value in it escaped, unless it's HTML
- * made by `html` itself, which was escaped when it was made.
+ * made by `html` itself, which was escaped when it was made. A list is put
+ * in item by item.
  */
 export function html(strings, ...values) {
-  const put = value => value instanceof Html ? value.text : escape(String(value ?? ''))
+  const put = value => Array.isArray(value) ? value.map(put).join('') : value instanceof Html ? value.text : escape(String(value ?? ''))
   return new Html(strings.reduce((made, string, index) => made + put(values[index - 1]) + string))
 }
 

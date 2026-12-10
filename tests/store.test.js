@@ -82,3 +82,43 @@ test('brings a file made by an older server up to date, keeping what\'s in it', 
     removeStore(old)
   }
 })
+
+test('gives each token a file had before tokens had ids an id of its own, and no time it was last used', () => {
+  const old = testStore()
+  try {
+    // A file as the fourth version of the store made it, with tokens.
+    const store = openStore(storePath(old))
+    store.close()
+    const db = new DatabaseSync(storePath(old))
+    db.exec(`
+      DROP TABLE tokens;
+      CREATE TABLE tokens (hash TEXT PRIMARY KEY, designer INTEGER NOT NULL REFERENCES designers (id), label TEXT, created_at TEXT NOT NULL, withdrawn_at TEXT);
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO tokens VALUES ('${'a'.repeat(64)}', 1, 'First', '2026-11-30T00:00:00.000Z', NULL);
+      INSERT INTO tokens VALUES ('${'b'.repeat(64)}', 1, NULL, '2026-11-30T01:00:00.000Z', '2026-11-30T02:00:00.000Z');
+      PRAGMA user_version = 4;
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    const tokens = updated.tokensOf(1)
+    updated.close()
+    assert.deepEqual(tokens.map(({ label, lastUsedAt, withdrawnAt }) => ({ label, lastUsedAt, withdrawnAt })), [
+      { label: 'First', lastUsedAt: null, withdrawnAt: null },
+      { label: null, lastUsedAt: null, withdrawnAt: '2026-11-30T02:00:00.000Z' },
+    ])
+    for (const { id } of tokens) assert.match(id, /^t[0-9a-f]{20}$/)
+    assert.notEqual(tokens[0].id, tokens[1].id)
+  } finally {
+    removeStore(old)
+  }
+})
+
+test('no two tokens can have the same id', () => {
+  const store = openStore(storePath(name))
+  const designer = store.designerByEmail('kept@example.gov.uk')
+  const token = { id: 't0123456789abcdef0123', designer: designer.id, label: null, createdAt: '2026-12-10T00:00:00.000Z' }
+  store.addToken({ ...token, hash: 'c'.repeat(64) })
+  assert.throws(() => store.addToken({ ...token, hash: 'd'.repeat(64) }), /UNIQUE/)
+  store.close()
+})

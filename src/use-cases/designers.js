@@ -2,25 +2,52 @@
  * Designers, and the tokens their agents save prototypes with.
  *
  * A token is a secret the designer gives their agent. Only its hash is kept,
- * so a copy of the database can't be used to save as anyone. Ports:
+ * so a copy of the database can't be used to save as anyone. Each has an id
+ * too, which isn't secret, by which its designer withdraws it. Ports:
  *
  * - `store`: where designers and token hashes are kept
  * - `newToken()`: a new random token
+ * - `newTokenId()`: a new token's id
  * - `hash(token)`: the hash it's kept and found by
  * - `now()`: the time, as an ISO 8601 string
  */
+import { TOKEN_ID, readLabel, useIsWorthRecording } from '../domain/token.js'
 
 /**
  * Makes a token for the designer with this email address, adding them if
  * they're new. Returns the token, which is shown once and never kept.
  */
-export function makeToken(email, label, { store, newToken, hash, now }) {
+export function makeToken(email, givenLabel, { store, newToken, newTokenId, hash, now }) {
   const address = email.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { errors: [`"${email}" isn't an email address`] }
+  const { label, error } = readLabel(givenLabel)
+  if (error) return { errors: [error] }
   const designer = store.designerByEmail(address) ?? store.addDesigner({ email: address, createdAt: now() })
   const token = newToken()
-  store.addToken({ hash: hash(token), designer: designer.id, label, createdAt: now() })
-  return { token, designer }
+  store.addToken({ id: newTokenId(), hash: hash(token), designer: designer.id, label, createdAt: now() })
+  return { token, designer, label }
+}
+
+/**
+ * A designer's tokens, live ones first, then newest first: each
+ * `{ id, label, createdAt, lastUsedAt, withdrawnAt, live }`. Never a token,
+ * or its hash.
+ */
+export function tokensOf(designer, { store }) {
+  return store.tokensOf(designer.id).map(token => ({ ...token, live: !token.withdrawnAt }))
+}
+
+/**
+ * Withdraws one of a designer's own tokens, by its id, so it stops working
+ * at once. Returns `{ withdrawn }`, its id, or `{ notFound }`: someone
+ * else's is answered as one that doesn't exist. One already withdrawn stays
+ * as it was.
+ */
+export function withdrawOwnToken(designer, id, { store, now }) {
+  const found = typeof id === 'string' && TOKEN_ID.test(id) ? store.tokenById(id) : undefined
+  if (!found || found.designer !== designer.id) return { notFound: true }
+  if (!found.withdrawnAt) store.withdrawTokenById(id, now())
+  return { withdrawn: id }
 }
 
 /**
@@ -59,8 +86,16 @@ function tokenIn(given) {
   return /^[A-Za-z0-9_-]+$/.test(token) ? token : undefined
 }
 
-/** The designer a token belongs to, if it's live, or undefined. */
-export function authenticate(token, { store, hash }) {
+/**
+ * The designer a token belongs to, `{ id, email }`, if it's live, or
+ * undefined. Records when it was used, at most once a minute, so its
+ * designer can see one that's used when it shouldn't be, or not at all.
+ */
+export function authenticate(token, { store, hash, now }) {
   if (typeof token !== 'string' || token === '') return undefined
-  return store.designerForToken(hash(token))
+  const found = store.designerForToken(hash(token))
+  if (!found) return undefined
+  const at = now()
+  if (useIsWorthRecording(found.lastUsedAt, at)) store.tokenUsed(found.token, at)
+  return { id: found.id, email: found.email }
 }
