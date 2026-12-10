@@ -1,7 +1,7 @@
 // What a saved prototype must be, before the schema's checker looks at it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
+import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, belongsTo, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
 
 const nested = levels => `${'{"a":'.repeat(levels - 1)}{}${'}'.repeat(levels - 1)}`
 
@@ -65,4 +65,13 @@ test('an id is one the viewer will load', () => {
     assert.match(id, viewers)
   }
   for (const id of ['pABCDEFGHIJKLMNOPQRST', 'p0bcdefghijklmnopqrst', 'qabcdefghijklmnopqrst', 'pabc', 'pabcdefghijklmnopqrstu']) assert.doesNotMatch(id, PROTOTYPE_ID, id)
+})
+
+test('a prototype belongs to a designer, to see and change, if it\'s theirs, and not deleted', () => {
+  const ada = { id: 1 }
+  assert.equal(belongsTo({ designer: 1, deletedAt: null }, ada), true)
+  assert.equal(belongsTo({ designer: 2, deletedAt: null }, ada), false)
+  assert.equal(belongsTo({ designer: 1, deletedAt: '2026-12-10T00:00:00.000Z' }, ada), false)
+  assert.equal(belongsTo(undefined, ada), false)
+  assert.equal(belongsTo({ designer: 1, deletedAt: null }, undefined), false)
 })

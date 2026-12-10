@@ -32,6 +32,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { account } from './adapters/account.js'
+import { prototypePages } from './adapters/prototype-pages.js'
 import { api } from './adapters/api.js'
 import { build } from './adapters/build.js'
 import { guests, isDesigners } from './adapters/guests.js'
@@ -45,9 +46,9 @@ import { watching } from './adapters/watching.js'
 import { show, watch } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { checkWithoutSaving, createPrototype, getPrototype, isTheirs, listPrototypes, savePrototype } from './use-cases/prototypes.js'
+import { checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, isTheirs, listPrototypes, prototypeVersions, savePrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
-import { INVITATION_KEY } from './domain/invitation.js'
+import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
@@ -82,6 +83,9 @@ const ports = {
 const designerFor = session => designerForSession(session, ports)
 const owns = (session, id) => isTheirs(designerFor(session), id, store)
 
+// The link an invitation's key is sent in.
+const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
+
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
   checkWithoutSaving: text => checkWithoutSaving(text, ports),
@@ -93,10 +97,11 @@ const handleApi = api({
   listInvitations: (designer, id) => listInvitations(designer, id, ports),
   withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
   show: (designer, id, asked) => show(designer, id, asked, ports),
-  invitationUrl: key => `${origin()}/viewer/?prototype=${key}`,
+  invitationUrl,
 })
+const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
 const handleAccount = account({
-  shell: readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8'),
+  shell,
   origin: () => origin(),
   available: sendLink !== undefined,
   allowedDomains,
@@ -109,6 +114,18 @@ const handleAccount = account({
   makeToken: (designer, label) => makeToken(designer.email, label, ports),
   tokensOf: designer => tokensOf(designer, ports),
   withdrawToken: (designer, id) => withdrawOwnToken(designer, id, ports),
+  prototypePages: prototypePages({
+    shell,
+    invitationUrl,
+    readInvitationForm: form => readInvitationForm(form, now()),
+    listPrototypes: designer => listPrototypes(designer, ports),
+    prototypeVersions: (designer, id) => prototypeVersions(designer, id, ports),
+    deletePrototype: (designer, id) => deletePrototype(designer, id, ports),
+    deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
+    listInvitations: (designer, id) => listInvitations(designer, id, ports),
+    invite: (designer, id, asked) => invite(designer, id, asked, ports),
+    withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
+  }),
 })
 const handleGuests = guests({
   prototypeForKey: key => prototypeForKey(key, ports),

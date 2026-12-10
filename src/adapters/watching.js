@@ -34,6 +34,11 @@ export function watching() {
       return told.length
     },
 
+    /** Ends the stream of everyone watching the prototype `id`, as when it's deleted. */
+    end(id) {
+      for (const watcher of [...(watchers.get(id) ?? [])]) watcher.end()
+    },
+
     /** Ends every watcher's stream, as the server stops, so it needn't wait for them. */
     endAll() {
       for (const each of watchers.values()) for (const watcher of each) watcher.end()

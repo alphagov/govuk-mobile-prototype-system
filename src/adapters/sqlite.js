@@ -1,6 +1,6 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, invitations, and the hashes of sign-in links and sessions, in one
+ * each, marked if deleted, invitations, and the hashes of sign-in links and sessions, in one
  * SQLite file, with node:sqlite.
  *
  * node:sqlite doesn't obey Node's permission model: it can open or create a
@@ -27,7 +27,7 @@ export function storePath(name) {
  * made by an older server is brought up to date, keeping what's in it. Only
  * ever add a step: a file may have had any of them.
  */
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `
   CREATE TABLE designers (
     id INTEGER PRIMARY KEY,
@@ -85,6 +85,8 @@ const MIGRATIONS = [
   UPDATE tokens SET id = 't' || lower(hex(randomblob(10)));
   CREATE UNIQUE INDEX tokens_by_id ON tokens (id);`,
   'ALTER TABLE tokens ADD COLUMN last_used_at TEXT;',
+  // A deleted prototype is kept, marked, so it can be restored.
+  'ALTER TABLE prototypes ADD COLUMN deleted_at TEXT;',
 ]
 
 /** An invitation's columns, as the use cases name them. Never its hash. */
@@ -119,7 +121,8 @@ export function openStore(path) {
     withdrawToken: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE hash = ? AND withdrawn_at IS NULL'),
     withdrawTokensOf: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE designer = ? AND withdrawn_at IS NULL'),
     addPrototype: db.prepare('INSERT INTO prototypes (id, designer, created_at) VALUES (?, ?, ?)'),
-    prototype: db.prepare('SELECT id, designer, created_at AS createdAt FROM prototypes WHERE id = ?'),
+    prototype: db.prepare('SELECT id, designer, created_at AS createdAt, deleted_at AS deletedAt FROM prototypes WHERE id = ?'),
+    deletePrototype: db.prepare('UPDATE prototypes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'),
     addVersion: db.prepare(`
       INSERT INTO versions (prototype, number, body, title, schema_version, saved_at)
       VALUES (?, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE prototype = ?), ?, ?, ?, ?)
@@ -132,8 +135,9 @@ export function openStore(path) {
       FROM prototypes
       JOIN versions ON versions.prototype = prototypes.id
         AND versions.number = (SELECT MAX(number) FROM versions WHERE prototype = prototypes.id)
-      WHERE prototypes.designer = ?
+      WHERE prototypes.designer = ? AND prototypes.deleted_at IS NULL
       ORDER BY versions.saved_at DESC, prototypes.id`),
+    versionsOf: db.prepare('SELECT number AS version, title, saved_at AS savedAt FROM versions WHERE prototype = ? ORDER BY number DESC'),
     addInvitation: db.prepare('INSERT INTO invitations (id, prototype, hash, label, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
     invitation: db.prepare(`${INVITATION} WHERE id = ?`),
     invitationByHash: db.prepare(`${INVITATION} WHERE hash = ?`),
@@ -167,11 +171,17 @@ export function openStore(path) {
     /** Withdraws every live token of the designer. Returns how many. */
     withdrawTokensOf: (designer, at) => Number(statements.withdrawTokensOf.run(at, designer).changes),
     addPrototype: ({ id, designer, createdAt }) => { statements.addPrototype.run(id, designer, createdAt) },
+    /** A prototype, deleted or not, with its designer's id. */
     prototype: id => row(statements.prototype.get(id)),
+    /** Marks a prototype deleted. Nothing of it is removed. */
+    deletePrototype: (id, at) => { statements.deletePrototype.run(at, id) },
     addVersion: ({ prototype, body, title, schemaVersion, savedAt }) =>
       statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt).number,
     latestVersion: id => row(statements.latestVersion.get(id)),
+    /** A designer's prototypes, but not those deleted, each with its latest version. */
     prototypesOf: designer => statements.prototypesOf.all(designer).map(row),
+    /** A prototype's versions, newest first, without their bodies. */
+    versionsOf: prototype => statements.versionsOf.all(prototype).map(row),
     addInvitation: ({ id, prototype, hash, label, endsAt, createdAt }) => { statements.addInvitation.run(id, prototype, hash, label, endsAt, createdAt) },
     invitation: id => row(statements.invitation.get(id)),
     invitationByHash: hash => row(statements.invitationByHash.get(hash)),

@@ -15,6 +15,7 @@
  * see what was shared, and when.
  */
 import { INVITATION_KEY, isLive, readInvitation } from '../domain/invitation.js'
+import { isTheirs } from './prototypes.js'
 
 /** Makes an invitation to one of the designer's prototypes. */
 export function invite(designer, prototype, asked, { store, newInvitationKey, newInvitationId, hash, now }) {
@@ -47,20 +48,18 @@ export function withdraw(designer, prototype, id, { store, now }) {
 
 /**
  * The latest version of the prototype an invitation's key opens, or undefined
- * if the key is no invitation's, or its invitation has ended or been
- * withdrawn. Asked on every request, so withdrawing works at once.
+ * if the key is no invitation's, its invitation has ended or been withdrawn,
+ * or its prototype has been deleted. Asked on every request, so withdrawing
+ * and deleting work at once.
  */
 export function prototypeForKey(key, { store, hash, now }) {
   if (typeof key !== 'string' || !INVITATION_KEY.test(key)) return undefined
   const invitation = store.invitationByHash(hash(key))
   if (!invitation || !isLive(invitation, now())) return undefined
+  if (store.prototype(invitation.prototype).deletedAt) return undefined
   return store.latestVersion(invitation.prototype)
 }
 
 function shown({ id, label, endsAt, createdAt, withdrawnAt }, time) {
   return { id, label, createdAt, endsAt, withdrawnAt, live: isLive({ endsAt, withdrawnAt }, time) }
-}
-
-function isTheirs(designer, prototype, store) {
-  return store.prototype(prototype)?.designer === designer.id
 }

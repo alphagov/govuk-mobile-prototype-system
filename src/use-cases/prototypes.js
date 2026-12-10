@@ -1,7 +1,8 @@
 /**
  * What a designer, through their agent, can do with their prototypes: check
  * one without saving it, save a new one, save a new version of one, read
- * one, and list them.
+ * one, and list them. And, in their account, see each one's versions, and
+ * delete one.
  *
  * Each takes the designer, as `authenticate` found them, and the ports it
  * needs:
@@ -14,9 +15,9 @@
  *   each version saved
  *
  * A prototype that's someone else's is answered as one that doesn't exist, so
- * nobody can find out which ids are in use.
+ * nobody can find out which ids are in use. So is one that's been deleted.
  */
-import { readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
+import { belongsTo, readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
 
 /**
  * What's wrong with a prototype, exactly as saving it would say, without
@@ -57,6 +58,38 @@ export function getPrototype(designer, id, { store }) {
   return { found: store.latestVersion(id) }
 }
 
+/**
+ * One of the designer's prototypes, for its page in their account: its id,
+ * its latest title, and its versions, newest first, each
+ * `{ version, title, savedAt }`.
+ */
+export function prototypeVersions(designer, id, { store }) {
+  if (!isTheirs(designer, id, store)) return { notFound: true }
+  const versions = store.versionsOf(id)
+  return { found: { id, title: versions[0].title, versions } }
+}
+
+/**
+ * Deletes one of the designer's prototypes. It's hidden, not removed: it
+ * leaves every list, its invitations stop working at once, and it's answered
+ * everywhere as one that doesn't exist. A Build page open on it stops
+ * hearing anything at once. Every version and invitation of it is kept, so
+ * it can be restored. Returns `{ deleted }`, its id.
+ */
+export function deletePrototype(designer, id, { store, now, watching }) {
+  if (!isTheirs(designer, id, store)) return { notFound: true }
+  store.deletePrototype(id, now())
+  watching.end(id)
+  return { deleted: id }
+}
+
+/** The title of one of the designer's prototypes that they've deleted, or undefined: to say what they deleted. */
+export function deletedTitle(designer, id, { store }) {
+  const prototype = store.prototype(id)
+  if (prototype?.designer !== designer.id || !prototype.deletedAt) return undefined
+  return store.latestVersion(id).title
+}
+
 /** The designer's prototypes, most recently saved first. */
 export function listPrototypes(designer, { store }) {
   return store.prototypesOf(designer.id)
@@ -75,9 +108,10 @@ function details(text, prototype) {
 
 /**
  * Whether the prototype `id` is the designer's own, so they can see it and
- * change it. When a prototype can be deleted, a deleted one is no one's:
- * check that here, so everything that's theirs follows.
+ * change it: every use case asks this, and the viewer's gate, the prototype
+ * it loads and the Build page do too. A deleted one is no one's, by
+ * `belongsTo`, so deleting closes everything at once.
  */
 export function isTheirs(designer, id, store) {
-  return designer !== undefined && store.prototype(id)?.designer === designer.id
+  return belongsTo(store.prototype(id), designer)
 }
