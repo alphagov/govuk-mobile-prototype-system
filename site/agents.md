@@ -119,7 +119,40 @@ Keep the `id`. It's how you save it again, and how the designer's links find it.
 
 Saving checks it too, and keeps nothing that doesn't pass, with the same `422` and errors as checking.
 
-## 4. Save each change
+## 4. Let the designer watch
+
+As soon as it's saved, give the designer its Build page:
+
+```text
+https://<this site>/build/<id>
+```
+
+They sign in to this site with their email address, and see the prototype in the viewer. It's for them alone: nobody else can open it. Each version you save appears there as soon as you save it, on the screen they're looking at, keeping anything they've typed. So save each change as you make it.
+
+To show them something, such as a screen you've just changed, send any of these, but at least one:
+
+- `screen`: a screen's name, to open it
+- `component`: where a component is written in the prototype, as the checker's errors name one, to outline it. It opens its screen too
+- `caption`: a sentence saying what to look at, of up to 280 characters
+
+```http
+POST /api/prototypes/<id>/show
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "component": "/screens/home/components/2", "caption": "Your local services are shown here" }
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "watching": 0 }
+```
+
+`watching` is how many Build pages are open on it. If it's `0`, nobody saw it: tell the designer in words instead, or ask them to open the Build page. Nothing you show is kept. It's checked against the latest version you saved, so save a change before you show it.
+
+## 5. Save each change
 
 `PUT` the whole prototype, changed, to its id. Each save is a new version, and the latest is what people see:
 
@@ -152,9 +185,9 @@ Content-Type: application/json
 [{ "id": "<id>", "version": 2, "title": "…", "savedAt": "…" }]
 ```
 
-## 5. Share it
+## 6. Share it
 
-To let anyone see it, the designer too, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version, without an account. The link is the invitation: treat it as a secret, like the token. Give it a `label`, so the designer can tell their invitations apart, and an `endsAt` if it should stop working, within a year:
+To let other people see it, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version, without an account. The link is the invitation: treat it as a secret, like the token. Give it a `label`, so the designer can tell their invitations apart, and an `endsAt` if it should stop working, within a year:
 
 ```http
 POST /api/prototypes/<id>/invitations

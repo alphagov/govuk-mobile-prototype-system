@@ -77,7 +77,11 @@ const NOT_PLAIN = { status: 400, headers: { 'Content-Type': 'text/plain; charset
 
 /**
  * A server that answers every request with `handle(request)`, which returns
- * `{ status, headers, body }`.
+ * `{ status, headers, body }`, or, for an answer that stays open, such as a
+ * stream of events, `{ status, headers, stream }`. `stream({ send, end })`
+ * is called once the headers are sent: `send(text)` sends more, at once,
+ * and `end()` ends it. It returns a function, called once the connection
+ * closes, from either end.
  *
  * A request for an address that isn't plain is refused, before the handler
  * sees it: see `plainAddress`. A handler that throws is a 500, with the
@@ -98,8 +102,13 @@ export function server(handle, { log = console.error } = {}) {
       answer = { status: 500 }
     }
 
-    const { status, headers = {}, body } = answer
+    const { status, headers = {}, body, stream } = answer
     response.writeHead(status, { 'Cache-Control': 'no-cache', ...headers })
+    if (stream && request.method !== 'HEAD') {
+      response.flushHeaders()
+      response.on('close', stream({ send: text => response.write(text), end: () => response.end() }))
+      return
+    }
     response.end(request.method === 'HEAD' ? undefined : body)
   })
 }

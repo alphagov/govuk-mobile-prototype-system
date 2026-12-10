@@ -24,12 +24,24 @@ import { loadPrototype, loadSchemas, loadTable } from './load.js'
 import { createNotes } from './notes.js'
 import { onShake } from './shake.js'
 import { createLook, frameStyles } from './look.js'
+import { createBuild, markFrames, markWhere } from './build.js'
 
 const notice = document.getElementById('notice')
 
 /** A link out of the prototype goes nowhere: say where it would have gone. */
 function leave(url) {
   notice.textContent = `This would open ${url}`
+  notice.hidden = false
+}
+
+/** Says what's wrong with a prototype, in the notice, under `heading`. */
+function cantShow(heading, errors) {
+  notice.replaceChildren(heading, ...errors.map(error => {
+    const line = document.createElement('code')
+    line.className = 'viewer-notice__error'
+    line.textContent = error
+    return line
+  }))
   notice.hidden = false
 }
 
@@ -43,16 +55,17 @@ const { prototype, tables, errors } = await openPrototype(id, {
   validateTable,
 })
 if (errors) {
-  notice.replaceChildren(`This prototype can't be shown:`, ...errors.map(error => {
-    const line = document.createElement('code')
-    line.className = 'viewer-notice__error'
-    line.textContent = error
-    return line
-  }))
-  notice.hidden = false
+  cantShow(`This prototype can't be shown:`, errors)
   throw new Error(`The prototype "${id}" can't be shown`)
 }
 document.title = `${prototype.title} – Prototype viewer`
+
+// The Build page: the designer's own prototype, changing as their agent
+// works on it. Only when the server says so (build.js).
+const building = document.querySelector('meta[name="viewer-build"]') !== null
+// The version on show, and the bank's tables it uses: on the Build page, a
+// new one replaces it as it's saved.
+let running = { prototype, tables }
 
 // The display hands what the person does to the journey, which only exists
 // once it has a display to show its first screen on.
@@ -84,9 +97,10 @@ const look = createLook(document, {
 // library's foundation so they look like the app.
 const LIBRARY = '../node_modules/govuk-mobile-prototype-components/src/foundation/'
 const text = url => fetch(url).then(response => response.text())
-const sandbox = prototype['custom-components'] && createSandbox(document, {
-  // Each is in the prototype, as text, which opening it has checked.
-  load: component => prototype['custom-components'][component],
+// On the Build page, a version saved later can have some when this has none.
+const sandbox = (prototype['custom-components'] || building) && createSandbox(document, {
+  // Each is in the version on show, as text, which opening it has checked.
+  load: component => running.prototype['custom-components'][component],
   // What each frame's page is written from, fetched once, so the service
   // worker keeps it.
   runtime: await text('sandbox/runtime.js'),
@@ -100,7 +114,7 @@ const sandbox = prototype['custom-components'] && createSandbox(document, {
     notice.hidden = false
   },
 })
-const show = createDisplay(document.getElementById('app'), {
+const display = createDisplay(document.getElementById('app'), {
   journey: {
     press: action => journey.press(action),
     back: () => journey.back(),
@@ -110,8 +124,11 @@ const show = createDisplay(document.getElementById('app'), {
   leave,
   frame: document.querySelector('govuk-prototype-frame'),
   notes: notes.show,
-  sandbox,
+  // On the Build page, each component is marked with where it's written,
+  // so the agent can point at one.
+  sandbox: building && sandbox ? markFrames(sandbox) : sandbox,
 })
+const show = building ? view => display(markWhere(view)) : display
 // Where the app fills the window, as on a phone, shaking it switches the
 // notes, as there's no room for their button.
 const phoneSized = matchMedia('(max-width: 460px)')
@@ -125,6 +142,32 @@ if (screen !== undefined && !Object.hasOwn(prototype.screens, screen)) {
   throw new Error(`No screen called "${screen}"`)
 }
 journey = runJourney({ prototype, tables, screen }, { show })
+
+if (building) {
+  createBuild(document, {
+    id,
+    prototype,
+    app: document.getElementById('app'),
+    events: new EventSource(`/build/${id}/events`),
+    // Checked as the first was, then run in its place, as like the journey
+    // so far as it can be: on the same screen, with what's been typed.
+    reload: async next => {
+      const opened = await openPrototype(id, { load: async () => next, validate, loadTable: name => loadTable(fetch, name), validateTable })
+      if (opened.errors) {
+        cantShow(`This version can't be shown:`, opened.errors)
+        return false
+      }
+      notice.hidden = true
+      running = opened
+      document.title = `${opened.prototype.title} – Prototype viewer`
+      journey.load(opened)
+      return true
+    },
+    open: screen => {
+      if (journey.showing() !== screen) journey.load({ ...running, screen })
+    },
+  })
+}
 
 // On a phone, a prototype with notes says to shake for them, once it has
 // had a moment to hear from the phone's motion. If motion isn't coming, and

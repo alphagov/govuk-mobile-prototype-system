@@ -235,9 +235,9 @@ function firstLine(document, elements) {
 /**
  * Where `elements` are drawn, together, or undefined if nowhere. A component
  * is drawn as its contents (display: contents), with no box of its own, so
- * its contents are measured.
+ * its contents are measured. The Build page's outline is placed by it too.
  */
-function boxOf(document, elements) {
+export function boxOf(document, elements) {
   let box
   for (const element of elements) {
     if (!element.isConnected) continue

@@ -128,8 +128,8 @@ the checks, the journey and drawing screens, is served from its package, and
 never copied. The app around it, in `viewer/`, the page, notes, looks, home
 screen and offline support, moved here from the schema repo on 10 December
 2026, as David decided. This site shapes the app: invitation links, the
-home screen, the looks, and next a Build page where a designer watches
-their agent's changes. Every change to it had needed a schema release and a
+home screen, the looks, and the Build page, where a designer watches
+their agent's changes, and their agent shows them things. Every change to it had needed a schema release and a
 pin moved here, five on 9 December alone, none of them changing the
 language. The viewer loads `../prototypes/<id>.json`, so the server answers
 that path, after checking access.
@@ -194,6 +194,10 @@ Each step is one pull request, reviewed before the next.
    them.
 8. Hosting it somewhere real. Ready to host: an image, a health check, a
    clean stop and backups. Where, and at what address, is still open.
+9. The Build page: a designer's prototype, in the viewer, changing as their
+   agent saves it, with what the agent shows them. Built. Next, a
+   conversation with the agent on the page, and a skill for running a
+   build session through it.
 
 ## Open questions
 

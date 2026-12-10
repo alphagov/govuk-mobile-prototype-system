@@ -129,6 +129,21 @@ test('so a prototype that\'s withdrawn can\'t be opened offline', async () => {
   assert.ok(!JSON.stringify(worker.keeps()).includes('invited'))
 })
 
+test('a designer\'s own prototype, and what its Build page fetches, are never kept, so once they sign out nothing on the device opens it', async () => {
+  const id = `p${'a'.repeat(20)}`
+  let signedIn = true
+  const worker = start({ network: () => signedIn ? new Response('{ "secret": true }', { headers: { 'Cache-Control': 'no-store' } }) : new Response('Not found', { status: 404 }) })
+  await worker.send('install')
+  for (const path of [`/prototypes/${id}.json`, `/build/${id}`, `/build/${id}/events`]) {
+    assert.equal(await worker.request(path), undefined, path)
+  }
+  await worker.request(`/viewer/?prototype=${id}&build=on`)
+  signedIn = false
+  assert.equal(await worker.request(`/prototypes/${id}.json`), undefined)
+  assert.ok(!JSON.stringify(worker.keeps()).includes(id))
+  assert.ok(!JSON.stringify(worker.keeps()).includes('build/'))
+})
+
 test('a file it lists comes from the network, and is kept for when there\'s none', async () => {
   let connected = true
   const worker = start({ network: url => connected ? new Response(`new ${url}`) : offline() })
