@@ -104,7 +104,9 @@ export async function launch({ width = 800, height = 1000, scale = 2, scheme = '
       socket.close()
       firefox.kill()
       await new Promise(resolve => firefox.exitCode !== null ? resolve() : firefox.once('exit', resolve))
-      rmSync(profile, { recursive: true, force: true })
+      // Its helpers can still be writing to the profile for a moment after it
+      // exits, so removing it retries, as rmSync does for ENOTEMPTY.
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     },
   }
 }

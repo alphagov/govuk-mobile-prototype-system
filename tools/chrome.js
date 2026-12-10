@@ -39,7 +39,9 @@ export async function launch({ width = 800, height = 1000, scale = 2, scheme } =
       page.close()
       chrome.kill()
       await new Promise(resolve => chrome.once('exit', resolve))
-      rmSync(profile, { recursive: true, force: true })
+      // Its helpers can still be writing to the profile for a moment after it
+      // exits, so removing it retries, as rmSync does for ENOTEMPTY.
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     },
   }
 }
