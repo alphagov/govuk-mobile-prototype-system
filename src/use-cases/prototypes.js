@@ -10,6 +10,8 @@
  * - `check(prototype)`: the schema's checker, returning every error, or none
  * - `newId()`: a new prototype's id
  * - `now()`: the time, as an ISO 8601 string
+ * - `watching`: the Build pages open on each prototype, which are told of
+ *   each version saved
  *
  * A prototype that's someone else's is answered as one that doesn't exist, so
  * nobody can find out which ids are in use.
@@ -35,12 +37,17 @@ export function createPrototype(designer, text, { store, check, newId, now }) {
   return { saved: { id, version } }
 }
 
-/** Saves a new version of one of the designer's prototypes. */
-export function savePrototype(designer, id, text, { store, check, now }) {
+/**
+ * Saves a new version of one of the designer's prototypes, and tells the
+ * Build pages open on it.
+ */
+export function savePrototype(designer, id, text, { store, check, now, watching }) {
   if (!isTheirs(designer, id, store)) return { notFound: true }
   const read = checked(text, check)
   if (read.errors) return read
-  const version = store.addVersion({ prototype: id, ...details(text, read.prototype), savedAt: now() })
+  const savedAt = now()
+  const version = store.addVersion({ prototype: id, ...details(text, read.prototype), savedAt })
+  watching.tell(id, 'version', { version, savedAt })
   return { saved: { id, version } }
 }
 
@@ -66,6 +73,11 @@ function details(text, prototype) {
   return { body: text, title: titleOf(prototype), schemaVersion: schemaVersionOf(prototype) }
 }
 
-function isTheirs(designer, id, store) {
-  return store.prototype(id)?.designer === designer.id
+/**
+ * Whether the prototype `id` is the designer's own, so they can see it and
+ * change it. When a prototype can be deleted, a deleted one is no one's:
+ * check that here, so everything that's theirs follows.
+ */
+export function isTheirs(designer, id, store) {
+  return designer !== undefined && store.prototype(id)?.designer === designer.id
 }

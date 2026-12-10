@@ -64,3 +64,29 @@ export async function runToken(env, ...args) {
   const link = stdout.trim().split('\n').at(-1)
   return { code, stdout, stderr, link, token: link.split('#token=')[1] }
 }
+
+/**
+ * Asks for a link to sign in as `email`, on a server started without
+ * GOV.UK Notify, which prints it, as a browser on the site would. Returns
+ * the link.
+ */
+export async function askForLink(running, email) {
+  const before = running.output().length
+  const asked = await fetch(`${running.base}/sign-in/`, { method: 'POST', redirect: 'manual', headers: { Origin: running.base }, body: new URLSearchParams({ email }) })
+  if (asked.status !== 303) throw new Error(`Couldn't ask for a link for ${email}: ${asked.status}`)
+  for (let tries = 0; tries < 50; tries++) {
+    const link = running.output().slice(before).match(/(http:\S+\/sign-in\/s[a-z2-7]{52})/)?.[1]
+    if (link) return link
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  throw new Error(`No link was printed for ${email}`)
+}
+
+/** Signs in as `email`, with a link `askForLink` gets. Returns the session's cookie, as a browser sends it back. */
+export async function signIn(running, email) {
+  const link = await askForLink(running, email)
+  const signedIn = await fetch(link, { method: 'POST', redirect: 'manual', headers: { Origin: running.base } })
+  const cookie = signedIn.headers.getSetCookie().find(header => header.startsWith('__Host-session='))?.split(';')[0]
+  if (!cookie) throw new Error(`Signing in as ${email} set no session`)
+  return cookie
+}

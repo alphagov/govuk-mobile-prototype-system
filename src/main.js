@@ -33,16 +33,19 @@ import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { account } from './adapters/account.js'
 import { api } from './adapters/api.js'
-import { guests } from './adapters/guests.js'
+import { build } from './adapters/build.js'
+import { guests, isDesigners } from './adapters/guests.js'
 import { server } from './adapters/http.js'
 import { notify } from './adapters/notify.js'
 import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret, newToken, newTokenId } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
+import { watching } from './adapters/watching.js'
+import { show, watch } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { checkWithoutSaving, createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
+import { checkWithoutSaving, createPrototype, getPrototype, isTheirs, listPrototypes, savePrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY } from './domain/invitation.js'
 
@@ -69,7 +72,15 @@ const check = prototype => {
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, newTokenId, hash, now,
   newLinkSecret, newSessionSecret, allowedDomains, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
+  // The Build pages open on each prototype, in memory: so one server task.
+  watching: watching(),
 }
+
+// Whether the designer signed in with a session may open a prototype as
+// their own. The one place that's decided, for the viewer's page, the
+// prototype it loads, and the Build page.
+const designerFor = session => designerForSession(session, ports)
+const owns = (session, id) => isTheirs(designerFor(session), id, store)
 
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
@@ -81,6 +92,7 @@ const handleApi = api({
   invite: (designer, id, asked) => invite(designer, id, asked, ports),
   listInvitations: (designer, id) => listInvitations(designer, id, ports),
   withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
+  show: (designer, id, asked) => show(designer, id, asked, ports),
   invitationUrl: key => `${origin()}/viewer/?prototype=${key}`,
 })
 const handleAccount = account({
@@ -98,7 +110,14 @@ const handleAccount = account({
   tokensOf: designer => tokensOf(designer, ports),
   withdrawToken: (designer, id) => withdrawOwnToken(designer, id, ports),
 })
-const handleGuests = guests({ prototypeForKey: key => prototypeForKey(key, ports) })
+const handleGuests = guests({
+  prototypeForKey: key => prototypeForKey(key, ports),
+  ownPrototype: (session, id) => owns(session, id) ? store.latestVersion(id) : undefined,
+})
+const handleBuild = build({
+  owns,
+  watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
+})
 const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))
 const templates = await staticFiles(fileURLToPath(new URL('../templates', import.meta.url)))
 // A prototype's title, for its own manifest: a designer's through a live
@@ -117,7 +136,8 @@ const titleOf = name => {
 const theViewer = await viewer({
   titleOf,
   app: fileURLToPath(new URL('../viewer', import.meta.url)),
-  opens: name => INVITATION_KEY.test(name) && prototypeForKey(name, ports) !== undefined,
+  invitationIsLive: key => prototypeForKey(key, ports) !== undefined,
+  ownsPrototype: owns,
   schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
 })
@@ -125,9 +145,11 @@ const theViewer = await viewer({
 const route = (request, { preview = false } = {}) => {
   const { pathname } = new URL(request.url, 'http://localhost')
   const [, first, second] = pathname.split('/')
-  // A designer's prototype is behind an invitation's key. Templates and the
-  // schema's examples, with names, are public.
-  if (first === 'prototypes' && INVITATION_KEY.test(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
+  // A designer's prototype is behind an invitation's key, or, to them, its
+  // id. Templates and the schema's examples, with names, are public. A name
+  // that looks like a key or an id is never a template's, as this comes
+  // first, and tests/site.test.js holds that none does.
+  if (first === 'prototypes' && isDesigners(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
   // This site's templates, public. The schema's own examples, served after
   // them by the viewer's handler, are there for its offline cache, which
   // keeps app.json and arcade.json; this site's copies of those come first.
@@ -148,6 +170,7 @@ const handle = request => {
   }
   if (pathname.split('/')[1] === 'api') return handleApi(request)
   if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
+  if (pathname.split('/')[1] === 'build') return handleBuild(request) ?? site({ method: request.method, url: '/no-such-page' })
   // The viewer again, for previewing any template, under /preview/.
   if (pathname === '/preview' || pathname.startsWith('/preview/')) {
     const inner = { method: request.method, headers: request.headers, url: `${pathname.slice('/preview'.length) || '/'}${search}` }
@@ -200,6 +223,9 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
       process.exit(0)
     })
     listening.closeIdleConnections()
+    // A Build page's stream never ends by itself. Ended, the page opens
+    // another, to whichever server is there by then.
+    ports.watching.endAll()
   })
 }
 

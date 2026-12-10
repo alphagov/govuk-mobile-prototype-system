@@ -36,13 +36,13 @@
  * forms. The API never reads it: it takes only tokens.
  */
 import { LINK_MINUTES, SESSION_DAYS } from '../domain/sign-in.js'
+import { SESSION_COOKIE, cookie } from './cookies.js'
 import { ACCOUNT_REFERRER_POLICY } from './http.js'
 
 /** Where the shell's Eleventy template puts a page's title, and its content. */
 export const TITLE_MARKER = 'ACCOUNT_PAGE_TITLE'
 export const CONTENT_MARKER = '<!-- ACCOUNT_PAGE_CONTENT -->'
 
-const SESSION_COOKIE = '__Host-session'
 /** Where a link was sent, for the page that says so: an address is never put in an address. */
 const EMAIL_COOKIE = '__Host-sign-in-email'
 const COOKIE = 'HttpOnly; Secure; SameSite=Lax; Path=/'
@@ -373,21 +373,6 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '
 /** Text, made safe to put in HTML, between tags or in an attribute in quotes. */
 export function escape(text) {
   return text.replace(/[&<>"']/g, character => ESCAPES[character])
-}
-
-/** A cookie's value from a request, or undefined. */
-function cookie(request, name) {
-  for (const part of (request.headers.cookie ?? '').split(';')) {
-    const [key, ...value] = part.trim().split('=')
-    if (key === name) {
-      try {
-        return decodeURIComponent(value.join('='))
-      } catch {
-        return undefined
-      }
-    }
-  }
-  return undefined
 }
 
 /**

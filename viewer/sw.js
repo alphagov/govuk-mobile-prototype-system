@@ -31,6 +31,7 @@ const FILES = [
   'notes.js',
   'shake.js',
   'look.js',
+  'build.js',
   'viewer.css',
   'looks.css',
   'fonts/patrick-hand.woff2',

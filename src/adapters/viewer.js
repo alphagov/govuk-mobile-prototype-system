@@ -33,10 +33,22 @@
  * prototype, with an id of its own so a phone can have several, and named
  * for the prototype's title. A designer's prototype's name is an
  * invitation's key, so its title is given only for a live one. Only the manifest's
- * link in the page changes; a test checks the page still has it.
+ * link in the page changes; a test checks the page still has it. Opened by
+ * its designer, by its id, it's named nothing of its own: a browser asks
+ * for a manifest without the cookie that says who they are.
+ *
+ * The Build page is the viewer, opened on a designer's own prototype with
+ * `&build=on`: its page then says so, in a <meta name="viewer-build">, and
+ * the app shows the panel beside the phone, and follows what the designer's
+ * agent saves and shows (viewer/build.js). Only the server says it, and only
+ * to the signed-in owner, so it never happens on an invitation's link or
+ * under /preview/, whatever the address says.
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { INVITATION_KEY } from '../domain/invitation.js'
+import { PROTOTYPE_ID } from '../domain/prototype.js'
+import { sessionOf } from './cookies.js'
 import { staticFiles } from './static.js'
 
 /** The viewer page's link to its manifest, which a prototype's page points at its own. */
@@ -49,7 +61,7 @@ const MANIFEST_LINK = '<link rel="manifest" href="manifest.webmanifest">'
  */
 const HOME_SCREEN_ICONS = [192, 512].map(size => ({ src: `/icons/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any maskable' }))
 
-/** A prototype's name, in `?prototype=`: an invitation's key, or a template's name. */
+/** A prototype's name, in `?prototype=`: an invitation's key, a designer's prototype's id, or a template's name. */
 const NAME = /^[a-z][a-z0-9-]*$/
 
 /**
@@ -63,24 +75,48 @@ const LIBRARY_DIRECTORIES = ['components', 'foundation', 'frame']
 /** Where the schema's package keeps the runtime each custom component's frame runs first, and where the app fetches it from. */
 const SANDBOX = 'viewer/sandbox'
 
+/** What the Build page's page says, for the app to see. */
+const BUILD_MARK = '<meta name="viewer-build" content="on">'
+
 const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Not found\n' }
 
 /**
  * The handler, for the app at `app`, the schema package at `schema` and the
  * component library at `library`, each a directory. `titleOf(name)` is the title of the
  * prototype of that name, if there's one to be seen, or undefined.
- * `opens(name)` is whether a name is a live invitation's key.
+ * `invitationIsLive(key)` is whether an invitation's key is live.
+ * `ownsPrototype(session, id)` is whether the designer signed in with that
+ * session, if any, may open the prototype with that id as their own.
  *
  * The viewer looks like the GOV.UK app, with fields to fill in, on an
  * address that isn't gov.uk, which is what phishing looks like. So its page
- * opens, to someone going to it, only for a live invitation's key: never
- * bare, or for a template, which the viewer would show. Fetched by the
- * viewer's own service worker, to keep for use offline, it's served as it
- * is. A request that doesn't say how it was made, as a crawler's doesn't,
- * counts as going to it. Under /preview/, it opens for any name:
+ * opens, to someone going to it, only as `opensAs` says: never bare, or for
+ * a template, which the viewer would show, except under /preview/. Fetched
+ * by the viewer's own service worker, to keep for use offline, it's served
+ * as it is. A request that doesn't say how it was made, as a crawler's
+ * doesn't, counts as going to it. Under /preview/, it opens for any name:
  * `handle(request, { preview })`.
  */
-export async function viewer({ app, schema, library, titleOf, opens }) {
+export async function viewer({ app, schema, library, titleOf, invitationIsLive, ownsPrototype }) {
+  /**
+   * How the viewer's page opens for the prototype called `name`, to the
+   * person who sent `request`, or undefined if it doesn't. There are three
+   * ways, and no other:
+   *
+   * - 'invitation': for a live invitation's key, to anyone who has it
+   * - 'preview': for any template, or none, under /preview/
+   * - 'own': for a designer's own prototype, by its id, to them, signed in.
+   *   Who may open one is `ownsPrototype`'s to say, so it can be widened,
+   *   such as to admins, without changing this
+   */
+  const opensAs = (name, request, preview) => {
+    if (preview) return 'preview'
+    if (!name || !NAME.test(name)) return undefined
+    if (INVITATION_KEY.test(name)) return invitationIsLive(name) ? 'invitation' : undefined
+    if (PROTOTYPE_ID.test(name)) return ownsPrototype(sessionOf(request), name) ? 'own' : undefined
+    return undefined
+  }
+
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
   const mounts = []
   for (const directory of LIBRARY_DIRECTORIES) mounts.push([`${LIBRARY}/${directory}`, await staticFiles(join(library, 'src', directory))])
@@ -110,16 +146,20 @@ export async function viewer({ app, schema, library, titleOf, opens }) {
       // under /preview/. Any other, such as a component's template, which
       // the viewer fetches, is never one to go to. Addresses are plain (see
       // plainAddress in http.js), so the viewer's page has only these two.
-      const name = new URLSearchParams(search).get('prototype')
+      const query = new URLSearchParams(search)
+      const name = query.get('prototype')
       const page = pathname === '/viewer/' || pathname === '/viewer/index.html'
       const goingTo = (request.headers?.['sec-fetch-mode'] ?? 'navigate') === 'navigate'
       const html = answer.status === 200 && answer.headers['Content-Type'].startsWith('text/html')
       if (html && goingTo && !page) return NOT_FOUND
-      if (html && goingTo && !preview && !(name && NAME.test(name) && opens(name))) return notOpen()
+      const opened = html && page ? opensAs(name, request, preview) : undefined
+      if (html && goingTo && !opened) return notOpen()
       if (directory !== 'viewer' && directory !== SANDBOX) return answer
       if (answer.status === 200 && name && NAME.test(name)) {
         if (page) {
-          const html = answer.body.toString('utf8').replace(MANIFEST_LINK, `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`)
+          const link = `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`
+          const building = opened === 'own' && query.get('build') === 'on'
+          const html = answer.body.toString('utf8').replace(MANIFEST_LINK, building ? `${BUILD_MARK}\n  ${link}` : link)
           return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': policy, 'Cache-Control': 'no-store' }, body: html }
         }
         if (pathname === '/viewer/manifest.webmanifest') {

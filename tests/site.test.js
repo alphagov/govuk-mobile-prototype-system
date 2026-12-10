@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
+import { isDesigners } from '../src/adapters/guests.js'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
 import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
@@ -92,4 +93,14 @@ test('this site\'s templates each pass the schema\'s checks, and are named for t
     assert.deepEqual(checkTables(template, bank, validateTable), [], `${file}'s tables`)
     assert.equal(template.id, file.replace('.json', ''), `${file}'s id is its name`)
   }
+})
+
+test('no template, nor any of the schema\'s examples, has a name a designer\'s prototype could have', () => {
+  // /prototypes/<name>.json is a designer's prototype if its name looks
+  // like an invitation's key or a prototype's id, before it's a template.
+  const examples = readdirSync(`${ROOT}node_modules/govuk-mobile-prototype-schema/prototypes`)
+  for (const file of [...readdirSync(`${ROOT}templates`), ...examples]) {
+    assert.ok(!isDesigners(file.replace(/\.json$/, '')), `${file} looks like a designer's prototype's name`)
+  }
+  assert.ok(isDesigners(`p${'a'.repeat(20)}`) && isDesigners(`k${'a'.repeat(52)}`))
 })

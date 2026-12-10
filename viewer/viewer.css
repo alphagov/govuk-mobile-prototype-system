@@ -1,4 +1,5 @@
-/* The viewer's own page: the notice, and the notes beside the phone. The
+/* The viewer's own page: the notice, the notes beside the phone, and the
+   Build page's panel on its other side. The
    phone around the app is the component library's <govuk-prototype-frame>,
    which fills the room it's given.
 
@@ -7,6 +8,7 @@
 @layer viewer {
   :root {
     --viewer-notes-width: 360px;
+    --viewer-build-width: 320px;
     --viewer-ink: #0b0c0c;
     --viewer-paper: #ffffff;
     --viewer-line: #b1b4b6;
@@ -37,6 +39,16 @@
 
   .viewer--notes .viewer-stage {
     right: var(--viewer-notes-width);
+  }
+
+  /* On the Build page, its panel is on the left, so the notes can still
+     open on the right, and the look's control moves over to make room. */
+  .viewer--build .viewer-stage {
+    left: var(--viewer-build-width);
+  }
+
+  .viewer--build .viewer-look {
+    left: calc(var(--viewer-build-width) + 16px);
   }
 
   /* Switches the notes on: over the window's corner, outside the phone. */
@@ -240,7 +252,8 @@
     padding-right: 18px;
   }
 
-  .viewer-notes-outline {
+  .viewer-notes-outline,
+  .viewer-build-outline {
     position: fixed;
     box-sizing: border-box;
     border: 3px solid var(--viewer-mark);
@@ -248,6 +261,92 @@
     box-shadow: 0 0 0 1px #0b0c0c;
   }
 
+  /* Never in the way of a tap on what it outlines. */
+  .viewer-build-outline {
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* The Build page's panel: what the designer's agent is doing. The room
+     below what's in it is for a conversation with the agent, later. */
+  .viewer-build {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: var(--viewer-build-width);
+    padding: 16px 20px 24px;
+    overflow-y: auto;
+    border-right: 1px solid var(--viewer-line);
+    background: var(--viewer-paper);
+    color: var(--viewer-ink);
+    font: 16px / 24px system-ui, -apple-system, sans-serif;
+  }
+
+  .viewer-build__title {
+    margin: 0;
+    font-size: 19px;
+    line-height: 28px;
+  }
+
+  .viewer-build__name,
+  .viewer-build__connection,
+  .viewer-build__version,
+  .viewer-build__caption {
+    margin: 0;
+  }
+
+  .viewer-build__name {
+    margin-top: -16px;
+    font-weight: 600;
+  }
+
+  .viewer-build__connection {
+    color: var(--viewer-quiet);
+  }
+
+  .viewer-build__section {
+    display: grid;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--viewer-line);
+  }
+
+  .viewer-build__heading {
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  /* A version just saved, for a few seconds. */
+  .viewer-build__version--new {
+    padding: 4px 8px;
+    margin: -4px -8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--viewer-mark) 35%, transparent);
+  }
+
+  .viewer-build__dismiss {
+    justify-self: start;
+    padding: 4px 12px;
+    border: 1px solid var(--viewer-line);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  .viewer-build[hidden],
+  .viewer-build__section[hidden],
+  .viewer-build__caption[hidden],
+  .viewer-build-outline[hidden],
   .viewer-notes-toggle[hidden],
   .viewer-notes[hidden],
   .viewer-notes-layer[hidden],
@@ -303,6 +402,15 @@
   @media (max-width: 460px) {
     .viewer--notes .viewer-stage {
       right: 0;
+    }
+
+    /* The Build page is just the viewer: the app has the whole window. */
+    .viewer--build .viewer-stage {
+      left: 0;
+    }
+
+    .viewer-build {
+      display: none;
     }
 
     .viewer-notes {

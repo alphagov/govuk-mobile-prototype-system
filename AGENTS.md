@@ -7,8 +7,9 @@ says what we're building and why.
 
 The front door for designers prototyping the GOV.UK app: a site with
 templates and instructions, an API that agents save prototypes to, invitation
-links to share them, the viewer that runs them, and signing in, with a link
-by email. Prototypes are written in
+links to share them, the viewer that runs them, signing in, with a link
+by email, and the Build page, where a designer watches their prototype
+change as their agent works on it. Prototypes are written in
 the [schema](https://github.com/alphagov/govuk-mobile-prototype-schema)'s
 JSON and drawn with the
 [component library](https://github.com/alphagov/govuk-mobile-prototype-components).
@@ -81,18 +82,21 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts |
+| `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page. Pure |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, and whether one is theirs; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, and showing the designer something on it |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Made by the server, in the site's shell, with every value escaped. Refuses a form from anywhere but the site |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
-| `src/adapters/guests.js` | What people invited reach without an account: the prototype an invitation's key opens, for the viewer |
+| `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, and its stream of events, for the prototype's designer alone |
+| `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
+| `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
-| `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template. No other page it serves can be gone to |
-| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker. ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
+| `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
+| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
@@ -142,6 +146,12 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
   often as it likes while it builds one: the same checks, answered the same
   way, with nothing kept. It needs the designer's token, as saving does, so
   only people trusted to save can give the server that work.
+- **An agent can show the designer something** on the Build page, at
+  `/api/prototypes/<id>/show`: a screen, a component, by the JSON pointer
+  the checks name it with, and a caption, plain text of up to 280
+  characters. It's checked against the latest version, and nothing is
+  kept. It answers how many Build pages are open, so the agent knows
+  whether anyone saw it.
 
 ## Signing in
 
@@ -199,6 +209,48 @@ token after `#token=`, made by the same use case and `linkFor` as
 - **The API records when each token was last used**, at most once a minute,
   so it doesn't write on every request. The account shows it, so a designer
   can see a link used when it shouldn't be, or one they've forgotten.
+
+## The Build page
+
+A designer watches their prototype change as their agent works on it, at
+`/build/<id>`, and their agent shows them things on it. `src/adapters/build.js`
+lists its addresses.
+
+- **It's the viewer, opened on the designer's own prototype.** `/build/<id>`
+  goes to `/viewer/?prototype=<id>&build=on`, as the viewer's page and
+  everything it loads must be at `/viewer/`. The page says it's the Build
+  page, in a `<meta>`, only when the server opened it as the designer's
+  own: never on an invitation's link, or under `/preview/`, whatever the
+  address says. Without it, nothing of the Build page runs.
+- **It's for the prototype's designer alone,** signed in, by their session.
+  The page, the prototype and the events each ask one function, `owns` in
+  `src/main.js`, given to the viewer's gate as its `ownsPrototype` port. It
+  asks `isTheirs`, in `src/use-cases/prototypes.js`, which the API asks
+  too. So who else may open one, such as an admin, and a deleted prototype
+  being no one's, are decided in one place. To anyone else, each is what an
+  id not in use gets.
+- **A designer's own prototype is never kept**, by the browser or the
+  viewer's service worker, as an invitation's isn't: once they sign out,
+  nothing on the device opens it.
+- **What happens comes as Server-Sent Events**, from `/build/<id>/events`,
+  each named, with JSON: `version`, as soon as it opens and on each save,
+  and `show`. A page ignores any it doesn't know, so more can be added, such
+  as a conversation with the agent, which will have its room in the panel.
+- **A stream is sent a comment every 25 seconds**, as AWS's load balancer
+  closes a connection quiet for 60. Each time, the session is checked
+  again, so a designer who signs out hears nothing more.
+- **Who's watching is held in the server's memory,** so every save must
+  reach the one server: there's one server task, as there is for the
+  store. Stopping the server ends every stream, and each page opens
+  another, to whichever server is there by then.
+- **A new version appears in place:** the engine's `load` runs it as like
+  the journey so far as it can be, on the same screen, keeping what's
+  typed. What's shown opens its screen, outlines its component, drawn by
+  the viewer over where it is, as the notes are, and says its caption,
+  until the next one, or the designer dismisses it. To find a component,
+  the viewer marks each one it draws with where it's written,
+  `data-viewer-at`, on the Build page alone.
+- **On a window as narrow as a phone's,** it's just the viewer.
 
 ## The viewer
 
@@ -364,9 +416,10 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   slash, backslash, `.` or `..`. Otherwise another spelling of a path, such
   as `//viewer/preview/viewer/`, could pass the viewer's gate as one page and
   be served as another. Every address the site has is written that way.
-- **One task, so one server writes the store.** The old task stops before the
+- **One task, so one server writes the store,** and holds who's watching each
+  prototype on the Build page, in its memory. The old task stops before the
   new one starts, so each deploy is a short outage. Don't run more than one
-  without moving the store off SQLite.
+  without moving the store off SQLite, and who's watching out of memory.
 - **The store is on EFS**, at `/app/data`. Every night a task of its own runs
   `npm run backup -- nightly.db`, and AWS Backup keeps a daily copy of the
   whole file system for 35 days.
@@ -489,10 +542,12 @@ the backup, against the server as `npm run serve` runs it.
   as an agent or a viewer would make them. Unit tests for pure logic with
   real edge cases. Integration tests only where a cross-layer interaction is
   tricky.
-- **In a browser**: `tests/look.test.js` and `tests/offline.test.js` drive
-  the installed Chrome, and Firefox for the looks, against the server as
-  it's really run. They're skipped where a browser isn't installed, as in
-  CI, so run them here before changing `viewer/`.
+- **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
+  `tests/components.test.js` and `tests/build-page.test.js` drive the
+  installed Chrome, and Firefox for the looks and the Build page, against
+  the server as it's really run. They're skipped where a browser isn't
+  installed, except in CI, which installs both and fails without them. Run
+  them here before changing `viewer/`.
   `tests/service-worker.test.js` holds the offline rules with fakes,
   everywhere.
 - **See a test fail before trusting it.** Break what it covers, and watch it

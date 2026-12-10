@@ -9,10 +9,17 @@
  *   POST   /api/prototypes/<id>/invitations         invite people to see it    201 { url, invitation }
  *   GET    /api/prototypes/<id>/invitations         list its invitations       200 [invitation]
  *   DELETE /api/prototypes/<id>/invitations/<inv>   withdraw one               200 invitation
+ *   POST   /api/prototypes/<id>/show                show the designer          200 { watching }
+ *                                                   something, on its Build page
  *
  * An invitation is `{ id, label, createdAt, endsAt, withdrawnAt, live }`. Its
  * `url` is the link to send, shown only when it's made: only a hash of the
  * secret in it is kept.
+ *
+ * What's shown is `{ screen, component, caption }`, at least one: see
+ * src/domain/show.js. It's shown on the Build pages open on the prototype at
+ * the time, and `watching` is how many, so the agent knows whether the
+ * designer saw it. Nothing is kept.
  *
  * Every request carries the designer's token, `Authorization: Bearer <token>`.
  * It's a header, never a cookie, so another site can't make a request with it.
@@ -27,6 +34,9 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 
 /** The most an invitation's request may be, in bytes: a label and a time. */
 const MAX_INVITATION_BYTES = 4096
+
+/** The most a request to show something may be, in bytes: a screen, a component, and a caption of 280 characters. */
+const MAX_SHOW_BYTES = 4096
 
 /**
  * The API's handler. `authenticate(token)` finds the designer; the others are
@@ -88,6 +98,23 @@ export function api(useCases) {
         if (result.notFound) return notFound()
         if (result.errors) return json(422, { errors: result.errors })
         return json(201, { url: invitationUrl(result.key), invitation: result.invitation })
+      },
+    },
+    {
+      path: ['prototypes', PROTOTYPE_ID, 'show'],
+      POST: async (designer, request, [id]) => {
+        const body = await readText(request, MAX_SHOW_BYTES, 'What to show')
+        if (body.refused) return body.refused
+        let asked
+        try {
+          asked = JSON.parse(body.text)
+        } catch {
+          return json(422, { errors: ["It isn't JSON"] })
+        }
+        const result = useCases.show(designer, id, asked)
+        if (result.notFound) return notFound()
+        if (result.errors) return json(422, { errors: result.errors })
+        return json(200, { watching: result.watching })
       },
     },
     {

@@ -32,11 +32,12 @@ The person is a designer, who may never have written code. They know what the ap
 | The rest of the language | `<site>/schema/0/prototype.schema.json` and `common.schema.json` |
 | The made-up data | `<site>/bank/councils.json` |
 | The checker | `POST <site>/api/check`, with the token from the designer's link |
-| Saving and sharing | `<site>/agents.md` |
+| Saving, showing the designer, and sharing | `<site>/agents.md` |
+| The designer's Build page, where they watch it change | `<site>/build/<id>`, once it's saved |
 
 The guide to the language is at <https://alphagov.github.io/govuk-mobile-prototype-schema/guide/>. The references here are what you need from it to build; it has the whole story.
 
-Keep the prototype as one file, `<id>.json`, in the folder you're working in, and change that file each time. Saving it to the site and sharing it are in `<site>/agents.md`.
+Keep the prototype as one file, `<id>.json`, in the folder you're working in, and change that file each time. Saving it to the site, showing the designer things on it, and sharing it are in `<site>/agents.md`.
 
 ## 1. Understand what they want
 
@@ -76,6 +77,8 @@ Get the list of templates, choose the closest, and get its JSON. The app templat
 
 To change a prototype they already have, start from their file as it is.
 
+Once it passes the checker, save it to the site, and give the designer its Build page, `<site>/build/<the id the site gave it>`: `<site>/agents.md` says how. They sign in, and see the prototype in the viewer, as it is, with each version you save appearing as you save it. So from then on, save each change once it passes the checker, and they'll see it happen.
+
 ## 4. Write the screens
 
 Read the reference for each thing the journey needs, and not the others:
@@ -106,10 +109,12 @@ Before telling the designer anything is ready, send the prototype to the site's 
 
 ## 7. Hand it over
 
+When you want them to look at something, such as a screen you've changed, show it them on their Build page: open its screen, outline what's new, and say in a caption what to look at. `<site>/agents.md` says how. If nobody has the page open, tell them in words, and give them the link again.
+
 Tell them, in two or three lines:
 
 - what's there, and where the journey starts
 - what to type or choose to take each way through
 - anything that isn't the app's own, or isn't built
 
-Then offer what they might do next, such as "try it, and tell me what to change", "add an error for a postcode that isn't found", or "make the other way through". To see it, on a phone or anywhere else, or share it, they'll need it saved to the site, with a link made for it: offer to, and follow `<site>/agents.md` when they say yes.
+Then offer what they might do next, such as "try it, and tell me what to change", "add an error for a postcode that isn't found", or "make the other way through". To share it with other people, or open it on a phone, they'll need a link made for it: offer to, and follow `<site>/agents.md` when they say yes.
