@@ -49,7 +49,8 @@ a reason to stop and raise it.
 
 The only ones allowed, which `tests/dependencies.test.js` holds to:
 
-- At runtime, `govuk-mobile-prototype-schema` (the viewer and the checker) and
+- At runtime, `govuk-mobile-prototype-schema` (the engine the viewer runs,
+  and the checker) and
   `govuk-mobile-prototype-components` (what the viewer draws with), each from
   its repository, pinned to a release's tag. The library's pin must be the
   one the schema's release pins, which a test checks: move them together.
@@ -63,10 +64,12 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 - **No package's install script runs.** `.npmrc` sets `ignore-scripts`, so
   `npm install` and `npm ci` skip them, here and in CI.
 - **The server runs under `--permission`**: `npm run serve` lets it read
-  only `src/`, the built site, `templates/` and the two libraries' packages, write nothing, and use
+  only `src/`, the built site, `templates/`, `viewer/` and the two libraries' packages, write nothing, and use
   the network, which is why it
   needs Node 26. Widening it is a decision for the owner. A test checks the
-  flags.
+  flags. David widened it to read `viewer/` on 10 December 2026, when the
+  viewer app moved here: it replaces reading the same files from the
+  schema's package.
 - **`node:sqlite` doesn't obey the permission model.** It can open or create
   a file anywhere, so the store holds itself to its one file in `data/`: its
   path is only ever a plain name there, `ATTACH` is refused, defensive mode is
@@ -88,19 +91,21 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
-| `src/adapters/viewer.js` | Serves the schema's viewer as it is, at /viewer/, with the directories its package lists and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template. No other page it serves can be gone to |
+| `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template. No other page it serves can be gone to |
+| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker. ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, until designers can sign in and do it themselves |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
 | `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
 | `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
-| `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
+| `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
 | `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
 | `site/account/shell.njk` | The shell the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, and never served itself |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
+| `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Copies of the schema repo's |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
 
@@ -171,6 +176,94 @@ subdomains. `src/adapters/account.js` lists its addresses.
 
 Later, a signed-in designer will make and withdraw their own tokens, and see
 their prototypes and invitations, in their account.
+
+## The viewer
+
+The viewer is two things, kept apart by what each is for:
+
+- **The engine is the schema's**, from its package: the language and what
+  a prototype does. Its checks (`src/domain/check.js`), the journey,
+  drawing screens with the component library (`src/adapters/dom.js`),
+  custom components' sandbox (`src/adapters/sandbox.js`, and its runtime
+  in `viewer/sandbox/`), and its `schema/`, `bank/`, `components/` and
+  example `prototypes/`. Served at the same addresses as before, so the
+  app imports it from `../src/…`.
+- **The app is this repo's**, in `viewer/`: the page around the phone.
+  Invitation links, the home screen, working offline, the looks, and the
+  notes. It moved here from the schema repo's v0.5.4 on 10 December 2026,
+  as David decided: this site shapes it, and every change to it needed a
+  schema release and a pin moved here, five on 9 December, none of them
+  changing the language. A change to the language still needs a release.
+
+What carries over from the schema repo, where each was decided:
+
+- **Vanilla JavaScript.** ES modules the browser loads as they are. No
+  framework, no bundler, no build step.
+- **The page states its own policy**, in a `<meta>` tag, so there's one copy,
+  and the server sends it. It lets the sandbox's runtime run inline by its
+  hash, and `blob:` scripts, which the runtime runs a custom component's
+  code from; no other inline script, and no inline style.
+  `tests/viewer-files.test.js` fails if the hash isn't the pinned runtime's:
+  moving the schema's pin to a release that changes the runtime means
+  changing the page.
+- **The service worker keeps `FILES`, and nothing else,** so the templates
+  the viewer comes with open offline, and a designer's prototype never
+  does: once its invitation is withdrawn, nothing on a phone still opens
+  it. It keeps nothing from a query, such as an invitation's key, and no
+  answer that says `no-store`. Network first, so a change is seen as soon
+  as there's a connection. `tests/viewer-files.test.js` fails if `FILES` isn't
+  exactly what the viewer loads, so moving a pin that adds a file to the
+  engine or the library means adding it to `FILES`.
+- **Its caches are called `viewer-` and a number,** and it touches no
+  others. The number goes up when phones must drop what they kept before.
+- **The phone fills the viewer's stage, not the window.** The library's
+  frame is fixed to the window; the stage contains its layout, so the frame
+  fits the phone to the room the notes leave, without the viewer styling
+  the frame's classes.
+- **Notes are off until switched on**: with their button, by shaking the
+  phone where the app fills the window (`viewer/shake.js`, as the library's
+  examples tell a shake), or with `?notes=on`. A prototype with notes says
+  to shake when it opens on a phone. Where motion isn't coming and the
+  browser asks first, as an iPhone's does, it asks from a button on that
+  card, as iOS asks only in answer to a tap.
+
+### Lower-fidelity looks
+
+- **A prototype can be drawn rougher,** so people looking at an early idea
+  comment on the idea, not the polish: `?look=grayscale`, `?look=crayon` or
+  `?look=sketch`, or the Look control in the viewer's corner. With no look,
+  or one it doesn't know, nothing changes. Only how the phone's screen is
+  drawn changes: every press, field, choice and journey works as without
+  one. `tests/look.test.js` holds that, in each look.
+- **It's the viewer's, not the language's, for now.** Whether a designer
+  sets it in a prototype, per invitation, or both, is David's decision.
+- **`viewer/looks.css` is the one stylesheet that reaches inside
+  `<govuk-app>`**: on `#app`, and the phone that holds it, by where it is,
+  never a class of the library's: a filter, a clip-path, a font, and some
+  of the library's colour tokens. The tokens aren't the library's public
+  API, so moving its pin can change a look: check them by eye.
+- **Grayscale is a CSS filter,** which keeps each colour's lightness, so text
+  keeps its contrast. The focus ring is drawn in ink, as GOV.UK yellow would
+  go nearly white.
+- **Crayon is coloured pencil:** the app's own colours, a little softened,
+  then an SVG filter, `#viewer-crayon`, in `viewer/index.html`, as Chrome
+  only follows a filter in the same document. It's on the phone, not the
+  viewer's stage, which fills the window: there, Firefox scrolled crayon at
+  17 frames a second. The grain is what makes it pencil: keep it. David
+  decided on 9 December 2026 that it keeps its colour. **Sketch** is the
+  same in pencil, with no colour.
+- **Crayon and sketch are handwritten, in Patrick Hand,** under the SIL Open
+  Font License 1.1, with the licence beside it in `viewer/fonts/`, cut down
+  to Latin, and drawn 112% bigger so its x is as tall as the app's font's.
+  Only these looks fetch it.
+- **A custom component isn't sketched**: its frame is drawn with none of the
+  filters around it. In sketch, the viewer gives it a stylesheet that makes
+  it grey (`frameStyles`, in `viewer/look.js`).
+- **Crayon and sketch clip the screen themselves**, to the phone's corners,
+  in every browser, as Firefox draws an SVG filter as if nothing inside it
+  clipped what overflows it (Mozilla bug 1961378). A test holds the clip is
+  there, in Chrome and Firefox; whether Firefox draws it right, and how fast
+  it scrolls, is checked by eye, in a window.
 
 ## Commands
 
@@ -363,6 +456,12 @@ the backup, against the server as `npm run serve` runs it.
   as an agent or a viewer would make them. Unit tests for pure logic with
   real edge cases. Integration tests only where a cross-layer interaction is
   tricky.
+- **In a browser**: `tests/look.test.js` and `tests/offline.test.js` drive
+  the installed Chrome, and Firefox for the looks, against the server as
+  it's really run. They're skipped where a browser isn't installed, as in
+  CI, so run them here before changing `viewer/`.
+  `tests/service-worker.test.js` holds the offline rules with fakes,
+  everywhere.
 - **See a test fail before trusting it.** Break what it covers, and watch it
   go red.
 - **An instruction is not a guard.** Prefer a test that will start failing

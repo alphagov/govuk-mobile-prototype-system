@@ -1,15 +1,23 @@
 /**
- * Serves the schema's viewer, and everything it loads, at the paths it
- * expects: the viewer at /viewer/, and beside it the schema's own directories
- * and the directories of the component library's code it loads, under
+ * Serves the viewer, and everything it loads, at the paths it expects. The
+ * viewer is two things: the app, this repo's, in viewer/, at /viewer/; and
+ * the engine it runs, the schema's, from its package, beside it, with the
+ * directories of the component library's code it loads, under
  * ../node_modules/govuk-mobile-prototype-components/src/.
- * The viewer runs as it is, unchanged.
  *
- * Which directories are the schema package's own `files` list: what a
- * release installs is exactly what the viewer reads, which the schema's tests
- * hold to. Its `prototypes` are its examples, synthetic and public, served
- * here as they are. A designer's prototype, `/prototypes/<id>.json` with an
- * id the server made, is the guests' handler's, behind an invitation.
+ * The app is the page around the phone: the notes, the looks, the home
+ * screen, working offline. The engine is the language and what a prototype
+ * does: the checks, the journey, drawing screens with the library, and the
+ * sandbox custom components run in, whose runtime the app fetches from
+ * /viewer/sandbox/, where the schema's package has it. Nothing else of the
+ * package's viewer/ is served: its page and modules are the app as it was
+ * before it moved here.
+ *
+ * Which of the engine's directories are the schema package's own `files`
+ * list: what a release installs is what the engine reads, which the schema's
+ * tests hold to. Its `prototypes` are its examples, synthetic and public,
+ * served here as they are. A designer's prototype, `/prototypes/<id>.json`
+ * with an id the server made, is the guests' handler's, behind an invitation.
  *
  * The viewer's page states its own Content Security Policy, in a <meta> tag:
  * it needs more than the site's, such as its sandbox's runtime by its hash.
@@ -52,11 +60,14 @@ const NAME = /^[a-z][a-z0-9-]*$/
 const LIBRARY = 'node_modules/govuk-mobile-prototype-components/src'
 const LIBRARY_DIRECTORIES = ['components', 'foundation', 'frame']
 
+/** Where the schema's package keeps the runtime each custom component's frame runs first, and where the app fetches it from. */
+const SANDBOX = 'viewer/sandbox'
+
 const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Not found\n' }
 
 /**
- * The handler, for the schema package at `schema` and the component library
- * at `library`, each a directory. `titleOf(name)` is the title of the
+ * The handler, for the app at `app`, the schema package at `schema` and the
+ * component library at `library`, each a directory. `titleOf(name)` is the title of the
  * prototype of that name, if there's one to be seen, or undefined.
  * `opens(name)` is whether a name is a live invitation's key.
  *
@@ -69,15 +80,18 @@ const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset
  * counts as going to it. Under /preview/, it opens for any name:
  * `handle(request, { preview })`.
  */
-export async function viewer({ schema, library, titleOf, opens }) {
+export async function viewer({ app, schema, library, titleOf, opens }) {
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
   const mounts = []
   for (const directory of LIBRARY_DIRECTORIES) mounts.push([`${LIBRARY}/${directory}`, await staticFiles(join(library, 'src', directory))])
-  for (const directory of files) mounts.push([directory, await staticFiles(join(schema, directory))])
+  for (const directory of files.filter(directory => directory !== 'viewer')) mounts.push([directory, await staticFiles(join(schema, directory))])
+  // The sandbox's runtime, before the app, which is around it.
+  mounts.push([SANDBOX, await staticFiles(join(schema, SANDBOX))])
+  mounts.push(['viewer', await staticFiles(app)])
 
-  const policy = await viewerPolicy(join(schema, 'viewer', 'index.html'))
-  const manifest = JSON.parse(await readFile(join(schema, 'viewer', 'manifest.webmanifest'), 'utf8'))
-  if (!(await readFile(join(schema, 'viewer', 'index.html'), 'utf8')).includes(MANIFEST_LINK)) {
+  const policy = await viewerPolicy(join(app, 'index.html'))
+  const manifest = JSON.parse(await readFile(join(app, 'manifest.webmanifest'), 'utf8'))
+  if (!(await readFile(join(app, 'index.html'), 'utf8')).includes(MANIFEST_LINK)) {
     throw new Error(`The viewer's page doesn't link its manifest as ${MANIFEST_LINK}`)
   }
 
@@ -102,7 +116,7 @@ export async function viewer({ schema, library, titleOf, opens }) {
       const html = answer.status === 200 && answer.headers['Content-Type'].startsWith('text/html')
       if (html && goingTo && !page) return NOT_FOUND
       if (html && goingTo && !preview && !(name && NAME.test(name) && opens(name))) return notOpen()
-      if (directory !== 'viewer') return answer
+      if (directory !== 'viewer' && directory !== SANDBOX) return answer
       if (answer.status === 200 && name && NAME.test(name)) {
         if (page) {
           const html = answer.body.toString('utf8').replace(MANIFEST_LINK, `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`)

@@ -1,5 +1,6 @@
-// The schema's viewer, served here as it is, with everything it loads, and
-// a designer's prototype opened in it through an invitation.
+// The viewer: the app, this repo's, in viewer/, and the engine it runs, the
+// schema's, served from its package, with everything they load, and a
+// designer's prototype opened in it through an invitation.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -8,6 +9,7 @@ import { SECURITY_HEADERS } from '../src/adapters/http.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const SCHEMA = `${ROOT}node_modules/govuk-mobile-prototype-schema/`
+const APP = `${ROOT}viewer/`
 const store = testStore()
 let running
 let base
@@ -27,12 +29,24 @@ after(() => {
 test('serves the viewer, with the policy its page states, and framing refused', async () => {
   const response = await fetch(`${base}/viewer/`)
   assert.equal(response.status, 200)
-  assert.equal(await response.text(), readFileSync(`${SCHEMA}viewer/index.html`, 'utf8'))
+  assert.equal(await response.text(), readFileSync(`${APP}index.html`, 'utf8'))
 
-  const stated = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(readFileSync(`${SCHEMA}viewer/index.html`, 'utf8'))[1]
+  const stated = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(readFileSync(`${APP}index.html`, 'utf8'))[1]
   assert.equal(response.headers.get('content-security-policy'), `${stated}; frame-ancestors 'none'`)
   for (const name of ['X-Content-Type-Options', 'Referrer-Policy', 'X-Robots-Tag']) {
     assert.equal(response.headers.get(name), SECURITY_HEADERS[name], name)
+  }
+})
+
+test('serves the app from this repo, and the engine, with the sandbox\'s runtime, from the schema\'s package', async () => {
+  // Fetched, as the viewer and its service worker fetch them, not gone to.
+  for (const file of readdirSync(APP, { recursive: true }).filter(file => !file.endsWith('index.html') && file.includes('.'))) {
+    const response = await fetch(`${base}/viewer/${file}`)
+    assert.equal(response.status, 200, file)
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(readFileSync(`${APP}${file}`)), file)
+  }
+  for (const path of ['viewer/sandbox/runtime.js', 'src/domain/check.js', 'src/adapters/dom.js', 'components/chat-remembered/chat-remembered.js', 'schema/0/prototype.schema.json', 'bank/councils.json']) {
+    assert.equal((await go(`/${path}`, 'cors')).body, readFileSync(`${SCHEMA}${path}`, 'utf8'), path)
   }
 })
 
@@ -45,7 +59,7 @@ test('the viewer\'s address without its slash goes to the one with it, keeping t
 test('serves every file the viewer keeps for use offline', async () => {
   // The service worker lists every file the viewer loads, and installing it
   // fails if any one can't be fetched. So each must be served, from here.
-  const worker = readFileSync(`${SCHEMA}viewer/sw.js`, 'utf8')
+  const worker = readFileSync(`${APP}sw.js`, 'utf8')
   const library = /const LIBRARY = '([^']+)'/.exec(worker)[1]
   const list = /const FILES = \[([\s\S]*?)\n\]/.exec(worker)[1]
   const files = [...list.matchAll(/^\s*(?:'([^']+)'|`\$\{LIBRARY\}([^`]+)`),?$/gm)].map(([, plain, inLibrary]) => plain ?? `${library}${inLibrary}`)
@@ -77,7 +91,9 @@ test('going to any page of the packages but the viewer\'s finds nothing, as none
   // viewer fetches them, and only the viewer's page is ever gone to.
   const { files } = JSON.parse(readFileSync(`${SCHEMA}package.json`, 'utf8'))
   const pages = [
-    ...files.flatMap(directory => readdirSync(`${SCHEMA}${directory}`, { recursive: true }).map(file => `/${directory}/${file}`)),
+    ...files.filter(directory => directory !== 'viewer').flatMap(directory => readdirSync(`${SCHEMA}${directory}`, { recursive: true }).map(file => `/${directory}/${file}`)),
+    ...readdirSync(`${SCHEMA}viewer/sandbox`, { recursive: true }).map(file => `/viewer/sandbox/${file}`),
+    ...readdirSync(APP, { recursive: true }).map(file => `/viewer/${file}`),
     ...['components', 'foundation', 'frame'].flatMap(directory => readdirSync(`${ROOT}node_modules/govuk-mobile-prototype-components/src/${directory}`, { recursive: true }).map(file => `/node_modules/govuk-mobile-prototype-components/src/${directory}/${file}`)),
   ].filter(path => path.endsWith('.html') && path !== '/viewer/index.html')
   assert.ok(pages.length > 30, `found only ${pages.length} pages`)
@@ -128,7 +144,7 @@ test('an invitation opens the designer\'s prototype in the viewer', async () => 
 })
 
 test('a prototype\'s page links a manifest of its own, and changes nothing else', async () => {
-  const page = readFileSync(`${SCHEMA}viewer/index.html`, 'utf8')
+  const page = readFileSync(`${APP}index.html`, 'utf8')
   const link = '<link rel="manifest" href="manifest.webmanifest">'
   assert.ok(page.includes(link), 'the viewer\'s page links its manifest as this expects')
   const response = await fetch(`${base}/viewer/?prototype=app`)
@@ -138,7 +154,7 @@ test('a prototype\'s page links a manifest of its own, and changes nothing else'
 
 test('added to a home screen, a template opens itself, named for its title', async () => {
   const own = await (await fetch(`${base}/viewer/manifest.webmanifest?prototype=empty-screen`)).json()
-  const viewers = JSON.parse(readFileSync(`${SCHEMA}viewer/manifest.webmanifest`, 'utf8'))
+  const viewers = JSON.parse(readFileSync(`${APP}manifest.webmanifest`, 'utf8'))
   const title = JSON.parse(readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8')).title
   const icons = [192, 512].map(size => ({ src: `/icons/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any maskable' }))
   assert.deepEqual(own, { ...viewers, id: './?prototype=empty-screen', start_url: './?prototype=empty-screen', name: title, short_name: title, icons: [...viewers.icons, ...icons] })
@@ -156,14 +172,14 @@ test('added to a home screen, a designer\'s prototype opens itself, named for it
   assert.equal(invited.start_url, `./?prototype=${key}`)
   assert.equal(invited.name, 'Bin collections')
 
-  const viewers = JSON.parse(readFileSync(`${SCHEMA}viewer/manifest.webmanifest`, 'utf8'))
+  const viewers = JSON.parse(readFileSync(`${APP}manifest.webmanifest`, 'utf8'))
   assert.equal((await manifest(saved.id)).name, viewers.name, 'by the prototype\'s id: not its title')
   await fetch(`${base}/api/prototypes/${saved.id}/invitations/${made.invitation.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
   assert.equal((await manifest(key)).name, viewers.name, 'withdrawn: not its title')
 })
 
 test('the viewer\'s own manifest, and a page for no prototype, are as they are', async () => {
-  assert.equal(await (await fetch(`${base}/viewer/manifest.webmanifest`)).text(), readFileSync(`${SCHEMA}viewer/manifest.webmanifest`, 'utf8'))
+  assert.equal(await (await fetch(`${base}/viewer/manifest.webmanifest`)).text(), readFileSync(`${APP}manifest.webmanifest`, 'utf8'))
   for (const odd of ['/viewer/?prototype=', '/viewer/?prototype=..%2Fpackage', '/viewer/?prototype=App']) {
     assert.ok((await (await fetch(`${base}${odd}`)).text()).includes('href="manifest.webmanifest">'), odd)
   }
@@ -220,7 +236,7 @@ test('the viewer\'s own service worker can still keep its page for use offline',
   // What it fetches to keep, which isn't going to a page.
   const page = await go('/viewer/', 'cors')
   assert.equal(page.status, 200)
-  assert.equal(page.body, readFileSync(`${SCHEMA}viewer/index.html`, 'utf8'))
+  assert.equal(page.body, readFileSync(`${APP}index.html`, 'utf8'))
 })
 
 test('under /preview/, the viewer opens any template, with everything it loads', async () => {

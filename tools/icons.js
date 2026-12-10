@@ -1,5 +1,5 @@
 // Draws the home screen icons as PNGs, from the same shapes as the viewer's
-// icon.svg: a phone, outlined in white, on GOV.UK blue. A phone uses a PNG,
+// icon, viewer/icon.svg: a phone, outlined in white, on GOV.UK blue. A phone uses a PNG,
 // as an iPhone won't put an SVG on its home screen.
 //
 //   npm run icons
@@ -17,7 +17,18 @@ import { crc32, deflateSync } from 'node:zlib'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const BLUE = [0x1d, 0x70, 0xb8]
+/**
+ * The viewer's icon's shapes, in viewer/icon.svg's 64 units: its
+ * background's colour, the phone, outlined, and its home bar.
+ * tests/icons.test.js fails if they aren't the SVG's.
+ */
+export const SHAPES = {
+  background: '#1d70b8',
+  phone: { x: 21, y: 10, width: 22, height: 44, radius: 5, stroke: 4 },
+  homeBar: { x: 28, y: 46, width: 8, height: 3, radius: 1.5 },
+}
+
+const BLUE = [1, 3, 5].map(at => parseInt(SHAPES.background.slice(at, at + 2), 16))
 const WHITE = [0xff, 0xff, 0xff]
 
 /** Whether a point, in the SVG's 64 units, is inside a rounded rectangle. */
@@ -30,10 +41,12 @@ function inside(x, y, left, top, width, height, radius) {
 
 /** Whether a point, in the SVG's 64 units, is white. */
 function white(x, y) {
-  // The phone: a 4 wide outline, centred on 21, 10, 22 by 44, corners 5.
-  const outline = inside(x, y, 19, 8, 26, 48, 7) && !inside(x, y, 23, 12, 18, 40, 3)
-  // Its home bar: 28, 46, 8 by 3, corners 1.5.
-  return outline || inside(x, y, 28, 46, 8, 3, 1.5)
+  // The phone: an outline centred on its edge, so half of it either side.
+  const { phone, homeBar } = SHAPES
+  const half = phone.stroke / 2
+  const outline = inside(x, y, phone.x - half, phone.y - half, phone.width + phone.stroke, phone.height + phone.stroke, phone.radius + half)
+    && !inside(x, y, phone.x + half, phone.y + half, phone.width - phone.stroke, phone.height - phone.stroke, phone.radius - half)
+  return outline || inside(x, y, homeBar.x, homeBar.y, homeBar.width, homeBar.height, homeBar.radius)
 }
 
 /**

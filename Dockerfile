@@ -21,6 +21,7 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY src src
 COPY tools tools
 COPY templates templates
+COPY viewer viewer
 COPY --from=site /app/_site _site
 RUN mkdir data && chown node:node data
 USER node

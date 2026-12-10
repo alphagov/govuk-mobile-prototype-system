@@ -1,0 +1,13 @@
+{
+  "name": "Prototype viewer",
+  "short_name": "Prototypes",
+  "description": "Try GOV.UK app prototypes on a phone, with synthetic data.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#dee0e2",
+  "theme_color": "#dee0e2",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

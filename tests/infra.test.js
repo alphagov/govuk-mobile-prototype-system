@@ -69,3 +69,13 @@ test('lets ECS read that one parameter, and the boundary allows it, by the same 
   assert.ok(allowed, 'bootstrap/github.tf\'s boundary allows ssm:GetParameters on the parameter')
   assert.equal(name, `/${defaultOf('project_name')}/notify-api-key`)
 })
+
+test('the image has every directory of this repo\'s the server reads', () => {
+  // What `npm run serve` lets it read, but what npm installs or the first
+  // stage builds: each must be copied in, or the server can't start.
+  const pkg = JSON.parse(read('package.json'))
+  const reads = [...pkg.scripts.serve.matchAll(/--allow-fs-read=\.\/(\S+)/g)].map(([, path]) => path)
+    .filter(path => !path.startsWith('node_modules/') && path !== '_site')
+  assert.ok(reads.includes('viewer'), 'the server reads the viewer app')
+  for (const path of reads) assert.match(dockerfile, new RegExp(`^COPY ${path} ${path}$`, 'm'), path)
+})
