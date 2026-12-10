@@ -1,0 +1,100 @@
+/* Lower-fidelity looks for the phone's screen (src/adapters/look.js): the
+   same screens, drawn rougher, so an early idea doesn't look finished.
+
+   Not in the viewer's cascade layer, unlike viewer.css: a look reaches
+   inside <govuk-app>, to change its font and the library's focus colour
+   token, which tokens.css declares on it, unlayered. Only ever on #app,
+   the viewer's own element, or the phone that holds it, by where it is:
+   never a class of the library's.
+
+   A CSS filter, such as grayscale(), reaches the custom components'
+   sandboxed frames too, as Chrome draws them. A filter with an SVG one in
+   it, such as crayon's and sketch's wobble, doesn't, and nor does any
+   other filter around it once one does: Chrome draws a frame from another
+   origin apart from the page, and leaves it out. So a custom component
+   isn't sketched: it's drawn as it is, or made grey in sketch. */
+
+/* The crayon look's handwriting: Patrick Hand, by Patrick Wagesreiter,
+   under the SIL Open Font License 1.1 (fonts/patrick-hand-OFL.txt), from
+   google/fonts at 90abd17, ofl/patrickhand. Cut down to Latin, as woff2,
+   with fonttools: 32KB. From the viewer's own origin, as its policy allows
+   no other, and only fetched when the crayon look uses it. One weight: bold
+   text is the browser's bolder drawing of it. */
+@font-face {
+  font-family: "Patrick Hand";
+  src: url("fonts/patrick-hand.woff2") format("woff2");
+  font-display: swap;
+  /* Drawn bigger, so its small letters are as tall as the app's font's at
+     the same size: its x-height is 89% of SF's, the system font on Apple's
+     devices. So drawn, a line of it is as long as the app's, to within 2%,
+     and wraps where the app's does. */
+  size-adjust: 112%;
+}
+
+/* Grayscale: no colour, and nothing else changed. grayscale() keeps each
+   colour's lightness, so text keeps its contrast. The library's GOV.UK
+   yellow focus ring and highlight, though, go nearly white, which is lost on
+   a white card: they're drawn in ink instead. */
+.viewer--look-grayscale #app {
+  filter: grayscale(1);
+}
+
+.viewer--look-grayscale #app,
+.viewer--look-sketch #app {
+  --app-focus: light-dark(#0b0c0c, #ffffff);
+  --app-highlight: light-dark(#0b0c0c, #ffffff);
+}
+
+/* Crayon: as if drawn in coloured pencil. The app's own colours, a little
+   softened, every line a little wobbly (the filter in index.html), and
+   handwritten. Sketch is crayon in pencil: the same, with no colour, as
+   grayscale has none. What follows is both's, but for the filter. */
+:is(.viewer--look-crayon, .viewer--look-sketch) #app {
+  /* In handwriting. It's narrower than the app's font, so text wraps where
+     it wouldn't in the app. An icon keeps its own font, which the library
+     gives it. */
+  font-family: "Patrick Hand", system-ui, -apple-system, sans-serif;
+}
+
+/* The phone is sketched too, not only the screen: its bezel, status bar,
+   Dynamic Island and home indicator. They're the library's frame's,
+   outside #app, so the filter is on the phone, #app's parent, by where it
+   is, not by its class. Not on the viewer's stage, which holds the frame
+   but fills the window: an SVG filter is worked out over all of the
+   element it's on, every frame that anything in it moves, and over the
+   whole window, Firefox 162 scrolled crayon at 17 frames a second, and
+   sketch at 9. Over the phone, with the filter made cheaper (index.html),
+   both scroll at about 50. */
+.viewer--look-crayon :has(> #app) {
+  filter: saturate(0.8) url(#viewer-crayon);
+}
+
+/* A custom component's frame isn't reached by this filter, in Chrome, so
+   it's made grey from inside (frameStyles, in look.js). */
+.viewer--look-sketch :has(> #app) {
+  filter: grayscale(1) url(#viewer-crayon);
+}
+
+/* Firefox draws an SVG filter as if nothing inside the element it's on
+   clipped what overflows it, except a clip-path: the screen runs on past
+   the bottom of the phone, and glass, such as the tab bar's, has no blur
+   behind it (Mozilla bug 1961378). The phone's own corners it still
+   rounds, as the filter is on the phone itself. So in crayon and sketch
+   the viewer clips the screen, #app, to the phone's corners, 48px, in
+   every browser, so there's one way of drawing them. Where the app fills
+   the window, as narrow as a phone, there are no corners. */
+:is(.viewer--look-crayon, .viewer--look-sketch) #app {
+  clip-path: inset(0 round 48px);
+}
+
+@media (max-width: 460px) {
+  :is(.viewer--look-crayon, .viewer--look-sketch) #app {
+    clip-path: none;
+  }
+}
+
+/* Glass all but solid, as there's no blur behind it in Firefox, and a
+   pencil drawing has none anyway. A token of the library's. */
+:is(.viewer--look-crayon, .viewer--look-sketch) #app {
+  --app-glass: light-dark(rgb(255 255 255 / 0.92), rgb(44 56 70 / 0.94));
+}

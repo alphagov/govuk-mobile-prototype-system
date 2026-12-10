@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-0kFwTkzwggWKSI+UU1PCimzV7jFKcCEtUd9T02u9nq0=' blob:; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Prototype viewer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="looks.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <!-- The library's iPhone, fitted to the window. On a window as narrow as a
+       phone's, the app fills it instead. -->
+  <!-- The room the phone has: the window, less the notes beside it when
+       they're on (viewer.css). -->
+  <div class="viewer-stage">
+    <govuk-prototype-frame>
+      <!-- highlight-actions: a tap that goes nowhere rings, for a moment,
+           everything in the prototype that does something. -->
+      <govuk-app id="app" highlight-actions></govuk-app>
+    </govuk-prototype-frame>
+  </div>
+  <!-- Crayon's and sketch's filter (looks.css), which makes every line a
+       little wobbly, as if drawn by hand: the phone's, and the screen's in
+       it. Here, in the page, as Chrome only follows a filter in the same
+       document. Markup, not script or style, so the viewer's policy allows
+       it. It's worked out every frame anything on the phone moves, so it's
+       kept cheap: one octave of each noise, and nothing laid under it. -->
+  <svg class="viewer-filters" aria-hidden="true" focusable="false" width="0" height="0">
+    <!-- 4% past the phone, about 16px, so its 10px bezel, and the wobble
+         of its edge, aren't cut off. -->
+    <filter id="viewer-crayon" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+      <!-- Long, gentle waves, so a straight edge isn't quite. -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="1" seed="7" result="waves"/>
+      <feDisplacementMap in="SourceGraphic" in2="waves" scale="5" xChannelSelector="R" yChannelSelector="G" result="wavy"/>
+      <!-- And a fine roughness, as a pencil's line has. Without it, the
+           wobble reads as a warped screen, not a drawing. -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="1" seed="2" result="grain"/>
+      <feDisplacementMap in="wavy" in2="grain" scale="1.5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+  <p class="viewer-notice" id="notice" role="status" hidden></p>
+</body>
+</html>
