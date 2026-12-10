@@ -129,6 +129,15 @@ data "aws_iam_policy_document" "app_role_boundary" {
     }
   }
 
+  # The GOV.UK Notify API key, which ECS gives the server as a secret. It's
+  # made by hand, so nothing here or in infra/ ever has its value. Its name
+  # must be infra/'s var.notify_api_key_parameter: tests/infra.test.js checks.
+  statement {
+    sid       = "ReadNotifyApiKey"
+    actions   = ["ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/${var.project_name}/notify-api-key"]
+  }
+
   statement {
     sid = "MountEfs"
     actions = [

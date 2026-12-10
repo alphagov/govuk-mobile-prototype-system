@@ -44,6 +44,19 @@ export const SECURITY_HEADERS = {
 }
 
 /**
+ * The one exception to `no-referrer`, for the pages for signing in and a
+ * designer's account, which have forms. Under `no-referrer`, a browser says
+ * a form it sends comes from `null`, even to the same site, so the server
+ * couldn't tell this site's own forms from another's. Under `same-origin`,
+ * a browser sends this site's address as the Origin of its own forms, and
+ * still sends no referrer to any other site.
+ *
+ * The link to sign in has its secret in its address, so its page's address
+ * goes, as a Referer, to this site alone, which never logs addresses.
+ */
+export const ACCOUNT_REFERRER_POLICY = 'same-origin'
+
+/**
  * Whether a request's path is written the one plain way: segments of
  * letters, digits and the few marks paths use, each after one slash, and
  * no `.` or `..` segment. No `%` escape, no doubled slash, no backslash.

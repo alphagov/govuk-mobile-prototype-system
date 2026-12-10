@@ -1,7 +1,8 @@
 /**
  * Randomness and hashing, from node:crypto.
  *
- * A token or an invitation's key is over 255 random bits, so a fast hash is
+ * A token, an invitation's key, a sign-in link's secret or a session's is
+ * over 255 random bits, so a fast hash is
  * enough to keep it by: there's nothing to guess, and nothing a slow hash
  * would protect. Each is looked up by its hash, so the time a lookup takes
  * says nothing about it.
@@ -28,6 +29,16 @@ export function newPrototypeId() {
 /** A new invitation's key, the secret in its link: `k` and 52 characters of base 32, 260 random bits. */
 export function newInvitationKey() {
   return 'k' + base32(52)
+}
+
+/** A new sign-in link's secret: `s` and 52 characters of base 32, 260 random bits. */
+export function newLinkSecret() {
+  return 's' + base32(52)
+}
+
+/** A new session's secret, for its cookie: `c` and 52 characters of base 32, 260 random bits. */
+export function newSessionSecret() {
+  return 'c' + base32(52)
 }
 
 /** A new invitation's id: `i` and 16 characters of base 32, 80 random bits. */

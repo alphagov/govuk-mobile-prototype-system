@@ -65,7 +65,11 @@ test('every inline script in the site is one its policy allows, by its hash', ()
 })
 
 test('every page has one main heading', () => {
-  for (const [file, html] of pages()) assert.equal(html.match(/<h1[\s>]/g)?.length, 1, file)
+  // The shell the server puts the account pages in has none of its own:
+  // each page it makes has one, which tests/sign-in.test.js checks.
+  for (const [file, html] of pages()) {
+    if (file !== 'account/shell.html') assert.equal(html.match(/<h1[\s>]/g)?.length, 1, file)
+  }
 })
 
 test('nothing in the site is styled inline or has an event handler in its markup', () => {

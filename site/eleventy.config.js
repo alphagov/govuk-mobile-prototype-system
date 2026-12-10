@@ -23,6 +23,7 @@ export default async function (eleventyConfig) {
         { text: 'Templates', href: '/templates/' },
         { text: 'On a phone', href: '/home-screen/' },
         { text: 'For agents', href: '/agents/' },
+        { text: 'Your account', href: '/account/' },
       ],
     },
     titleSuffix: 'GOV.UK app prototyping system',

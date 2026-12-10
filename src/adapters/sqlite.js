@@ -1,6 +1,7 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, and invitations, in one SQLite file, with node:sqlite.
+ * each, invitations, and the hashes of sign-in links and sessions, in one
+ * SQLite file, with node:sqlite.
  *
  * node:sqlite doesn't obey Node's permission model: it can open or create a
  * file anywhere. So it's kept to its one file here instead. The path comes
@@ -63,6 +64,21 @@ const MIGRATIONS = [
     withdrawn_at TEXT
   );`,
   'ALTER TABLE tokens ADD COLUMN withdrawn_at TEXT;',
+  `CREATE TABLE sign_in_links (
+    hash TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX sign_in_links_by_email ON sign_in_links (email, created_at);
+  CREATE TABLE sessions (
+    hash TEXT PRIMARY KEY,
+    designer INTEGER NOT NULL REFERENCES designers (id),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    ended_at TEXT
+  );`,
 ]
 
 /** An invitation's columns, as the use cases name them. Never its hash. */
@@ -109,6 +125,15 @@ export function openStore(path) {
     invitationByHash: db.prepare(`${INVITATION} WHERE hash = ?`),
     invitationsTo: db.prepare(`${INVITATION} WHERE prototype = ? ORDER BY created_at DESC, id`),
     withdrawInvitation: db.prepare('UPDATE invitations SET withdrawn_at = ? WHERE id = ? AND withdrawn_at IS NULL'),
+    addLink: db.prepare('INSERT INTO sign_in_links (hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)'),
+    link: db.prepare('SELECT email, created_at AS createdAt, expires_at AS expiresAt, used_at AS usedAt FROM sign_in_links WHERE hash = ?'),
+    useLink: db.prepare('UPDATE sign_in_links SET used_at = ? WHERE hash = ? AND used_at IS NULL'),
+    linksSince: db.prepare('SELECT COUNT(*) AS count FROM sign_in_links WHERE email = ? AND created_at > ?'),
+    addSession: db.prepare('INSERT INTO sessions (hash, designer, created_at, expires_at) VALUES (?, ?, ?, ?)'),
+    session: db.prepare(`
+      SELECT designers.id, designers.email, sessions.expires_at AS expiresAt, sessions.ended_at AS endedAt
+      FROM sessions JOIN designers ON designers.id = sessions.designer WHERE sessions.hash = ?`),
+    endSession: db.prepare('UPDATE sessions SET ended_at = ? WHERE hash = ? AND ended_at IS NULL'),
   }
   const row = value => value && { ...value }
 
@@ -132,6 +157,16 @@ export function openStore(path) {
     invitationByHash: hash => row(statements.invitationByHash.get(hash)),
     invitationsTo: prototype => statements.invitationsTo.all(prototype).map(row),
     withdrawInvitation: (id, at) => { statements.withdrawInvitation.run(at, id) },
+    addLink: ({ hash, email, createdAt, expiresAt }) => { statements.addLink.run(hash, email, createdAt, expiresAt) },
+    link: hash => row(statements.link.get(hash)),
+    /** Marks a link used. Returns whether it was this that used it. */
+    useLink: (hash, at) => Number(statements.useLink.run(at, hash).changes) === 1,
+    /** How many links this address has been sent since `at`. */
+    linksSince: (email, at) => statements.linksSince.get(email, at).count,
+    addSession: ({ hash, designer, createdAt, expiresAt }) => { statements.addSession.run(hash, designer, createdAt, expiresAt) },
+    /** A session, by its hash, with its designer's id and email. */
+    session: hash => row(statements.session.get(hash)),
+    endSession: (hash, at) => { statements.endSession.run(at, hash) },
     /** SQLite's limits on this connection, so a test can see ATTACH is refused. */
     limits: () => ({ ...db.limits }),
     /** Whether the file answers, for the health check. */

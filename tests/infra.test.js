@@ -3,7 +3,7 @@
 // the server, and nothing else would notice if one stopped agreeing.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const dockerfile = read('Dockerfile')
@@ -34,4 +34,38 @@ test('keeps the store\'s volume at /app/data', () => {
 
 test('never logs addresses, as invitation keys are in them', () => {
   assert.doesNotMatch(alb, /access_logs/)
+})
+
+const variables = read('infra/variables.tf')
+const bootstrap = read('infra/bootstrap/github.tf')
+const main = read('src/main.js')
+const defaultOf = name => new RegExp(`variable "${name}" {[^}]*default\\s*=\\s*"([^"]*)"`).exec(variables)?.[1]
+
+test('sets the domains people may sign in at, by default those the server allows if it isn\'t told', () => {
+  assert.match(ecs, /{ name = "ALLOWED_EMAIL_DOMAINS", value = var\.allowed_email_domains }/)
+  assert.equal(defaultOf('allowed_email_domains'), /ALLOWED_EMAIL_DOMAINS \|\| '([^']+)'/.exec(main)[1])
+})
+
+test('gives the server the Notify API key as a secret, from Parameter Store, by name: its value is never in Terraform or its state', () => {
+  const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.tf'))
+  assert.ok(files.includes('ecs.tf') && files.includes('bootstrap/github.tf'))
+  for (const file of files) assert.doesNotMatch(read(`infra/${file}`), /"aws_ssm_parameter"|NOTIFY_API_KEY", value =/, file)
+  assert.match(ecs, /secrets = local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\]/)
+  assert.match(ecs, /notify_api_key_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.notify_api_key_parameter\}"/)
+})
+
+test('gives the template\'s id, and the key, only once there\'s a template, so it deploys before Notify is set up', () => {
+  assert.match(ecs, /notify\s+= var\.notify_template_id != null/)
+  assert.match(ecs, /local\.notify \? \[{ name = "NOTIFY_TEMPLATE_ID", value = var\.notify_template_id }\] : \[\]/)
+  assert.match(variables, /variable "notify_template_id" {[^}]*default\s*=\s*null/)
+})
+
+test('lets ECS read that one parameter, and the boundary allows it, by the same name', () => {
+  const name = defaultOf('notify_api_key_parameter')
+  assert.equal(name, '/govuk-mobile-prototype-system/notify-api-key')
+  assert.match(ecs, /data "aws_iam_policy_document" "execution" {\s*statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[local\.notify_api_key_arn\]\s*}\s*}/)
+  assert.match(ecs, /resource "aws_iam_role_policy" "execution" {[^}]*role\s*= aws_iam_role\.execution\.id/)
+  const allowed = /sid\s*= "ReadNotifyApiKey"\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \["arn:aws:ssm:\$\{var\.region\}:\$\{local\.account_id\}:parameter\/\$\{var\.project_name\}\/notify-api-key"\]/.exec(bootstrap)
+  assert.ok(allowed, 'bootstrap/github.tf\'s boundary allows ssm:GetParameters on the parameter')
+  assert.equal(name, `/${defaultOf('project_name')}/notify-api-key`)
 })

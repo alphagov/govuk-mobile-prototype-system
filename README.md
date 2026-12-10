@@ -10,7 +10,8 @@ and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
 So far it's a site with templates and instructions for agents, an API that
-agents save prototypes to, invitation links to share them, and the viewer. [PLAN.md](PLAN.md) says
+agents save prototypes to, invitation links to share them, the viewer, and
+signing in with a link by email. [PLAN.md](PLAN.md) says
 what we're building and in what order. [AGENTS.md](AGENTS.md) says how it's
 built, and the rules for working on it.
 
@@ -23,6 +24,10 @@ npm install
 npm start    # builds the site, then serves it, at http://127.0.0.1:8002/
 npm test
 ```
+
+To sign in, go to http://127.0.0.1:8002/sign-in/ and give an address at
+dsit.gov.uk. Without GOV.UK Notify set up, the link is printed where
+`npm start` is running, rather than sent.
 
 To save a prototype, make a link for yourself, and send the token in it, after `#token=`, with the prototype:
 
