@@ -287,10 +287,11 @@ lists its addresses.
   the account's forms do. `fetch` states the page's `Origin` whatever its
   referrer policy, so the viewer's `no-referrer` stays. Messages are drawn
   as text, never HTML.
-- **A conversation is held in memory, and not kept.** The last 200
+- **A conversation is held in memory, and never kept.** The last 200
   messages on each prototype, until the server stops. A page opened later
-  is sent them. Keeping them would make them a designer's data, to follow
-  their prototype, and nothing needs it yet. Ids are numbers that only go
+  is sent them. David decided on 10 December 2026 that conversations are
+  forgotten: never put them in the store, or anywhere else that lasts,
+  without asking him. Ids are numbers that only go
   up, from the clock, so an agent's `after` still works across a restart.
   Deleting the prototype forgets its conversation, and answers an agent
   waiting for a message with a `404`, as for any prototype not theirs.
