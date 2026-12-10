@@ -1,10 +1,12 @@
 /**
  * What a saved prototype must be, before the schema's own checker looks at
  * it: JSON, an object, no bigger, no deeper and with no more values than
- * we'll keep.
+ * we'll keep. Whose it is. And what a designer may start one with, in their
+ * account.
  *
  * Pure: no I/O, so it runs anywhere and is tested directly.
  */
+import { MAX_LABEL } from './token.js'
 
 /**
  * The most a prototype may be, in bytes of JSON. A custom component's images
@@ -100,4 +102,34 @@ function measure(value) {
  */
 export function belongsTo(prototype, designer) {
   return prototype !== undefined && designer !== undefined && prototype.designer === designer.id && !prototype.deletedAt
+}
+
+/**
+ * The longest a title may be, when a designer starts a prototype in their
+ * account: the agent's link they're given is labelled with it, so it's no
+ * longer than a label may be.
+ */
+export const MAX_TITLE = MAX_LABEL
+
+/**
+ * Reads the form a designer starts a prototype with: which template, by its
+ * name, one of `names`, and what it's called. Returns `{ asked: { template,
+ * title } }`, the title trimmed, or `{ errors }`, each `{ field, text }`, a
+ * sentence to show them by the field it's about.
+ */
+export function readStart({ template, title }, names) {
+  const errors = []
+  if (!names.includes(template)) errors.push({ field: 'template', text: 'Select a template to start from' })
+  const trimmed = (title ?? '').trim()
+  if (trimmed === '') errors.push({ field: 'title', text: 'Enter what your prototype is called' })
+  else if (trimmed.length > MAX_TITLE) errors.push({ field: 'title', text: `What your prototype is called must be ${MAX_TITLE} characters or fewer` })
+  return errors.length > 0 ? { errors } : { asked: { template, title: trimmed } }
+}
+
+/**
+ * A template's text, as a new prototype's first version: the same, with the
+ * designer's title in place of its own, in the same place.
+ */
+export function titled(templateText, title) {
+  return `${JSON.stringify({ ...JSON.parse(templateText), title }, null, 2)}\n`
 }

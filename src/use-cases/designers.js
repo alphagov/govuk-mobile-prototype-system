@@ -75,14 +75,19 @@ export function withdrawTokensOf(email, { store, now }) {
   return { count, email: address }
 }
 
-/** The link a token is given to a designer in: the instructions for agents, with the token after `#token=`. */
-export function linkFor(token, origin) {
-  return `${origin.replace(/\/$/, '')}/agents.md#token=${token}`
+/**
+ * The link a token is given to a designer in: the instructions for agents,
+ * with the token after `#token=`. For a prototype the designer has just
+ * started, its id comes after, `&prototype=<id>`, so their agent works on
+ * that one.
+ */
+export function linkFor(token, origin, prototype) {
+  return `${origin.replace(/\/$/, '')}/agents.md#token=${token}${prototype ? `&prototype=${prototype}` : ''}`
 }
 
-/** The token in what's given: a link with `#token=`, or a token alone. */
+/** The token in what's given: a link with `#token=`, and perhaps a prototype after it, or a token alone. */
 function tokenIn(given) {
-  const token = (given ?? '').trim().split('#token=').at(-1)
+  const token = (given ?? '').trim().split('#token=').at(-1).split('&')[0]
   return /^[A-Za-z0-9_-]+$/.test(token) ? token : undefined
 }
 

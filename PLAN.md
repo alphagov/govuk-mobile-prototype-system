@@ -211,7 +211,10 @@ Each step is one pull request, reviewed before the next.
 - [ ] **How does an agent publish as its designer?** For the MVP, the
       designer makes a token on the site and gives it to the agent. Later,
       the agent could ask the designer to approve it in the browser, as
-      `gh auth login` does.
+      `gh auth login` does. A designer who starts a prototype in their
+      account is given a link with a new token and the prototype's id. The
+      token can change any of their prototypes, as every token can. Should
+      a link for one prototype reach only that one? David's to decide.
 - [ ] **Where is it hosted, and at what address?** It now needs a server, so
       GitHub Pages won't do. Because of the phishing flag, it should be on a
       gov.uk address. Who can give us one, and a place to run it?

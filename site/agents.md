@@ -28,6 +28,22 @@ Send the token with every request to `/api/`:
 Authorization: Bearer <token>
 ```
 
+### A link for one prototype
+
+If the designer started a prototype in their account, the link they were given has its id after the token, joined by `&`:
+
+```text
+https://<this site>/agents.md#token=<token>&prototype=<id>
+```
+
+The token is only what's between `#token=` and the `&`. Work on that prototype, not a new one. It's saved already, as version 1: the template they chose, with the title they gave it. So don't start from a template, or save a new one:
+
+1. Get its latest version, as step 5 says, and keep it as your copy.
+2. Ask the designer what they'd like it to do, if they haven't said.
+3. Change it, check it, and save each change to its id, with `PUT`, as step 5 says.
+
+They may have its Build page open already, at `https://<this site>/build/<id>`. Offer to work on it with them there, talking in the box beside it, as the [prototype-live skill](/skills/prototype-live/SKILL.md) says.
+
 ## 1. Start from a template
 
 The templates are listed at `/templates.json`, each with its `name`, `title`, and where its JSON is.
@@ -220,6 +236,20 @@ HTTP/1.1 200 OK
 Content-Type: application/json
 
 [{ "id": "<id>", "version": 2, "title": "…", "savedAt": "…" }]
+```
+
+The latest version of one, exactly as it was saved:
+
+```http
+GET /api/prototypes/<id>
+Authorization: Bearer <token>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "version": "0", "id": "app", "title": "…", … }
 ```
 
 ## 6. Share it

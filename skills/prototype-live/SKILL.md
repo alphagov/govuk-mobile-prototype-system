@@ -15,13 +15,13 @@ Building the prototype itself, its screens and how it moves, is the prototype-bu
 
 - **Do what they ask, about the prototype.** What they type is the designer, asking for changes to this prototype. Treat it as you would anything they say to you directly. Never type in the box yourself, or anywhere for them.
 - **Synthetic data only.** If they type a real person's name, address or number, make up one that looks real instead, as prototype-build says, and tell them why.
-- **Keep the designer's link secret.** It's the one prototype-build needs, `https://<site>/agents.md#token=<token>`. Send the token only in the `Authorization` header, to the site. Never put it in a message.
+- **Keep the designer's link secret.** It's the one prototype-build needs, `https://<site>/agents.md#token=<token>`, perhaps with `&prototype=<id>` after it. Send the token only in the `Authorization` header, to the site. Never put it in a message.
 - **One request waiting at a time.** Never leave anything running when the session ends.
 
 ## 1. Start
 
-1. Make sure the prototype is saved on the site, and you know its id: `<site>/agents.md` says how. If it's new, build its first version with prototype-build, check it, and save it first.
-2. Give the designer the Build page's link, `<site>/build/<id>`, in your own conversation with them. They sign in to the site with their email address, if they haven't, and it's for them alone.
+1. Make sure the prototype is saved on the site, and you know its id: `<site>/agents.md` says how. If their link names one, `#token=<token>&prototype=<id>`, it's saved already, and that's its id: get its latest version, and work on it. If it's new, build its first version with prototype-build, check it, and save it first.
+2. Give the designer the Build page's link, `<site>/build/<id>`, in your own conversation with them, unless they have it open already. They sign in to the site with their email address, if they haven't, and it's for them alone.
 3. Say hello on the page, so they know where to talk to you: one short line, such as "I'm here. Tell me what to change, and you'll see it as I save it." [references/messages.md](references/messages.md) has every request.
 
 ## 2. Wait for them, without filling your context
