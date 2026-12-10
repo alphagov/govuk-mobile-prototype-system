@@ -217,9 +217,14 @@ to open it on its Build page, at `/build/<id>`.
 
 Admins see and change every designer's prototypes, signed in. They're the
 addresses in `ADMINS`, which `src/main.js` reads, set by the Terraform
-variable `admins`, in `infra/variables.tf`. It's empty unless someone is
-added: who is David's decision. `src/adapters/account.js` and
-`src/adapters/prototype-pages.js` list their addresses.
+variable `admins`, in `infra/variables.tf`. It's empty: there are no
+admins yet. `src/adapters/account.js` and `src/adapters/prototype-pages.js`
+list their addresses.
+
+To add an admin, add their address to the default of `admins`, in
+`infra/variables.tf`, in a pull request, and merge it. Merging deploys it,
+and the server reads `ADMINS` when it starts. Remove an address the same
+way. Never put an address anywhere else in the repo.
 
 - **An admin sees all prototypes**, at `/account/all-prototypes/`, linked
   from their account: every designer's, newest first, with whose each is,
@@ -487,8 +492,8 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   isn't given, and signing in says it isn't available yet. It's been set,
   and signing in on, since 10 December.
 - **The admins are `admins` in `infra/variables.tf`**, a list of
-  addresses, given to the server as `ADMINS`. It's empty until someone is
-  added, in a pull request.
+  addresses, given to the server as `ADMINS`. It's empty. To add one, set
+  its default in a pull request: see "Admins", above.
 - **Tagged as the account's other resources are**: `Product`, `Service`,
   `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
