@@ -12,9 +12,16 @@
  *   GET  /account/prototypes/<id>/delete          asks if they're sure
  *   POST /account/prototypes/<id>/delete          deletes it, then goes to their prototypes
  *
+ * And for an admin:
+ *
+ *   GET  /account/all-prototypes/                 every designer's, deleted ones too
+ *   POST /account/all-prototypes/<id>/restore     restores one, then goes back to them
+ *
  * Every one is for the designer signed in, whom account.js has found, after
  * refusing a form from anywhere but the site. Someone else's prototype, or
- * one that's been deleted, is answered as a page that doesn't exist.
+ * one that's been deleted, is answered as a page that doesn't exist, unless
+ * they're an admin, who may open any that isn't deleted. account.js answers
+ * the admins' addresses to anyone else as pages that don't exist.
  *
  * Deleting a prototype hides it, and keeps it: see `deletePrototype`.
  *
@@ -37,7 +44,7 @@ const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
  * is the link for an agent to work on the prototype `id` with a token. The
  * rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, startPrototype, listPrototypes, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, startPrototype, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const titled = title => title ?? 'Untitled prototype'
 
@@ -83,10 +90,55 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       </table>`}`)
   }
 
+  const allPage = (all, { deleted, restored }) => {
+    const gone = deleted && all.find(prototype => prototype.id === deleted && prototype.deletedAt)
+    const back = restored && all.find(prototype => prototype.id === restored && !prototype.deletedAt)
+    return page(200, 'All prototypes', html`
+      ${breadcrumbs(['Your account', '/account/'])}
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          ${gone ? successBanner(html`You have deleted <strong>${titled(gone.title)}</strong>.`) : ''}
+          ${back ? successBanner(html`You have restored <strong>${titled(back.title)}</strong>. Its designer, ${back.email}, can see and change it again, and its invitations work again.`) : ''}
+          <h1 class="govuk-heading-l">All prototypes</h1>
+          ${all.length === 0
+            ? html`<p class="govuk-body">No one has saved any prototypes yet.</p>`
+            : html`<p class="govuk-body">Every designer's prototypes. You are an admin, so you can open any of them, invite people to see it, and delete it. A deleted prototype cannot be opened by anyone until you restore it.</p>`}
+        </div>
+      </div>
+      ${all.length === 0 ? '' : html`
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">All prototypes</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Prototype</th>
+            <th scope="col" class="govuk-table__header">Designer</th>
+            <th scope="col" class="govuk-table__header">Version</th>
+            <th scope="col" class="govuk-table__header">Saved</th>
+            <th scope="col" class="govuk-table__header">Status</th>
+            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">${all.map(prototype => html`
+          <tr class="govuk-table__row" id="${prototype.id}">
+            <th scope="row" class="govuk-table__header">${prototype.deletedAt ? titled(prototype.title) : html`<a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a>`}</th>
+            <td class="govuk-table__cell">${prototype.email}</td>
+            <td class="govuk-table__cell">${prototype.version}</td>
+            <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
+            <td class="govuk-table__cell">${prototype.deletedAt ? html`<strong class="govuk-tag govuk-tag--grey">Deleted</strong>` : html`<strong class="govuk-tag govuk-tag--green">Live</strong>`}</td>
+            <td class="govuk-table__cell">${prototype.deletedAt ? html`
+              <form method="post" action="/account/all-prototypes/${prototype.id}/restore" novalidate>
+                <button type="submit" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-module="govuk-button">Restore<span class="govuk-visually-hidden"> ${titled(prototype.title)}</span></button>
+              </form>` : ''}</td>
+          </tr>`)}
+        </tbody>
+      </table>`}`)
+  }
+
   const invitationName = invitation => invitation.label ? html`for ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
 
   const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn } = {}) => {
     const { id, title, versions } = found
+    const theirs = found.madeBy === designer.email
     const { invitations } = listInvitations(designer, id)
     const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
     const dateError = errors.find(error => error.parts)
@@ -100,15 +152,16 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
                 </div>
               </div>`
     return page(status, `${errors.length > 0 ? 'Error: ' : ''}${titled(title)}`, html`
-      ${breadcrumbs(['Your account', '/account/'], ['Your prototypes', '/account/prototypes/'])}
+      ${breadcrumbs(['Your account', '/account/'], theirs ? ['Your prototypes', '/account/prototypes/'] : ['All prototypes', '/account/all-prototypes/'])}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`for <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
           ${errors.length > 0 ? errorSummary(errors) : ''}
           <h1 class="govuk-heading-l">${titled(title)}</h1>
+          ${theirs ? '' : html`<p class="govuk-body">Made by ${found.madeBy}. You can see and change it because you are an admin.</p>`}
           <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open it</a>
           <h2 class="govuk-heading-m">Versions</h2>
-          <p class="govuk-body">Each time your agent saves it, it's a new version. Open it to see the latest, and watch it change as your agent works on it.</p>
+          <p class="govuk-body">Each time ${theirs ? 'your' : 'its designer\'s'} agent saves it, it's a new version. Open it to see the latest, and watch it change as ${theirs ? 'your' : 'their'} agent works on it.</p>
         </div>
       </div>
       <table class="govuk-table">
@@ -256,10 +309,12 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     </div>
     ${COPY_LINK_SCRIPT}`))
 
-  const areYouSure = found => page(200, `Are you sure you want to delete ${titled(found.title)}?`, column(html`
+  const areYouSure = (designer, found) => page(200, `Are you sure you want to delete ${titled(found.title)}?`, column(html`
     <h1 class="govuk-heading-l">Are you sure you want to delete ${titled(found.title)}?</h1>
     ${warning('Everyone you have invited will stop being able to see it at once.')}
-    <p class="govuk-body">It will leave your prototypes, and your agent will not be able to change it. If you need it back, ask whoever runs this site.</p>
+    ${found.madeBy === designer.email
+      ? html`<p class="govuk-body">It will leave your prototypes, and your agent will not be able to change it. If you need it back, ask whoever runs this site.</p>`
+      : html`<p class="govuk-body">It will leave ${found.madeBy}'s prototypes, and their agent will not be able to change it. You can restore it from all prototypes.</p>`}
     <form method="post" action="/account/prototypes/${found.id}/delete" novalidate>
       <div class="govuk-button-group">
         <button type="submit" class="govuk-button govuk-button--warning" data-module="govuk-button">Yes, delete it</button>
@@ -273,6 +328,22 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     if (pathname === '/account/prototypes/') {
       if (method !== 'GET') return onlyMethods('GET')
       return listPage(designer, searchParams.get('deleted'))
+    }
+
+    // An admin's.
+    if (pathname === '/account/all-prototypes/') {
+      if (method !== 'GET') return onlyMethods('GET')
+      const all = allPrototypes(designer)
+      if (all.notFound) return notFound()
+      return allPage(all.found, { deleted: searchParams.get('deleted'), restored: searchParams.get('restored') })
+    }
+    const restoring = /^\/account\/all-prototypes\/([^/]+)\/restore$/.exec(pathname)
+    if (restoring) {
+      if (method !== 'POST') return onlyMethods('POST')
+      request.resume()
+      const result = restorePrototype(designer, restoring[1])
+      if (result.notFound) return notFound()
+      return goTo(`/account/all-prototypes/?restored=${result.restored}`)
     }
 
     if (pathname === '/account/prototypes/new') {
@@ -302,10 +373,10 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     if (!what) return prototypePage(200, designer, found, { withdrawn: searchParams.get('withdrawn') })
 
     if (what === 'delete') {
-      if (method === 'GET') return areYouSure(found)
+      if (method === 'GET') return areYouSure(designer, found)
       request.resume()
       deletePrototype(designer, id)
-      return goTo(`/account/prototypes/?deleted=${id}`)
+      return goTo(found.madeBy === designer.email ? `/account/prototypes/?deleted=${id}` : `/account/all-prototypes/?deleted=${id}`)
     }
 
     if (what === 'withdraw') {

@@ -16,24 +16,27 @@
  * as everywhere else.
  */
 import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversation.js'
+import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
-import { isTheirs } from './prototypes.js'
+import { mayOpenPrototype } from './prototypes.js'
 
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
  * end }`, is told of each version saved, each thing shown, each message,
  * and whether their agent is listening, until `stop()`. Returns `{ latest,
- * messages, listening, stop }`: the latest version's number and when it
- * was saved, what's been said so far, and whether their agent is
- * listening now. Or `{ notFound }`.
+ * messages, listening, talk, stop }`: the latest version's number and when
+ * it was saved, what's been said so far, whether their agent is listening
+ * now, and whether they may talk to it: an admin only watches. Or
+ * `{ notFound }`.
  */
 export function watch(designer, id, watcher, { store, watching, conversations }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
   return {
     latest: { version, savedAt },
     messages: conversations.messages(id),
     listening: conversations.listening(id),
+    talk: mayTalk(store.prototype(id), designer),
     stop: watching.add(id, watcher),
   }
 }
@@ -45,7 +48,7 @@ export function watch(designer, id, watcher, { store, watching, conversations })
  * `{ notFound }`.
  */
 export function show(designer, id, asked, { store, watching }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const read = readShow(asked, JSON.parse(store.latestVersion(id).body))
   if (read.errors) return read
   return { watching: watching.tell(id, 'show', read.show) }
@@ -54,9 +57,11 @@ export function show(designer, id, asked, { store, watching }) {
 /**
  * The designer says something to their agent, from the Build page. Returns
  * `{ sent: { id } }`, or `{ errors }`, or `{ tooMany }`, a sentence saying
- * so, or `{ notFound }`.
+ * so, or `{ notFound }`. An admin may watch someone else's prototype, but
+ * not talk to its agent: to them it's `{ notFound }`.
  */
 export function say(designer, id, asked, ports) {
+  if (!mayTalk(ports.store.prototype(id), designer)) return { notFound: true }
   const result = send('designer', designer, id, asked, ports)
   return result.sent ? { sent: { id: result.sent.id } } : result
 }
@@ -71,7 +76,7 @@ export function reply(designer, id, asked, ports) {
 }
 
 function send(from, designer, id, asked, { store, watching, conversations, now }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const read = readMessage(asked)
   if (read.errors) return read
   const at = now()
@@ -92,7 +97,7 @@ export const MAX_WAITING = 3
  * Build pages are open. Or `{ errors }`, `{ tooMany }` or `{ notFound }`.
  */
 export async function hear(designer, id, query, signal, { store, watching, conversations }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const asked = readAsking(query)
   if (asked.errors) return asked
   const since = () => conversations.messages(id).filter(message => message.id > asked.after)
@@ -100,7 +105,7 @@ export async function hear(designer, id, query, signal, { store, watching, conve
     if (conversations.waiting(id) >= MAX_WAITING) return { tooMany: `You're already waiting for messages about this prototype ${MAX_WAITING} times. Wait for one of those to answer` }
     await conversations.wait(id, asked.wait * 1000, signal)
     // It may have been deleted while the agent waited.
-    if (!isTheirs(designer, id, store)) return { notFound: true }
+    if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   }
   const messages = since()
   return { heard: { messages, next: messages.at(-1)?.id ?? asked.after, watching: watching.count(id) } }

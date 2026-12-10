@@ -121,8 +121,11 @@ export function openStore(path) {
     withdrawToken: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE hash = ? AND withdrawn_at IS NULL'),
     withdrawTokensOf: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE designer = ? AND withdrawn_at IS NULL'),
     addPrototype: db.prepare('INSERT INTO prototypes (id, designer, created_at) VALUES (?, ?, ?)'),
-    prototype: db.prepare('SELECT id, designer, created_at AS createdAt, deleted_at AS deletedAt FROM prototypes WHERE id = ?'),
+    prototype: db.prepare(`
+      SELECT prototypes.id, prototypes.designer, designers.email, prototypes.created_at AS createdAt, prototypes.deleted_at AS deletedAt
+      FROM prototypes JOIN designers ON designers.id = prototypes.designer WHERE prototypes.id = ?`),
     deletePrototype: db.prepare('UPDATE prototypes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'),
+    restorePrototype: db.prepare('UPDATE prototypes SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL'),
     addVersion: db.prepare(`
       INSERT INTO versions (prototype, number, body, title, schema_version, saved_at)
       VALUES (?, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE prototype = ?), ?, ?, ?, ?)
@@ -136,6 +139,14 @@ export function openStore(path) {
       JOIN versions ON versions.prototype = prototypes.id
         AND versions.number = (SELECT MAX(number) FROM versions WHERE prototype = prototypes.id)
       WHERE prototypes.designer = ? AND prototypes.deleted_at IS NULL
+      ORDER BY versions.saved_at DESC, prototypes.id`),
+    allPrototypes: db.prepare(`
+      SELECT prototypes.id, designers.email, versions.number AS version, versions.title, versions.saved_at AS savedAt,
+        prototypes.deleted_at AS deletedAt
+      FROM prototypes
+      JOIN designers ON designers.id = prototypes.designer
+      JOIN versions ON versions.prototype = prototypes.id
+        AND versions.number = (SELECT MAX(number) FROM versions WHERE prototype = prototypes.id)
       ORDER BY versions.saved_at DESC, prototypes.id`),
     versionsOf: db.prepare('SELECT number AS version, title, saved_at AS savedAt FROM versions WHERE prototype = ? ORDER BY number DESC'),
     addInvitation: db.prepare('INSERT INTO invitations (id, prototype, hash, label, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
@@ -175,11 +186,15 @@ export function openStore(path) {
     prototype: id => row(statements.prototype.get(id)),
     /** Marks a prototype deleted. Nothing of it is removed. */
     deletePrototype: (id, at) => { statements.deletePrototype.run(at, id) },
+    /** Marks a deleted prototype not deleted. Returns whether it was this that restored it. */
+    restorePrototype: id => Number(statements.restorePrototype.run(id).changes) === 1,
     addVersion: ({ prototype, body, title, schemaVersion, savedAt }) =>
       statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt).number,
     latestVersion: id => row(statements.latestVersion.get(id)),
     /** A designer's prototypes, but not those deleted, each with its latest version. */
     prototypesOf: designer => statements.prototypesOf.all(designer).map(row),
+    /** Every designer's prototypes, deleted too, each with its latest version and its designer's address. */
+    allPrototypes: () => statements.allPrototypes.all().map(row),
     /** A prototype's versions, newest first, without their bodies. */
     versionsOf: prototype => statements.versionsOf.all(prototype).map(row),
     addInvitation: ({ id, prototype, hash, label, endsAt, createdAt }) => { statements.addInvitation.run(id, prototype, hash, label, endsAt, createdAt) },

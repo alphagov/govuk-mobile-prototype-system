@@ -417,7 +417,7 @@ test('deleting a prototype closes it to its designer too, at once: the viewer, t
   const stream = await events(controller.signal)
   assert.equal(stream.status, 200)
   const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader()
-  assert.match((await reader.read()).value, /^event: version\n/)
+  assert.match((await reader.read()).value, /^event: talk\n/)
   const ended = (async () => {
     try {
       for (let part = await reader.read(); !part.done; part = await reader.read()) { /* to its end */ }

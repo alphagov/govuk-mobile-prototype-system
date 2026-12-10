@@ -15,11 +15,11 @@
  * see what was shared, and when.
  */
 import { INVITATION_KEY, isLive, readInvitation } from '../domain/invitation.js'
-import { isTheirs } from './prototypes.js'
+import { mayOpenPrototype } from './prototypes.js'
 
 /** Makes an invitation to one of the designer's prototypes. */
 export function invite(designer, prototype, asked, { store, newInvitationKey, newInvitationId, hash, now }) {
-  if (!isTheirs(designer, prototype, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, prototype, store)) return { notFound: true }
   const time = now()
   const read = readInvitation(asked, time)
   if (read.errors) return read
@@ -31,14 +31,14 @@ export function invite(designer, prototype, asked, { store, newInvitationKey, ne
 
 /** The invitations to one of the designer's prototypes, newest first. */
 export function listInvitations(designer, prototype, { store, now }) {
-  if (!isTheirs(designer, prototype, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, prototype, store)) return { notFound: true }
   const time = now()
   return { invitations: store.invitationsTo(prototype).map(invitation => shown(invitation, time)) }
 }
 
 /** Withdraws an invitation, at once. Withdrawing it again changes nothing. */
 export function withdraw(designer, prototype, id, { store, now }) {
-  if (!isTheirs(designer, prototype, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, prototype, store)) return { notFound: true }
   const invitation = store.invitation(id)
   if (invitation?.prototype !== prototype) return { notFound: true }
   const time = now()

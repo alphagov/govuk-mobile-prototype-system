@@ -482,6 +482,7 @@
 
   .viewer-build[hidden],
   .viewer-build__error[hidden],
+  .viewer-build__say[hidden],
   .viewer-build__section[hidden],
   .viewer-build__caption[hidden],
   .viewer-build-outline[hidden],

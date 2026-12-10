@@ -67,12 +67,16 @@ export function signIn(secret, ports) {
   return { session }
 }
 
-/** The designer a session's secret is for, `{ id, email }`, if it's live, or undefined. */
-export function designerForSession(secret, { store, hash, now }) {
+/**
+ * The designer a session's secret is for, `{ id, email, admin }`, if it's
+ * live, or undefined. They're an admin if their address is one of
+ * `admins`. Only a session makes an admin: a token never does.
+ */
+export function designerForSession(secret, { store, hash, now, admins }) {
   if (typeof secret !== 'string' || !SESSION_SECRET.test(secret)) return undefined
   const session = store.session(hash(secret))
   if (!session || !sessionIsLive(session, now())) return undefined
-  return { id: session.id, email: session.email }
+  return { id: session.id, email: session.email, admin: admins.includes(session.email) }
 }
 
 /** Ends a session at once. It's kept, marked, as a withdrawn token is. */

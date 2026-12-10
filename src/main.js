@@ -47,7 +47,7 @@ import { watching } from './adapters/watching.js'
 import { hear, reply, say, show, watch } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, isTheirs, listPrototypes, prototypeVersions, savePrototype, startPrototype } from './use-cases/prototypes.js'
+import { allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
@@ -55,6 +55,9 @@ const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
 
 const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || 'dsit.gov.uk').split(',').map(domain => domain.trim().toLowerCase()).filter(domain => domain !== '')
+// The admins, by their addresses, who may see and change every designer's
+// prototypes, signed in. None unless ADMINS names some.
+const admins = (process.env.ADMINS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
 const sendLink = linkSender()
 
 const store = openStore(storePath(process.env.STORE ?? 'system.db'))
@@ -73,18 +76,18 @@ const check = prototype => {
 
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, newTokenId, hash, now,
-  newLinkSecret, newSessionSecret, allowedDomains, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
+  newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
   // The Build pages open on each prototype, and what's said on them, in
   // memory: so one server task.
   watching: watching(),
 }
 ports.conversations = conversations({ onListening: (id, listening) => ports.watching.tell(id, 'listening', { listening }) })
 
-// Whether the designer signed in with a session may open a prototype as
-// their own. The one place that's decided, for the viewer's page, the
-// prototype it loads, and the Build page.
+// Whether the designer signed in with a session may open a prototype: it's
+// theirs, or they're an admin. The one place that's decided, for the
+// viewer's page, the prototype it loads, and the Build page.
 const designerFor = session => designerForSession(session, ports)
-const owns = (session, id) => isTheirs(designerFor(session), id, store)
+const owns = (session, id) => mayOpenPrototype(designerFor(session), id, store)
 
 // The link an invitation's key is sent in.
 const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
@@ -135,6 +138,8 @@ const handleAccount = account({
     agentLink: (token, id) => linkFor(token, origin(), id),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     listPrototypes: designer => listPrototypes(designer, ports),
+    allPrototypes: designer => allPrototypes(designer, ports),
+    restorePrototype: (designer, id) => restorePrototype(designer, id, ports),
     prototypeVersions: (designer, id) => prototypeVersions(designer, id, ports),
     deletePrototype: (designer, id) => deletePrototype(designer, id, ports),
     deletedTitle: (designer, id) => deletedTitle(designer, id, ports),

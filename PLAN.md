@@ -179,10 +179,11 @@ Each step is one pull request, reviewed before the next.
 3. Saving: the API, versions, SQLite, and checking with the schema's own
    checks. Done. Designers make their own tokens, in their account, and
    `npm run token` stays, for whoever runs the site.
-4. Designers signing in, and private prototypes. Under way: designers sign
-   in with a link by email, make and withdraw their agents' links in their
+4. Designers signing in, and private prototypes. Done: designers sign in
+   with a link by email, make and withdraw their agents' links in their
    account, and see their prototypes there, invite people to them, and
-   delete them. Next, admins see everyone's, and can restore one deleted.
+   delete them. Admins see everyone's, and can restore one deleted. Who
+   the admins are is still to be decided.
 5. Invitations: making, opening and withdrawing them. Done, through the API
    and in a designer's account.
 6. The site: getting started, building, templates. Done, with templates of

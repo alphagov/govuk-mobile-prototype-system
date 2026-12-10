@@ -82,3 +82,9 @@ test('the image has every directory of this repo\'s the server reads', () => {
   assert.ok(reads.includes('viewer'), 'the server reads the viewer app')
   for (const path of reads) assert.match(dockerfile, new RegExp(`^COPY ${path} ${path}$`, 'm'), path)
 })
+
+test('names the admins, as a list, none unless someone is added, and gives them to the server as ADMINS', () => {
+  assert.match(variables, /variable "admins" {[^}]*type\s*=\s*list\(string\)[^}]*default\s*=\s*\[\]\s*}/)
+  assert.match(ecs, /{ name = "ADMINS", value = join\(",", var\.admins\) }/)
+  assert.match(main, /process\.env\.ADMINS/)
+})
