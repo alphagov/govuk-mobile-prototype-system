@@ -42,11 +42,12 @@ import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId,
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
+import { conversations } from './adapters/conversations.js'
 import { watching } from './adapters/watching.js'
-import { show, watch } from './use-cases/build.js'
+import { hear, reply, say, show, watch } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype } from './use-cases/prototypes.js'
+import { allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
@@ -76,9 +77,11 @@ const check = prototype => {
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, newTokenId, hash, now,
   newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
-  // The Build pages open on each prototype, in memory: so one server task.
+  // The Build pages open on each prototype, and what's said on them, in
+  // memory: so one server task.
   watching: watching(),
 }
+ports.conversations = conversations({ onListening: (id, listening) => ports.watching.tell(id, 'listening', { listening }) })
 
 // Whether the designer signed in with a session may open a prototype: it's
 // theirs, or they're an admin. The one place that's decided, for the
@@ -100,9 +103,19 @@ const handleApi = api({
   listInvitations: (designer, id) => listInvitations(designer, id, ports),
   withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
   show: (designer, id, asked) => show(designer, id, asked, ports),
+  reply: (designer, id, asked) => reply(designer, id, asked, ports),
+  hear: (designer, id, query, signal) => hear(designer, id, query, signal, ports),
   invitationUrl,
 })
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
+// The templates a designer may start a prototype from, in their account:
+// the site's own, as /templates.json lists them.
+const startingPoints = JSON.parse(readFileSync(new URL('../_site/templates.json', import.meta.url), 'utf8'))
+const startPorts = {
+  ...ports,
+  templates: startingPoints.map(({ name }) => name),
+  templateText: name => readFileSync(new URL(`../templates/${name}.json`, import.meta.url), 'utf8'),
+}
 const handleAccount = account({
   shell,
   origin: () => origin(),
@@ -121,6 +134,9 @@ const handleAccount = account({
     shell,
     invitationUrl,
     readInvitationForm: form => readInvitationForm(form, now()),
+    templates: startingPoints,
+    agentLink: (token, id) => linkFor(token, origin(), id),
+    startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     listPrototypes: designer => listPrototypes(designer, ports),
     allPrototypes: designer => allPrototypes(designer, ports),
     restorePrototype: (designer, id) => restorePrototype(designer, id, ports),
@@ -139,6 +155,8 @@ const handleGuests = guests({
 const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
+  say: (session, id, asked) => say(designerFor(session), id, asked, ports),
+  origin: () => origin(),
 })
 const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))
 const templates = await staticFiles(fileURLToPath(new URL('../templates', import.meta.url)))
@@ -192,7 +210,7 @@ const handle = request => {
   }
   if (pathname.split('/')[1] === 'api') return handleApi(request)
   if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
-  if (pathname.split('/')[1] === 'build') return handleBuild(request) ?? site({ method: request.method, url: '/no-such-page' })
+  if (pathname.split('/')[1] === 'build') return handleBuild(request).then(answer => answer ?? site({ method: request.method, url: '/no-such-page' }))
   // The viewer again, for previewing any template, under /preview/.
   if (pathname === '/preview' || pathname.startsWith('/preview/')) {
     const inner = { method: request.method, headers: request.headers, url: `${pathname.slice('/preview'.length) || '/'}${search}` }
@@ -246,8 +264,10 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     })
     listening.closeIdleConnections()
     // A Build page's stream never ends by itself. Ended, the page opens
-    // another, to whichever server is there by then.
+    // another, to whichever server is there by then. An agent waiting for
+    // a message is answered, and asks again, likewise.
     ports.watching.endAll()
+    ports.conversations.endAll()
   })
 }
 

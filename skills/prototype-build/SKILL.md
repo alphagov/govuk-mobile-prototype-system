@@ -77,7 +77,11 @@ Get the list of templates, choose the closest, and get its JSON. The app templat
 
 To change a prototype they already have, start from their file as it is.
 
+If their link names a prototype, `https://<site>/agents.md#token=<token>&prototype=<id>`, they started it on the site, from a template, and it's saved as version 1. The token is only what's between `#token=` and the `&`. Don't start another: get its latest version from the site, as `<site>/agents.md` says, keep it as `<id>.json`, and change that. Then offer to work on it with them on its Build page, with the prototype-live skill.
+
 Once it passes the checker, save it to the site, and give the designer its Build page, `<site>/build/<the id the site gave it>`: `<site>/agents.md` says how. They sign in, and see the prototype in the viewer, as it is, with each version you save appearing as you save it. So from then on, save each change once it passes the checker, and they'll see it happen.
+
+If they want to work on it together there, telling you what to change as they watch, use the prototype-live skill, at `<site>/skills/prototype-live/SKILL.md`.
 
 ## 4. Write the screens
 

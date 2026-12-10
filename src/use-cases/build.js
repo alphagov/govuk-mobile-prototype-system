@@ -2,27 +2,40 @@
  * The Build page: a designer watching their prototype change as their agent
  * works on it, and their agent showing them things on it.
  *
+ * And the conversation on the page, between the designer and their agent.
+ *
  * Ports:
  *
  * - `store`: where prototypes and their versions are kept
  * - `watching`: the Build pages open on each prototype
+ * - `conversations`: what the designer and their agent have said about each,
+ *   and the agents waiting for the designer's next message
+ * - `now()`: the time, as an ISO 8601 string
  *
  * A prototype that's someone else's is answered as one that doesn't exist,
  * as everywhere else.
  */
+import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversation.js'
 import { readShow } from '../domain/show.js'
 import { mayOpenPrototype } from './prototypes.js'
 
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
- * end }`, is told of each version saved and each thing shown, until
- * `stop()`. Returns `{ latest, stop }`, with the latest version's number
- * and when it was saved, or `{ notFound }`.
+ * end }`, is told of each version saved, each thing shown, each message,
+ * and whether their agent is listening, until `stop()`. Returns `{ latest,
+ * messages, listening, stop }`: the latest version's number and when it
+ * was saved, what's been said so far, and whether their agent is
+ * listening now. Or `{ notFound }`.
  */
-export function watch(designer, id, watcher, { store, watching }) {
+export function watch(designer, id, watcher, { store, watching, conversations }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
-  return { latest: { version, savedAt }, stop: watching.add(id, watcher) }
+  return {
+    latest: { version, savedAt },
+    messages: conversations.messages(id),
+    listening: conversations.listening(id),
+    stop: watching.add(id, watcher),
+  }
 }
 
 /**
@@ -36,4 +49,59 @@ export function show(designer, id, asked, { store, watching }) {
   const read = readShow(asked, JSON.parse(store.latestVersion(id).body))
   if (read.errors) return read
   return { watching: watching.tell(id, 'show', read.show) }
+}
+
+/**
+ * The designer says something to their agent, from the Build page. Returns
+ * `{ sent: { id } }`, or `{ errors }`, or `{ tooMany }`, a sentence saying
+ * so, or `{ notFound }`.
+ */
+export function say(designer, id, asked, ports) {
+  const result = send('designer', designer, id, asked, ports)
+  return result.sent ? { sent: { id: result.sent.id } } : result
+}
+
+/**
+ * The designer's agent says something to them, on the Build page. Returns
+ * `{ sent: { id, watching } }`, with how many pages it reached, or what
+ * `say` does.
+ */
+export function reply(designer, id, asked, ports) {
+  return send('agent', designer, id, asked, ports)
+}
+
+function send(from, designer, id, asked, { store, watching, conversations, now }) {
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
+  const read = readMessage(asked)
+  if (read.errors) return read
+  const at = now()
+  if (tooMany(conversations.messages(id), from, at)) return { tooMany: slowDown(from) }
+  const message = conversations.add(id, { from, text: read.text, at })
+  return { sent: { id: message.id, watching: watching.tell(id, 'message', message) } }
+}
+
+/** The most agents that may wait for messages about one prototype at once. */
+export const MAX_WAITING = 3
+
+/**
+ * What's been said about the designer's prototype `id` since the message
+ * `after`, as the agent asks, in `query`. If the designer has said nothing
+ * since, it waits up to `wait` seconds for them to, or until `signal` is
+ * aborted. Returns `{ heard: { messages, next, watching } }`: the messages,
+ * both sides', oldest first; the id to ask after next time; and how many
+ * Build pages are open. Or `{ errors }`, `{ tooMany }` or `{ notFound }`.
+ */
+export async function hear(designer, id, query, signal, { store, watching, conversations }) {
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
+  const asked = readAsking(query)
+  if (asked.errors) return asked
+  const since = () => conversations.messages(id).filter(message => message.id > asked.after)
+  if (asked.wait > 0 && !since().some(message => message.from === 'designer')) {
+    if (conversations.waiting(id) >= MAX_WAITING) return { tooMany: `You're already waiting for messages about this prototype ${MAX_WAITING} times. Wait for one of those to answer` }
+    await conversations.wait(id, asked.wait * 1000, signal)
+    // It may have been deleted while the agent waited.
+    if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
+  }
+  const messages = since()
+  return { heard: { messages, next: messages.at(-1)?.id ?? asked.after, watching: watching.count(id) } }
 }

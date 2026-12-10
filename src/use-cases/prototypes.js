@@ -1,8 +1,8 @@
 /**
  * What a designer, through their agent, can do with their prototypes: check
  * one without saving it, save a new one, save a new version of one, read
- * one, and list them. And, in their account, see each one's versions, and
- * delete one.
+ * one, and list them. And, in their account, start one from a template, see
+ * each one's versions, and delete one.
  *
  * Each takes the designer, as `authenticate` found them, and the ports it
  * needs:
@@ -17,7 +17,8 @@
  * A prototype that's someone else's is answered as one that doesn't exist, so
  * nobody can find out which ids are in use. So is one that's been deleted.
  */
-import { isAdmin, mayOpen, readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
+import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
+import { makeToken } from './designers.js'
 
 /**
  * What's wrong with a prototype, exactly as saving it would say, without
@@ -36,6 +37,29 @@ export function createPrototype(designer, text, { store, check, newId, now }) {
   store.addPrototype({ id, designer: designer.id, createdAt: savedAt })
   const version = store.addVersion({ prototype: id, ...details(text, read.prototype), savedAt })
   return { saved: { id, version } }
+}
+
+/**
+ * Starts a new prototype for the designer, in their account, from one of the
+ * site's templates, with the title they give it in place of the template's,
+ * and makes a token for their agent to work on it with, labelled with the
+ * title. `asked` is the form: `{ template, title }`. Ports, besides
+ * `createPrototype`'s and `makeToken`'s:
+ *
+ * - `templates`: the names of the templates it may start from
+ * - `templateText(name)`: a template's text
+ *
+ * Returns `{ started: { id, title, token } }`, the token shown once and
+ * never kept, or `{ errors }`, each `{ field, text }`.
+ */
+export function startPrototype(designer, asked, ports) {
+  const read = readStart(asked, ports.templates)
+  if (read.errors) return read
+  const { template, title } = read.asked
+  const created = createPrototype(designer, titled(ports.templateText(template), title), ports)
+  if (created.errors) return { errors: [{ field: 'template', text: 'That template cannot be started at the moment. Select another' }] }
+  const { token } = makeToken(designer.email, title, ports)
+  return { started: { id: created.saved.id, title, token } }
 }
 
 /**
@@ -74,13 +98,15 @@ export function prototypeVersions(designer, id, { store }) {
  * Deletes one of the designer's prototypes. It's hidden, not removed: it
  * leaves every list, its invitations stop working at once, and it's answered
  * everywhere as one that doesn't exist. A Build page open on it stops
- * hearing anything at once. Every version and invitation of it is kept, so
+ * hearing anything at once, its conversation is forgotten, and an agent
+ * waiting for a message about it is told it doesn't exist. Every version and invitation of it is kept, so
  * it can be restored. Returns `{ deleted }`, its id.
  */
-export function deletePrototype(designer, id, { store, now, watching }) {
+export function deletePrototype(designer, id, { store, now, watching, conversations }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   store.deletePrototype(id, now())
   watching.end(id)
+  conversations.end(id)
   return { deleted: id }
 }
 

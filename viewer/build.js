@@ -2,7 +2,7 @@
  * The Build page: the viewer, on a designer's own prototype, as their agent
  * works on it. A panel beside the phone says what the agent is doing: the
  * latest version, and whether one has just been saved, and what the agent
- * is showing them. Each version saved appears in place, on the same screen,
+ * is showing them. At its foot, the designer and their agent talk. Each version saved appears in place, on the same screen,
  * keeping what's been typed. The agent can open a screen, outline a
  * component on it, and say something about it, in a caption.
  *
@@ -11,11 +11,14 @@
  * link, or under /preview/ (src/adapters/viewer.js).
  *
  * What happens comes from the server as Server-Sent Events, from
- * /build/<id>/events (src/adapters/build.js), each named: `version` and
- * `show`. Any other is ignored, so more can be added, such as a
- * conversation with the agent, which will have its room at the bottom of
- * the panel. They're handled one at a time, in the order they came, so a
+ * /build/<id>/events (src/adapters/build.js), each named: `version`,
+ * `show`, `message` and `listening`. Any other is ignored, so more can be
+ * added. They're handled one at a time, in the order they came, so a
  * screen shown in a new version is shown once that version is.
+ *
+ * What the designer says is sent to /build/<id>/messages, and appears once
+ * the server sends it back, as every message does, so each page open shows
+ * the same conversation.
  *
  * Everything here is the viewer's own, outside <govuk-app>: the outline is
  * on top of the phone, where the component is drawn, as the notes' are, so
@@ -94,7 +97,38 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   dismiss.type = 'button'
   shown.append(shownTitle, caption, dismiss)
 
-  panel.append(title, name, connection, saved, shown)
+  // The conversation with their agent, at the panel's foot, filling what's
+  // left of it.
+  const chat = make('section', 'viewer-build__section viewer-build__chat')
+  chat.setAttribute('aria-labelledby', 'viewer-build-chat')
+  const chatTitle = make('h3', 'viewer-build__heading', 'Talk to your agent')
+  chatTitle.id = 'viewer-build-chat'
+  const listening = make('p', 'viewer-build__listening')
+  listening.setAttribute('role', 'status')
+  const log = make('ol', 'viewer-build__messages')
+  log.setAttribute('role', 'log')
+  log.setAttribute('aria-labelledby', 'viewer-build-chat')
+  log.tabIndex = 0
+  const form = make('form', 'viewer-build__say')
+  form.noValidate = true
+  const label = make('label', 'viewer-build__label', 'Message')
+  label.htmlFor = 'viewer-build-message'
+  const box = make('textarea', 'viewer-build__box')
+  box.id = 'viewer-build-message'
+  box.name = 'text'
+  box.rows = 3
+  box.setAttribute('aria-describedby', 'viewer-build-hint')
+  const hint = make('p', 'viewer-build__hint', 'Enter sends it. Shift and Enter starts a new line.')
+  hint.id = 'viewer-build-hint'
+  const problem = make('p', 'viewer-build__error')
+  problem.id = 'viewer-build-error'
+  problem.hidden = true
+  const send = make('button', 'viewer-build__send', 'Send')
+  send.type = 'submit'
+  form.append(label, hint, problem, box, send)
+  chat.append(chatTitle, listening, log, form)
+
+  panel.append(title, name, connection, saved, shown, chat)
 
   // The outline of what the agent is showing, over the phone. Only for
   // sight: the caption says what it is.
@@ -172,6 +206,50 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (isNew) fresh = setTimeout(() => version.classList.remove('viewer-build__version--new'), 5000)
   }
 
+  // The messages shown, by their ids: a stream opened again sends them again.
+  const said = new Set()
+
+  /** Says what's wrong with a message, or nothing. */
+  function wrong(text) {
+    problem.textContent = text ?? ''
+    problem.hidden = text === undefined
+    if (text === undefined) box.removeAttribute('aria-invalid')
+    else box.setAttribute('aria-invalid', 'true')
+    box.setAttribute('aria-describedby', text === undefined ? 'viewer-build-hint' : 'viewer-build-hint viewer-build-error')
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault()
+    if (box.value.trim() === '') return wrong('Write a message')
+    send.disabled = true
+    try {
+      const response = await fetch(`/build/${id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: box.value }),
+      })
+      if (response.ok) {
+        box.value = ''
+        wrong(undefined)
+      } else {
+        const { errors } = await response.json().catch(() => ({}))
+        wrong(errors?.join('. ') ?? 'Your message could not be sent. Try again.')
+      }
+    } catch {
+      wrong('Your message could not be sent. Check your connection, then try again.')
+    } finally {
+      send.disabled = false
+      box.focus()
+    }
+  })
+  // Enter sends it, as in any chat; Shift and Enter starts a new line.
+  box.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      form.requestSubmit()
+    }
+  })
+
   const handlers = {
     /** A version has been saved, or the stream has just opened: fetched, and run if it isn't the one on show. */
     async version(latest) {
@@ -188,6 +266,24 @@ export function createBuild(document, { id, prototype, app, reload, open, events
         name.textContent = next.title
       }
       says(latest, isNew)
+    },
+
+    /** The designer or their agent said something. */
+    message({ id: number, from, text }) {
+      if (said.has(number)) return
+      said.add(number)
+      const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
+      item.append(make('span', 'viewer-build__who', from === 'designer' ? 'You' : 'Your agent'), make('p', 'viewer-build__text', text))
+      log.append(item)
+      log.scrollTop = log.scrollHeight
+    },
+
+    /** Whether their agent is listening for messages. */
+    listening({ listening: now }) {
+      listening.textContent = now
+        ? 'Your agent is listening.'
+        : 'Your agent is not listening at the moment. It will see your messages when it next looks.'
+      listening.classList.toggle('viewer-build__listening--on', now)
     },
 
     /** The agent is showing the designer something. */

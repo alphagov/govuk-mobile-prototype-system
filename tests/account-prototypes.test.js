@@ -439,6 +439,31 @@ test('deleting a prototype closes it to its designer too, at once: the viewer, t
   assert.equal((await events()).status, 404)
 })
 
+test('deleting a prototype ends its conversation: an agent waiting for a message hears at once that there\'s no such prototype, and it can say nothing more', async () => {
+  const { cookie, token } = await designer()
+  const id = await saved(token, 'Talked about')
+  const say = text => fetch(`${running.base}/build/${id}/messages`, {
+    method: 'POST',
+    headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  assert.equal((await say('Make it blue')).status, 201)
+  const { next } = await (await api('GET', `/${id}/messages`, token)).json()
+
+  const started = Date.now()
+  const waiting = api('GET', `/${id}/messages?after=${next}&wait=50`, token)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.equal((await send(`/account/prototypes/${id}/delete`, {}, { cookie })).status, 303)
+
+  const heard = await waiting
+  assert.ok(Date.now() - started < 5000, 'answered at once, not at the end of its wait')
+  assert.equal(heard.status, 404)
+  assert.deepEqual(await heard.json(), { errors: ['There\'s no such prototype of yours'] })
+  assert.equal((await api('GET', `/${id}/messages`, token)).status, 404)
+  assert.equal((await api('POST', `/${id}/messages`, token, { text: 'Done' })).status, 404)
+  assert.equal((await say('Are you there?')).status, 404)
+})
+
 test('a form from another site, or one that doesn\'t say where it\'s from, invites, withdraws and deletes nothing', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)

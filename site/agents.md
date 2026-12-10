@@ -28,6 +28,22 @@ Send the token with every request to `/api/`:
 Authorization: Bearer <token>
 ```
 
+### A link for one prototype
+
+If the designer started a prototype in their account, the link they were given has its id after the token, joined by `&`:
+
+```text
+https://<this site>/agents.md#token=<token>&prototype=<id>
+```
+
+The token is only what's between `#token=` and the `&`. Work on that prototype, not a new one. It's saved already, as version 1: the template they chose, with the title they gave it. So don't start from a template, or save a new one:
+
+1. Get its latest version, as step 5 says, and keep it as your copy.
+2. Ask the designer what they'd like it to do, if they haven't said.
+3. Change it, check it, and save each change to its id, with `PUT`, as step 5 says.
+
+They may have its Build page open already, at `https://<this site>/build/<id>`. Offer to work on it with them there, talking in the box beside it, as the [prototype-live skill](/skills/prototype-live/SKILL.md) says.
+
 ## 1. Start from a template
 
 The templates are listed at `/templates.json`, each with its `name`, `title`, and where its JSON is.
@@ -152,6 +168,43 @@ Content-Type: application/json
 
 `watching` is how many Build pages are open on it. If it's `0`, nobody saw it: tell the designer in words instead, or ask them to open the Build page. Nothing you show is kept. It's checked against the latest version you saved, so save a change before you show it.
 
+### Talk with them
+
+The Build page has a box where the designer can type to you, and where what you send them appears. To work with them there, live, follow the [prototype-live skill](/skills/prototype-live/SKILL.md). It says how to wait for what they say without filling your context, and when to stop.
+
+To say something, send plain text, of up to 2,000 characters:
+
+```http
+POST /api/prototypes/<id>/messages
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "text": "I've added a screen to choose a date. Have a look." }
+```
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+
+{ "id": …, "watching": 0 }
+```
+
+To hear what they've said, ask for the messages after the last one you have, waiting up to 50 seconds for one. Leave out `after` the first time, and `wait` to be answered at once:
+
+```http
+GET /api/prototypes/<id>/messages
+Authorization: Bearer <token>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "messages": [{ "id": …, "from": "agent", "text": "I've added a screen to choose a date. Have a look.", "at": "…" }], "next": …, "watching": 0 }
+```
+
+Ask again with `?after=<next>&wait=50`. It answers as soon as the designer says something, so ask once, and wait. The site keeps a prototype's last 200 messages, and only until it restarts.
+
 ## 5. Save each change
 
 `PUT` the whole prototype, changed, to its id. Each save is a new version, and the latest is what people see:
@@ -183,6 +236,20 @@ HTTP/1.1 200 OK
 Content-Type: application/json
 
 [{ "id": "<id>", "version": 2, "title": "…", "savedAt": "…" }]
+```
+
+The latest version of one, exactly as it was saved:
+
+```http
+GET /api/prototypes/<id>
+Authorization: Bearer <token>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "version": "0", "id": "app", "title": "…", … }
 ```
 
 ## 6. Share it
@@ -248,3 +315,4 @@ Every error comes with `{ "errors": [...] }`, saying what to do.
 | `413` | Too big. A prototype may be at most 5MB, mostly its custom components' images |
 | `415` | Send JSON, with `Content-Type: application/json` |
 | `422` | Something's wrong with what you sent. Fix each error, and send it again. A prototype may have at most 20,000 values (each object, list, string, number, true, false and null); the biggest template has about 4,200 |
+| `429` | Too many, too quickly: 30 messages a minute, or three waits at once, on a prototype. Wait a moment, and send it again |

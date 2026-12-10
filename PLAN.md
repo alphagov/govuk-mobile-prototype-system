@@ -195,9 +195,10 @@ Each step is one pull request, reviewed before the next.
 8. Hosting it somewhere real. Ready to host: an image, a health check, a
    clean stop and backups. Where, and at what address, is still open.
 9. The Build page: a designer's prototype, in the viewer, changing as their
-   agent saves it, with what the agent shows them. Built. Next, a
-   conversation with the agent on the page, and a skill for running a
-   build session through it.
+   agent saves it, with what the agent shows them, and a conversation with
+   the agent beside it. Built, with the prototype-live skill, which runs a
+   build session through it. The conversation is held in memory, as who's
+   watching is, and forgotten: see below.
 
 ## Open questions
 
@@ -205,10 +206,16 @@ Each step is one pull request, reviewed before the next.
       Notify, which works once, for 15 minutes. Anyone with an address at
       dsit.gov.uk can, and no one else. No passwords. Decided 10 December
       2026.
+- [x] **Is the conversation on the Build page kept?** No. It's held in
+      the server's memory only, and forgotten when the server stops, or
+      the prototype is deleted. Decided by David, 10 December 2026.
 - [ ] **How does an agent publish as its designer?** For the MVP, the
       designer makes a token on the site and gives it to the agent. Later,
       the agent could ask the designer to approve it in the browser, as
-      `gh auth login` does.
+      `gh auth login` does. A designer who starts a prototype in their
+      account is given a link with a new token and the prototype's id. The
+      token can change any of their prototypes, as every token can. Should
+      a link for one prototype reach only that one? David's to decide.
 - [ ] **Where is it hosted, and at what address?** It now needs a server, so
       GitHub Pages won't do. Because of the phishing flag, it should be on a
       gov.uk address. Who can give us one, and a place to run it?

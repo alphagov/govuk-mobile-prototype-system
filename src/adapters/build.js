@@ -4,11 +4,20 @@
  *
  *   GET /build/<id>          goes to the viewer, opened on the prototype,
  *                            with the Build panel: /viewer/?prototype=<id>&build=on
- *   GET /build/<id>/events   what happens to it, as Server-Sent Events
+ *   GET  /build/<id>/events     what happens to it, as Server-Sent Events
+ *   POST /build/<id>/messages   the designer says something to their agent:
+ *                               { text }, answered 201 { id }
  *
- * Both are for the designer whose prototype it is, signed in, alone. To
+ * Each is for the designer whose prototype it is, signed in, alone. To
  * anyone else, each is a page that doesn't exist, as an id that isn't in use
  * is, so nobody can find out which are.
+ *
+ * A message is taken only from this site: one whose Origin isn't the
+ * site's is refused, before anything else is done, as the account pages'
+ * forms are, so another site can't speak for the designer. The page sends
+ * it with fetch, which says where it comes from whatever the page's
+ * referrer policy, unlike a form. What's wrong comes back as `{ errors }`,
+ * as the API's does.
  *
  * The events, each named, with JSON as its data:
  *
@@ -17,9 +26,13 @@
  *   it isn't the one it's showing
  * - `show`, `{ screen, component, caption }`: what the designer's agent
  *   asked to show them (src/domain/show.js)
+ * - `message`, `{ id, from, text, at }`: something the designer or their
+ *   agent said. As soon as the stream opens, what's been said so far,
+ *   which a page that opens it again has already, by their ids
+ * - `listening`, `{ listening }`: whether their agent is listening for
+ *   messages. As soon as the stream opens, and whenever it changes
  *
- * More can be added, by name, such as a conversation with the agent, and a
- * page ignores any it doesn't know.
+ * More can be added, by name, and a page ignores any it doesn't know.
  *
  * A comment is sent every 25 seconds, so the stream is never quiet long
  * enough for a load balancer to close it: AWS's closes a connection quiet
@@ -27,6 +40,7 @@
  * out, or whose session ends, hears nothing more.
  */
 import { PROTOTYPE_ID } from '../domain/prototype.js'
+import { MAX_MESSAGE_BYTES, readText } from './api.js'
 import { sessionOf } from './cookies.js'
 
 /** How often a quiet stream is sent a comment, to keep it open. */
@@ -45,22 +59,56 @@ function every(milliseconds, then) {
   return () => clearInterval(timer)
 }
 
+const json = (status, value) => ({ status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(value) })
+/** A message about a prototype that isn't the designer's, or doesn't exist. */
+const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
+
 /**
  * The handler. `owns(session, id)` is whether the designer signed in with
  * that session may open the prototype with that id as their own.
- * `watch(session, id, watcher)` starts them watching it, as the use case
- * does. Returns undefined for a page that doesn't exist.
+ * `watch(session, id, watcher)` starts them watching it, and `say(session,
+ * id, asked)` sends their message, as the use cases do. `origin()` is the
+ * site's address, which a message's Origin must be. Returns undefined for a
+ * page that doesn't exist.
  */
-export function build({ owns, watch, repeat = every }) {
-  return function handle(request) {
+export function build({ owns, watch, say, origin, repeat = every }) {
+  return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
-    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || (rest !== undefined && rest !== 'events')) return undefined
-    if (request.method !== 'GET' && request.method !== 'HEAD') return { status: 405, headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' } }
+    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'messages'].includes(rest)) return undefined
+    const methods = rest === 'messages' ? ['POST'] : ['GET', 'HEAD']
+    if (!methods.includes(request.method)) {
+      request.resume()
+      return { status: 405, headers: { Allow: methods.join(', '), 'Cache-Control': 'no-store' } }
+    }
+    // Before anything else: a message from anywhere but this site does nothing.
+    if (rest === 'messages' && request.headers.origin !== origin()) {
+      request.resume()
+      return json(403, { errors: ['This site takes messages only from its own pages'] })
+    }
 
     const session = sessionOf(request)
-    if (!owns(session, id)) return undefined
+    if (!owns(session, id)) {
+      request.resume()
+      return rest === 'messages' ? NO_SUCH : undefined
+    }
     if (rest === undefined) return { status: 303, headers: { Location: `/viewer/?prototype=${id}&build=on`, 'Cache-Control': 'no-store' } }
+
+    if (rest === 'messages') {
+      const body = await readText(request, MAX_MESSAGE_BYTES, 'A message')
+      if (body.refused) return body.refused
+      let asked
+      try {
+        asked = JSON.parse(body.text)
+      } catch {
+        return json(422, { errors: ['It isn\'t JSON'] })
+      }
+      const result = say(session, id, asked)
+      if (result.notFound) return NO_SUCH
+      if (result.errors) return json(422, { errors: result.errors })
+      if (result.tooMany) return json(429, { errors: [result.tooMany] })
+      return json(201, result.sent)
+    }
 
     return {
       status: 200,
@@ -74,6 +122,8 @@ export function build({ owns, watch, repeat = every }) {
           return () => {}
         }
         message('version', watched.latest)
+        message('listening', { listening: watched.listening })
+        for (const said of watched.messages) message('message', said)
         const stopRepeating = repeat(KEEP_ALIVE_SECONDS * 1000, () => {
           if (owns(session, id)) send(': still here\n\n')
           else end()

@@ -3,6 +3,8 @@
  * in the site's shell, as the rest of the account is: see pages.js.
  *
  *   GET  /account/prototypes/                     their prototypes, newest first
+ *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
+ *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
  *   GET  /account/prototypes/<id>                 one: its versions, and its invitations
  *   POST /account/prototypes/<id>/invitations     invites people, and shows the link, once
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
@@ -22,6 +24,11 @@
  * the admins' addresses to anyone else as pages that don't exist.
  *
  * Deleting a prototype hides it, and keeps it: see `deletePrototype`.
+ *
+ * The link for an agent to work on a prototype just started is the
+ * instructions for agents, with a new token and the prototype's id after the
+ * `#`. It's shown once, in the answer to the form that starts it, as only
+ * its token's hash is kept, as the links made in their account are.
  */
 import { COPY_LINK_SCRIPT, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, readForm, readableDate, readableTime, successBanner, time, warning } from './pages.js'
 
@@ -32,9 +39,12 @@ const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
  * The handler, for a request and the designer signed in. `shell` is the
  * site's shell. `invitationUrl(key)` is the link an invitation's key is sent
  * in. `readInvitationForm(form)` reads the form to invite people, at the
- * time it's sent. The rest are the use cases, with their ports given.
+ * time it's sent. `templates` are the site's templates, each `{ name,
+ * title, screens }`, as /templates.json lists them. `agentLink(token, id)`
+ * is the link for an agent to work on the prototype `id` with a token. The
+ * rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, invitationUrl, readInvitationForm, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, startPrototype, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const titled = title => title ?? 'Untitled prototype'
 
@@ -55,8 +65,9 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, listP
           ${gone !== undefined ? successBanner(html`You have deleted <strong>${titled(gone)}</strong>.`) : ''}
           <h1 class="govuk-heading-l">Your prototypes</h1>
           ${prototypes.length === 0
-            ? html`<p class="govuk-body">You have not saved any prototypes yet. Your agent saves them for you: <a class="govuk-link" href="/get-started/">get started</a>.</p>`
+            ? html`<p class="govuk-body">You have not saved any prototypes yet. Start one here, from a template, and give your agent its link. Or ask your agent to start one: <a class="govuk-link" href="/get-started/">get started</a>.</p>`
             : html`<p class="govuk-body">Your agent saves them for you. Open one to see its versions, and invite people to see it.</p>`}
+          <a href="/account/prototypes/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype</a>
         </div>
       </div>
       ${prototypes.length === 0 ? '' : html`
@@ -242,6 +253,62 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, listP
     <p class="govuk-body"><a class="govuk-link" href="/account/prototypes/${found.id}">Go back to ${titled(found.title)}</a></p>
     ${COPY_LINK_SCRIPT}`))
 
+  const startForm = (status, { fields = {}, errors = [] } = {}) => {
+    const errorFor = field => errors.find(error => error.field === field)
+    const templateError = errorFor('template')
+    const titleError = errorFor('title')
+    return page(status, `${errors.length > 0 ? 'Error: ' : ''}Start a new prototype`, html`
+      ${breadcrumbs(['Your account', '/account/'], ['Your prototypes', '/account/prototypes/'])}
+      ${column(html`
+        ${errors.length > 0 ? errorSummary(errors) : ''}
+        <h1 class="govuk-heading-l">Start a new prototype</h1>
+        <p class="govuk-body">We will save it as yours, and give you a link for your agent to work on it.</p>
+        <form method="post" action="/account/prototypes/new" novalidate>
+          <div class="govuk-form-group${templateError ? ' govuk-form-group--error' : ''}">
+            <fieldset class="govuk-fieldset"${templateError ? html` aria-describedby="template-error"` : ''}>
+              <legend class="govuk-fieldset__legend govuk-fieldset__legend--m">
+                Which template do you want to start from?
+              </legend>
+              ${templateError ? errorMessage('template', templateError.text) : ''}
+              <div class="govuk-radios" data-module="govuk-radios">${templates.map(({ name, title, screens }, index) => {
+                const id = index === 0 ? 'template' : `template-${name}`
+                return html`
+                <div class="govuk-radios__item">
+                  <input class="govuk-radios__input" id="${id}" name="template" type="radio" value="${name}" aria-describedby="${id}-hint"${fields.template === name ? html` checked` : ''}>
+                  <label class="govuk-label govuk-radios__label" for="${id}">
+                    ${title}
+                  </label>
+                  <div id="${id}-hint" class="govuk-hint govuk-radios__hint">${screens} ${screens === 1 ? 'screen' : 'screens'}. <a class="govuk-link" href="/preview/viewer/?prototype=${name}" target="_blank" rel="noreferrer noopener">Try it (opens in new tab)</a></div>
+                </div>`
+              })}
+              </div>
+            </fieldset>
+          </div>
+          <div class="govuk-form-group${titleError ? ' govuk-form-group--error' : ''}">
+            <label class="govuk-label govuk-label--m" for="title">
+              What is it called?
+            </label>
+            <div id="title-hint" class="govuk-hint">For example, Apply for a fishing licence</div>
+            ${titleError ? errorMessage('title', titleError.text) : ''}
+            <input class="govuk-input${titleError ? ' govuk-input--error' : ''}" id="title" name="title" type="text" aria-describedby="title-hint${titleError ? ' title-error' : ''}" value="${fields.title ?? ''}">
+          </div>
+          <button type="submit" class="govuk-button" data-module="govuk-button">Start it</button>
+        </form>`)}`)
+  }
+
+  const started = ({ id, title, token }) => page(200, 'Give your agent this link', column(html`
+    <h1 class="govuk-heading-l">Give your agent this link</h1>
+    <p class="govuk-body">We have saved <strong>${title}</strong> as yours. Give your agent this link, and it will work on it with you.</p>
+    ${linkShownOnce(agentLink(token, id), 'Give your agent the whole link.')}
+    ${warning('Do not share it, or put it in a prototype, a document or a chat. It lets an agent change any of your prototypes, as you.')}
+    <p class="govuk-body">We will not show it again. It is in your agents' links, as ${title}. If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="/account/">your account</a>.</p>
+    <p class="govuk-body">Open the Build page to watch your prototype change as your agent works on it, and talk to your agent there.</p>
+    <div class="govuk-button-group">
+      <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open the Build page</a>
+      <a class="govuk-link" href="/account/prototypes/${id}">Go to ${title}</a>
+    </div>
+    ${COPY_LINK_SCRIPT}`))
+
   const areYouSure = (designer, found) => page(200, `Are you sure you want to delete ${titled(found.title)}?`, column(html`
     <h1 class="govuk-heading-l">Are you sure you want to delete ${titled(found.title)}?</h1>
     ${warning('Everyone you have invited will stop being able to see it at once.')}
@@ -277,6 +344,17 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, listP
       const result = restorePrototype(designer, restoring[1])
       if (result.notFound) return notFound()
       return goTo(`/account/all-prototypes/?restored=${result.restored}`)
+    }
+
+    if (pathname === '/account/prototypes/new') {
+      if (method !== 'GET' && method !== 'POST') return onlyMethods('GET', 'POST')
+      if (method === 'GET') return startForm(200)
+      const form = await readForm(request)
+      if (form.refused) return form.refused
+      const fields = { template: form.fields.get('template') ?? '', title: form.fields.get('title') ?? '' }
+      const result = startPrototype(designer, fields)
+      if (result.errors) return startForm(422, { fields, errors: result.errors })
+      return started(result.started)
     }
 
     // The prototype's page; inviting people to it; withdrawing an invitation; deleting it.

@@ -39,6 +39,9 @@ export function watching() {
       for (const watcher of [...(watchers.get(id) ?? [])]) watcher.end()
     },
 
+    /** How many are watching the prototype `id`. */
+    count: id => watchers.get(id)?.size ?? 0,
+
     /** Ends every watcher's stream, as the server stops, so it needn't wait for them. */
     endAll() {
       for (const each of watchers.values()) for (const watcher of each) watcher.end()
