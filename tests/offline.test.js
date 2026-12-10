@@ -9,8 +9,9 @@
 // runs it, and a designer's prototype opened through a real invitation.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { CHROME, launch } from '../tools/chrome.js'
+import { needs } from './helpers/browsers.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const arcade = JSON.parse(readFileSync(`${ROOT}templates/arcade.json`, 'utf8'))
@@ -31,11 +32,12 @@ const kept = page => page.evaluate(`caches.keys()
   .then(names => Promise.all(names.map(name => caches.open(name).then(cache => cache.keys()))))
   .then(lists => lists.flat().map(request => request.url))`)
 
-test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own still can', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
+test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own still can', needs('Chrome', CHROME), async () => {
+  // The browser first, so a server is never left running if it can't start.
+  const { page, close } = await launch()
   const store = testStore()
   const { token } = await runToken({ STORE: store }, 'ada@example.gov.uk')
   const server = await startServer({ STORE: store })
-  const { page, close } = await launch()
   let stopped
   const stop = () => {
     stopped ??= (server.stop(), server.exited)

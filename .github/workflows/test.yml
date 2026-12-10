@@ -31,8 +31,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The viewer's tests in a browser drive the runner's own Chrome and
+      # Firefox. In CI, a browser that isn't where these say fails the run,
+      # rather than skipping its tests (tests/helpers/browsers.js).
+      - name: Say which browsers there are
+        run: |
+          command -v google-chrome firefox
+          google-chrome --version
+          firefox --version
+
       - name: Test
         run: npm test
+        env:
+          CHROME: /usr/bin/google-chrome
+          FIREFOX: /usr/bin/firefox
 
       # The image a host runs, built as it would be, so a change that breaks
       # it fails here.

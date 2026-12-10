@@ -6,10 +6,11 @@
 // any template.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { LOOKS, createLook, frameStyles, lookNamed } from '../viewer/look.js'
 import { CHROME, launch } from '../tools/chrome.js'
 import { FIREFOX, launch as launchFirefox } from '../tools/firefox.js'
+import { needs } from './helpers/browsers.js'
 import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -87,7 +88,7 @@ test('choosing a look draws it, and remembers it, so a link can share it', () =>
   assert.deepEqual(remembered, ['crayon', undefined])
 })
 
-test('in a browser, each look is drawn only when asked for, and pressing, typing and choosing work in it', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
+test('in a browser, each look is drawn only when asked for, and pressing, typing and choosing work in it', needs('Chrome', CHROME), async () => {
   const { page, close } = await launch()
   // The screen's filter, the phone's around it, and the stage's, which fills
   // the window: a filter there is worked out over all of it, every frame.
@@ -141,7 +142,7 @@ test('crayon\'s font is the viewer\'s own, with its licence beside it', () => {
   assert.match(readFileSync(`${ROOT}viewer/fonts/patrick-hand-OFL.txt`, 'utf8'), /SIL Open Font License, Version 1\.1/)
 })
 
-test('in a browser, crayon and sketch load their font and write in it, and no other look fetches it', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
+test('in a browser, crayon and sketch load their font and write in it, and no other look fetches it', needs('Chrome', CHROME), async () => {
   const { page, close } = await launch()
   const font = () => page.evaluate(`document.fonts.ready.then(() => ({
     status: [...document.fonts].find(face => face.family.replace(/"/g, '') === 'Patrick Hand')?.status,
@@ -196,7 +197,7 @@ async function colourfulness(page, selector) {
 // Crayon is coloured pencil: the app's colours, a little softer, so GOV.UK
 // is still recognisable. Grayscale and sketch have none. The postcode screen's green
 // Confirm postcode button, as drawn in each, once it's enabled.
-test('in a browser, crayon keeps the app\'s colours, and grayscale and sketch have none', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
+test('in a browser, crayon keeps the app\'s colours, and grayscale and sketch have none', needs('Chrome', CHROME), async () => {
   const { page, close } = await launch()
   try {
     const button = async look => {
@@ -255,7 +256,7 @@ async function sharpest(page, { x, y, width, height }) {
 // v0.5.0 and v0.5.1, at 1472×835, the window it was seen in. In each
 // browser that's installed: they draw filters their own ways.
 for (const [browser, path, start] of [['Chrome', CHROME, launch], ['Firefox', FIREFOX, launchFirefox]]) {
-  test(`in ${browser}, in every look and both colour schemes, the screen stays inside the phone`, { skip: !existsSync(path) && `${browser} isn't installed` }, async () => {
+  test(`in ${browser}, in every look and both colour schemes, the screen stays inside the phone`, needs(browser, path), async () => {
     for (const [width, height] of [[1472, 835], [1000, 1000], [470, 830]]) {
       for (const scheme of ['light', 'dark']) {
         const { page, close } = await start({ width, height, scheme })
@@ -304,7 +305,7 @@ test('a custom component\'s frame is made grey in sketch, as no filter around it
 // small letters are 89% as tall. Its @font-face draws it bigger, so crayon's
 // text is the app's size. The height of an x, and of an H, in the postcode
 // screen's paragraph, in each.
-test('in a browser, crayon\'s text is as big as the app\'s', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
+test('in a browser, crayon\'s text is as big as the app\'s', needs('Chrome', CHROME), async () => {
   const { page, close } = await launch()
   try {
     const measure = async look => {

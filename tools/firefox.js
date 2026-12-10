@@ -10,7 +10,7 @@
 // FIREFOX names the browser, if it isn't where macOS puts Firefox.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { settle } from './chrome.js'
@@ -23,6 +23,7 @@ export const FIREFOX = process.env.FIREFOX ?? '/Applications/Firefox.app/Content
  * Firefox can't be told it once it's running.
  */
 export async function launch({ width = 800, height = 1000, scale = 2, scheme = 'light' } = {}) {
+  if (!existsSync(FIREFOX)) throw new Error(`Firefox isn't at ${FIREFOX}: set FIREFOX to where it is`)
   const profile = mkdtempSync(join(tmpdir(), 'firefox-'))
   writeFileSync(join(profile, 'user.js'), [
     // 0 is dark, 1 light.

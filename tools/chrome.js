@@ -10,7 +10,7 @@
 // CHROME names the browser, if it isn't where macOS puts Google Chrome.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -22,6 +22,7 @@ export const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Con
  * `scheme`, if given, is the colour scheme pages are told the device prefers.
  */
 export async function launch({ width = 800, height = 1000, scale = 2, scheme } = {}) {
+  if (!existsSync(CHROME)) throw new Error(`Chrome isn't at ${CHROME}: set CHROME to where it is`)
   const profile = mkdtempSync(join(tmpdir(), 'compare-'))
   // Port 0: Chrome picks one, and writes it to DevToolsActivePort.
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' })
