@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { assertGovukPage, browser } from './helpers/browser.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -56,9 +57,7 @@ function api(method, path, token, body) {
 const prototype = title => ({ version: '0', id: 'hello', title, start: 'home', screens: { home: { components: [{ type: 'text', text: title }] } } })
 
 async function saved(who, title) {
-  const response = await api('POST', '', who.token, prototype(title))
-  assert.equal(response.status, 201)
-  return (await response.json()).id
+  return startPrototype(store, who.email, prototype(title))
 }
 
 /** A browser going to an address, as `who`, or no one: with node:http, as fetch says it isn't going to a page. */
@@ -282,7 +281,9 @@ test('the API is each designer\'s own, admins\' too: an admin\'s token reaches o
   const own = await saved(admin, 'The admin\'s, through the API')
   for (const [method, path, body] of [
     ['GET', `/${id}`],
-    ['PUT', `/${id}`, prototype('Changed by the admin')],
+    ['GET', `/${id}/draft`],
+    ['POST', `/${id}/draft/replace`, { old: 'Ada', new: 'The admin' }],
+    ['POST', `/${id}/draft/save`],
     ['GET', `/${id}/invitations`],
     ['POST', `/${id}/invitations`, {}],
     ['POST', `/${id}/show`, { screen: 'home' }],

@@ -1,6 +1,6 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, marked if deleted, invitations, and the hashes of sign-in links and sessions, in one
+ * each, marked if deleted, each one's draft, invitations, and the hashes of sign-in links and sessions, in one
  * SQLite file, with node:sqlite.
  *
  * node:sqlite doesn't obey Node's permission model: it can open or create a
@@ -94,6 +94,14 @@ export const MIGRATIONS = [
   ALTER TABLE tokens ADD COLUMN first_used_at TEXT;
   UPDATE tokens SET first_used_at = last_used_at;
   CREATE INDEX tokens_by_prototype ON tokens (prototype);`,
+  // A prototype's draft, which its agent edits, a piece at a time, before
+  // saving it as a version. Only while it's been edited since the latest
+  // version: without one, the draft is that version.
+  `CREATE TABLE drafts (
+    prototype TEXT PRIMARY KEY REFERENCES prototypes (id),
+    body TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+  );`,
 ]
 
 /** An invitation's columns, as the use cases name them. Never its hash. */
@@ -139,6 +147,11 @@ export function openStore(path) {
       INSERT INTO versions (prototype, number, body, title, schema_version, saved_at)
       VALUES (?, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE prototype = ?), ?, ?, ?, ?)
       RETURNING number`),
+    dropDraft: db.prepare('DELETE FROM drafts WHERE prototype = ?'),
+    draft: db.prepare('SELECT body, changed_at AS changedAt FROM drafts WHERE prototype = ?'),
+    setDraft: db.prepare(`
+      INSERT INTO drafts (prototype, body, changed_at) VALUES (?, ?, ?)
+      ON CONFLICT (prototype) DO UPDATE SET body = excluded.body, changed_at = excluded.changed_at`),
     latestVersion: db.prepare(`
       SELECT number AS version, body, title, schema_version AS schemaVersion, saved_at AS savedAt
       FROM versions WHERE prototype = ? ORDER BY number DESC LIMIT 1`),
@@ -200,8 +213,29 @@ export function openStore(path) {
     deletePrototype: (id, at) => { statements.deletePrototype.run(at, id) },
     /** Marks a deleted prototype not deleted. Returns whether it was this that restored it. */
     restorePrototype: id => Number(statements.restorePrototype.run(id).changes) === 1,
-    addVersion: ({ prototype, body, title, schemaVersion, savedAt }) =>
-      statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt).number,
+    /**
+     * Adds a version of a prototype, and starts its draft again from it, at
+     * once: in one transaction, so neither is ever done without the other.
+     * Returns its number.
+     */
+    addVersion: ({ prototype, body, title, schemaVersion, savedAt }) => {
+      db.exec('BEGIN')
+      try {
+        const { number } = statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt)
+        statements.dropDraft.run(prototype)
+        db.exec('COMMIT')
+        return number
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
+    /** A prototype's draft, `{ body, changedAt }`, if it's been edited since its latest version. */
+    draft: id => row(statements.draft.get(id)),
+    /** Keeps a prototype's draft, as edited. */
+    setDraft: ({ prototype, body, changedAt }) => { statements.setDraft.run(prototype, body, changedAt) },
+    /** Forgets a prototype's edits, so its draft is its latest version again. */
+    dropDraft: id => { statements.dropDraft.run(id) },
     latestVersion: id => row(statements.latestVersion.get(id)),
     /** A designer's prototypes, but not those deleted, each with its latest version. */
     prototypesOf: designer => statements.prototypesOf.all(designer).map(row),

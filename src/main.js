@@ -44,10 +44,12 @@ import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { conversations } from './adapters/conversations.js'
 import { watching } from './adapters/watching.js'
+import { edits } from './adapters/edits.js'
+import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
 import { hear, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { agentConnected, allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype, startPrototype } from './use-cases/prototypes.js'
+import { agentConnected, allPrototypes, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
@@ -80,6 +82,8 @@ const ports = {
   // The Build pages open on each prototype, and what's said on them, in
   // memory: so one server task.
   watching: watching(),
+  // When each draft was last edited, to cap how often it may be, in memory.
+  edits: edits(),
 }
 ports.conversations = conversations({ onChange: (id, agent) => ports.watching.tell(id, 'agent', agent) })
 
@@ -94,11 +98,13 @@ const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
-  checkWithoutSaving: text => checkWithoutSaving(text, ports),
-  createPrototype: (designer, text) => createPrototype(designer, text, ports),
-  savePrototype: (designer, id, text) => savePrototype(designer, id, text, ports),
   getPrototype: (designer, id) => getPrototype(designer, id, ports),
   listPrototypes: designer => listPrototypes(designer, ports),
+  viewDraft: (designer, id, query) => viewDraft(designer, id, query, ports),
+  replaceInDraft: (designer, id, asked) => replaceInDraft(designer, id, asked, ports),
+  insertInDraft: (designer, id, asked) => insertInDraft(designer, id, asked, ports),
+  saveDraft: (designer, id) => saveDraft(designer, id, ports),
+  resetDraft: (designer, id) => resetDraft(designer, id, ports),
   invite: (designer, id, asked) => invite(designer, id, asked, ports),
   listInvitations: (designer, id) => listInvitations(designer, id, ports),
   withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
@@ -158,6 +164,7 @@ const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: (session, id, asked) => say(designerFor(session), id, asked, ports),
+  draft: (session, id) => draftFor(designerFor(session), id, ports).found?.body,
   origin: () => origin(),
 })
 const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))

@@ -82,20 +82,21 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, seeing each one's versions, and deleting one; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
+| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
+| `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, seeing each one's versions, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: starting one, each one's versions, inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
-| `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
+| `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, and where the designer's messages are sent, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, and where the designer's messages are sent, for the prototype's designer alone |
+| `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
@@ -120,9 +121,36 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 
 ## The API
 
-Agents save prototypes through it, with a token in an `Authorization: Bearer`
-header, never a cookie. `src/adapters/api.js` lists its addresses.
+Agents change prototypes through it, with a token in an `Authorization:
+Bearer` header, never a cookie. `src/adapters/api.js` lists its addresses.
 
+- **A prototype is started only in the designer's account**, from a
+  template, never through the API, and an agent never sends a whole
+  prototype. It changes one by editing its draft, and saves the draft as a
+  version. David decided this on 10 December 2026, for now. The API's
+  addresses to create a prototype, save one whole and check one whole are
+  gone: each answers `410`, saying what to do instead. Tests start their
+  prototypes with `tests/helpers/prototypes.js`, through the same use case,
+  straight into the store.
+- **Each prototype has one draft**, on the server, in the store's `drafts`
+  table, only while it's been edited since the latest version: without a
+  row, the draft is that version. Saving a version, however it's saved,
+  starts it again from that version, in the same transaction. Only the
+  draft is kept, never a history of its edits. It's the designer's, follows
+  the prototype, and is hidden with it when it's deleted.
+- **An agent edits the draft a piece at a time** (`src/use-cases/drafts.js`):
+  it views numbered lines, at most 2,000 at once, replaces one exact piece
+  of text, there once, or inserts lines after a line, and can start it
+  again from the latest version. Each edit answers the draft's lines, which
+  hold what changed, and what the checks say of the draft now. The edit is
+  made either way, so the agent fixes errors as it goes. Saving checks it
+  again, and saves nothing that doesn't pass.
+- **Every edit is an operation on strings** (`src/domain/draft.js`): no
+  pattern, shell or `eval`. Nothing an agent sends is ever run.
+- **Edits are capped**: 64 KB a request, though a firewall in front of the
+  site lets through 8 KB, so agents are told to keep each well under that;
+  a draft as big as a prototype may be, 5MB; and 60 edits a minute on each
+  prototype, counted in this server's memory (`src/adapters/edits.js`).
 - **The server makes a prototype's id**, so nobody can take one another is
   using, or guess one.
 - **Every save is a new version.** Nothing is overwritten.
@@ -131,7 +159,7 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
   deleted, in their account.
 - **What's wrong comes back as `{ errors: [...] }`**, sentences an agent can
   act on.
-- **A prototype is kept exactly as it was sent**, after being checked.
+- **A version is kept exactly as its draft was**, after being checked.
 - **A designer shares a prototype with invitations**, each a link to the
   viewer with a secret in it, the invitation's key:
   `/viewer/?prototype=<key>`. The viewer loads `/prototypes/<key>.json`, and
@@ -143,19 +171,16 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
   ending, shuts people out at once. Withdrawn invitations are kept, marked,
   so the designer can see what was shared.
 - **Checked with the schema's own checks**, `src/domain/check.js` in its
-  package, exactly as its viewer makes them, before anything is kept: the
-  schema, custom components and their images, and the bank's tables. What's
-  wrong comes back in the viewer's own words. `src/main.js` reads the
-  schema's files and the bank's tables from the package when it starts.
-- **An agent can check a prototype without saving it**, at `/api/check`, as
-  often as it likes while it builds one: the same checks, answered the same
-  way, with nothing kept. It needs the designer's token, as saving does, so
-  only people trusted to save can give the server that work.
+  package, exactly as its viewer makes them, on each edit to a draft, and
+  before a version is kept: the schema, custom components and their images,
+  and the bank's tables. What's wrong comes back in the viewer's own words.
+  `src/main.js` reads the schema's files and the bank's tables from the
+  package when it starts.
 - **An agent can show the designer something** on the Build page, at
   `/api/prototypes/<id>/show`: a screen, a component, by the JSON pointer
   the checks name it with, and a caption, plain text of up to 280
-  characters. It's checked against the latest version, and nothing is
-  kept. It answers how many Build pages are open, so the agent knows
+  characters. It's checked against the draft, as the Build page runs it,
+  which must pass the checks, and nothing is kept. It answers how many Build pages are open, so the agent knows
   whether anyone saw it.
 - **An agent talks with the designer** on the Build page, at
   `/api/prototypes/<id>/messages`: it sends plain text with `POST`, and
@@ -325,11 +350,20 @@ lists its addresses.
 - **A designer's own prototype is never kept**, by the browser or the
   viewer's service worker, as an invitation's isn't: once they sign out,
   nothing on the device opens it.
+- **It runs the draft, as the agent edits it.** Each change that passes
+  the checks appears on the phone as it's made. While the draft doesn't
+  pass, the agent is part-way through a change: the panel says so, and the
+  phone keeps the last change that passed. The page fetches the draft from
+  `/build/<id>/draft`, for those who may open it, as the events. Only the
+  Build page shows the draft: invitations, `/prototypes/<id>.json` and the
+  account's versions show only saved versions.
 - **What happens comes as Server-Sent Events**, from `/build/<id>/events`,
   each named, with JSON: `talk`, first, whether the person on the page may
   talk to the agent, which an admin may not; `version`, as soon as it
-  opens and on each save; `show`, `message` and `agent`. A page ignores any it doesn't know,
-  so more can be added.
+  opens and on each save; `draft`, as soon as it opens and on each change
+  to the draft, saying whether it's the latest version and whether it
+  passes the checks; `show`, `message` and `agent`. A page ignores any it
+  doesn't know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
   again, so a designer who signs out hears nothing more.
@@ -337,7 +371,7 @@ lists its addresses.
   reach the one server: there's one server task, as there is for the
   store. Stopping the server ends every stream, and each page opens
   another, to whichever server is there by then.
-- **A new version appears in place:** the engine's `load` runs it as like
+- **A change appears in place:** the engine's `load` runs it as like
   the journey so far as it can be, on the same screen, keeping what's
   typed. What's shown opens its screen, outlines its component, drawn by
   the viewer over where it is, as the notes are, and says its caption,
@@ -646,6 +680,8 @@ the backup, against the server as `npm run serve` runs it.
 
 - **Everything a designer or an agent sends is untrusted.** Cap its size,
   then check its shape. Never assume valid JSON is the right shape.
+- **Nothing an agent sends is run.** Editing a draft is only ever an
+  operation on strings: no pattern, shell or `eval`.
 - **What a designer and their agent say is theirs.** It's never logged,
   and goes only to the designer's own Build pages and the agent with their
   token.

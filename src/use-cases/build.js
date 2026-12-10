@@ -18,22 +18,26 @@
 import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
+import { draftOnShow, draftState } from './drafts.js'
 import { mayOpenPrototype } from './prototypes.js'
 
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
- * end }`, is told of each version saved, each thing shown, each message,
- * and what their agent is doing, until `stop()`. Returns `{ latest,
- * messages, agent, talk, stop }`: the latest version's number and when it
- * was saved, what's been said so far, what their agent is doing now,
- * `{ listening, working, delivered }`, and whether they may talk to it: an
- * admin only watches. Or `{ notFound }`.
+ * end }`, is told of each version saved, each change to its draft, each
+ * thing shown, each message, and what their agent is doing, until
+ * `stop()`. Returns `{ latest, draft, messages, agent, talk, stop }`: the
+ * latest version's number and when it was saved, whether the draft is that
+ * version and passes the checks, what's been said so far, what their agent
+ * is doing now, `{ listening, working, delivered }`, and whether they may
+ * talk to it: an admin only watches. Or `{ notFound }`.
  */
-export function watch(designer, id, watcher, { store, watching, conversations }) {
+export function watch(designer, id, watcher, ports) {
+  const { store, watching, conversations } = ports
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
   return {
     latest: { version, savedAt },
+    draft: draftState(id, ports),
     messages: conversations.messages(id),
     agent: conversations.agent(id),
     talk: mayTalk(store.prototype(id), designer),
@@ -43,13 +47,17 @@ export function watch(designer, id, watcher, { store, watching, conversations })
 
 /**
  * Shows the Build pages open on the designer's prototype `id` what their
- * agent asked: a screen, a component, a caption. Nothing is kept. Returns
+ * agent asked: a screen, a component, a caption, in its draft, which the
+ * pages show, once it passes the checks. Nothing is kept. Returns
  * `{ watching }`, how many pages were shown it, or `{ errors }`, or
  * `{ notFound }`.
  */
-export function show(designer, id, asked, { store, watching }) {
+export function show(designer, id, asked, ports) {
+  const { store, watching } = ports
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
-  const read = readShow(asked, JSON.parse(store.latestVersion(id).body))
+  const draft = draftOnShow(id, ports)
+  if (draft.errors) return draft
+  const read = readShow(asked, draft.prototype)
   if (read.errors) return read
   return { watching: watching.tell(id, 'show', read.show) }
 }

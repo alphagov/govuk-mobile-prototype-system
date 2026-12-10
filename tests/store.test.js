@@ -114,7 +114,9 @@ test('gives each token a file had before tokens had ids an id of its own, and no
 test('a token used before its first use was kept has its last use as its first, and no prototype', () => {
   const old = testStore()
   try {
-    const before = MIGRATIONS.length - 1
+    // A file as the seventh version of the store made it, before tokens
+    // named prototypes.
+    const before = 7
     const db = new DatabaseSync(storePath(old))
     db.exec(MIGRATIONS.slice(0, before).join('\n'))
     db.exec(`

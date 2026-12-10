@@ -57,10 +57,15 @@ export function startPrototype(designer, asked, ports) {
   const read = readStart(asked, ports.templates)
   if (read.errors) return read
   const { template, title } = read.asked
-  const created = createPrototype(designer, titled(ports.templateText(template), title), ports)
+  const created = fromTemplate(designer, template, title, ports)
   if (created.errors) return { errors: [{ field: 'template', text: 'That template cannot be started at the moment. Select another' }] }
   const { token } = makeToken(designer.email, title, ports, created.saved.id)
   return { started: { id: created.saved.id, title, token } }
+}
+
+/** Saves a template, `template`, by its name, with `title` in place of its own, as the designer's new prototype. */
+function fromTemplate(designer, template, title, ports) {
+  return createPrototype(designer, titled(ports.templateText(template), title), ports)
 }
 
 /**
@@ -74,8 +79,8 @@ export function agentConnected(designer, id, { store }) {
 }
 
 /**
- * Saves a new version of one of the designer's prototypes, and tells the
- * Build pages open on it.
+ * Saves a new version of one of the designer's prototypes, which starts its
+ * draft again from it, and tells the Build pages open on it of both.
  */
 export function savePrototype(designer, id, text, { store, check, now, watching }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
@@ -84,6 +89,7 @@ export function savePrototype(designer, id, text, { store, check, now, watching 
   const savedAt = now()
   const version = store.addVersion({ prototype: id, ...details(text, read.prototype), savedAt })
   watching.tell(id, 'version', { version, savedAt })
+  watching.tell(id, 'draft', { changedAt: savedAt, saved: true, passes: true })
   return { saved: { id, version } }
 }
 

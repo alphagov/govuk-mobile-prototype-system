@@ -42,10 +42,11 @@ so a template is a file to copy, and publishing one is uploading one file.
    repo already recreates. Never a blank file.
 3. **Skills and instructions** for agents: an `AGENTS.md` for designers'
    agents, and skills in `skills/`. Shaun is writing the skills.
-4. **Saving and publishing**: an agent uploads a prototype through an API.
-   The server checks it against the schema before keeping it. Each upload is
-   a new version. A prototype is private to its designer until they invite
-   someone.
+4. **Saving and publishing**: a designer starts a prototype in their
+   account, from a template. Their agent changes it on the server, through
+   an API, by editing its draft a piece at a time, and saves the draft as a
+   version. The server checks the draft on each edit, and before saving it.
+   A prototype is private to its designer until they invite someone.
 5. **Sharing by invitation**: a designer makes an invitation link for a
    prototype, such as one for their team and one for a research session. Each
    can be given an end date, and withdrawn at any time. Anyone with a live
@@ -55,15 +56,16 @@ so a template is a file to copy, and publishing one is uploading one file.
 
 ### A designer's journey
 
-1. The designer asks their agent to prototype something. The agent reads the
+1. The designer starts a prototype in their account, from a template, and
+   gives their agent the link it gives them. The agent reads the
    instructions on the site and the skills.
-2. It starts from a template and changes it.
-3. It checks the prototype with the API, which answers with what's wrong, in
-   the schema's own words, so it can fix it.
-4. It saves it. The designer gets a private link and sees it in the viewer.
-5. They go round again: each save is a new version, and the link shows the
-   latest.
-6. When it's ready, the designer makes an invitation link and sends it.
+2. It changes the prototype's draft on the site, a piece at a time. Each
+   edit answers with what's wrong, in the schema's own words, so it can fix
+   it, and the designer watches each change on the Build page.
+3. When a piece of work is done, it saves the draft as a version.
+4. They go round again: each save is a new version, and an invitation's
+   link shows the latest.
+5. When it's ready, the designer makes an invitation link and sends it.
 
 ## How it's built
 
@@ -76,9 +78,24 @@ Node's own `node:http`, `node:sqlite`, `node:crypto` and `node:test`, and no
 framework.
 
 **Why the server checks prototypes.** The viewer checks every prototype it
-opens, so a broken one is never run. But an agent saving a prototype needs
+opens, so a broken one is never run. But an agent changing a prototype needs
 to know at once, in words it can act on, what's wrong with it. Only the
-server can tell it, so the server checks too.
+server can tell it, so the server checks too: each edit to a draft, and
+each draft saved.
+
+**Why agents edit a draft on the server.** An agent used to keep a
+prototype as a file of its own, and send the whole of it to save each
+change. Now each prototype has one draft, on the server, which its agent
+edits a piece at a time: it views numbered lines, replaces one exact piece
+of text, or inserts lines, and saves the draft as a version when a piece of
+work is done. The designer watches each change on the Build page as it's
+made, not only each version. Edits are small, so they pass the firewall in
+front of the site, which lets through 8 KB a request: a whole prototype
+doesn't. Only the draft is kept, never a history of its edits. Every edit is
+an operation on strings: nothing an agent sends is run. David decided on 10
+December 2026 that the account's page is the only way to start a
+prototype, and that agents don't send whole prototypes, for now: the API's
+create, save-whole and check-whole addresses are gone.
 
 **Why Node.** The schema's checker is a pure domain module, in JavaScript,
 which runs in node as well as the browser. Running it on the server keeps one
@@ -118,7 +135,7 @@ It's behind a port, so it can change if hosting requires it.
 | Layer | What it holds |
 |---|---|
 | `src/domain/` | Prototypes, versions, invitations, and who may see what. Pure |
-| `src/use-cases/` | Save a prototype, invite, withdraw an invitation, open a prototype, sign in |
+| `src/use-cases/` | Start a prototype, edit its draft, save a version, invite, withdraw an invitation, open a prototype, sign in |
 | `src/adapters/` | HTTP, SQLite, email, the clock and randomness, and serving the viewer and site |
 | `src/main.js` | The composition root, where the adapters are made and handed to the use cases |
 
@@ -199,6 +216,9 @@ Each step is one pull request, reviewed before the next.
    the agent beside it. Built, with the prototype-live skill, which runs a
    build session through it. The conversation is held in memory, as who's
    watching is, and forgotten: see below.
+10. Agents edit a draft on the server, a piece at a time, and the Build page
+    runs each change as it's made. A prototype is started only in the
+    designer's account.
 
 ## Open questions
 
@@ -209,6 +229,10 @@ Each step is one pull request, reviewed before the next.
 - [x] **Is the conversation on the Build page kept?** No. It's held in
       the server's memory only, and forgotten when the server stops, or
       the prototype is deleted. Decided by David, 10 December 2026.
+- [x] **Do agents send whole prototypes?** No, for now. A designer starts
+      a prototype in their account, the only way to start one, and their
+      agent changes it by editing its draft on the server, then saves the
+      draft as a version. Decided by David, 10 December 2026.
 - [ ] **How does an agent publish as its designer?** For the MVP, the
       designer makes a token on the site and gives it to the agent. Later,
       the agent could ask the designer to approve it in the browser, as

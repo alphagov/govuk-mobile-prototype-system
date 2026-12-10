@@ -8,13 +8,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
 import { openStore, storePath } from '../src/adapters/sqlite.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const app = readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8')
 
-function save(base, token) {
-  return fetch(`${base}/api/prototypes`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: app })
-}
+/** An edit to a prototype's draft, as an agent sends one. */
+const edit = JSON.stringify({ after: 0, text: '  ' })
 
 async function npm(script, env, ...args) {
   const running = spawn('npm', ['run', script, '--silent', '--', ...args], { cwd: ROOT, env: { ...process.env, ...env } })
@@ -45,19 +45,19 @@ test('asked to stop, finishes what it\'s doing, closes its store, and stops clea
   const token = (await runToken({ STORE: store }, 'ada@example.gov.uk')).token
   const running = await startServer({ STORE: store })
   try {
-    assert.equal((await save(running.base, token)).status, 201)
+    const id = startPrototype(store, 'ada@example.gov.uk', app)
 
-    // A save under way when it's asked to stop: half sent, then the rest.
+    // An edit under way when it's asked to stop: half sent, then the rest.
     const answer = new Promise((resolve, reject) => {
-      const req = request(`${running.base}/api/prototypes`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, resolve)
+      const req = request(`${running.base}/api/prototypes/${id}/draft/insert`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, resolve)
       req.on('error', reject)
-      req.write(app.slice(0, 40))
+      req.write(edit.slice(0, 10))
       setTimeout(() => {
         running.signal('SIGTERM')
-        setTimeout(() => req.end(app.slice(40)), 200)
+        setTimeout(() => req.end(edit.slice(10)), 200)
       }, 200)
     })
-    assert.equal((await answer).statusCode, 201, 'the save under way is finished')
+    assert.equal((await answer).statusCode, 200, 'the edit under way is finished')
 
     const { code, output } = await running.exited
     assert.equal(code, 0, output)
@@ -66,7 +66,7 @@ test('asked to stop, finishes what it\'s doing, closes its store, and stops clea
     assert.equal(existsSync(`${storePath(store)}-wal`), false, 'the store was closed, so its write-ahead log is gone')
 
     const reopened = openStore(storePath(store))
-    assert.equal(reopened.prototypesOf(1).length, 2, 'both saves are kept')
+    assert.equal(reopened.draft(id).body, `  \n${app}`, 'the edit is kept')
     reopened.close()
   } finally {
     removeStore(store)
@@ -79,7 +79,9 @@ test('backs up the store while the server is running, with everything in it', as
   const token = (await runToken({ STORE: store }, 'ada@example.gov.uk')).token
   const running = await startServer({ STORE: store })
   try {
-    const { id } = await (await save(running.base, token)).json()
+    const id = startPrototype(store, 'ada@example.gov.uk', app)
+    const edited = await fetch(`${running.base}/api/prototypes/${id}/draft/insert`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: edit })
+    assert.equal(edited.status, 200)
     const result = await npm('backup', { STORE: store }, copy)
     assert.equal(result.code, 0, result.output)
     assert.match(result.output, new RegExp(`Copied ${store} to data/${copy}`))
@@ -87,6 +89,7 @@ test('backs up the store while the server is running, with everything in it', as
     const backup = openStore(storePath(copy))
     assert.equal(backup.prototype(id).id, id)
     assert.equal(backup.latestVersion(id).body, app)
+    assert.equal(backup.draft(id).body, `  \n${app}`)
     backup.close()
     assert.equal((await fetch(`${running.base}/health`)).status, 200, 'the server carries on')
   } finally {

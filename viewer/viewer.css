@@ -297,6 +297,7 @@
   .viewer-build__name,
   .viewer-build__connection,
   .viewer-build__version,
+  .viewer-build__draft,
   .viewer-build__caption {
     margin: 0;
   }
@@ -306,7 +307,8 @@
     font-weight: 600;
   }
 
-  .viewer-build__connection {
+  .viewer-build__connection,
+  .viewer-build__draft {
     color: var(--viewer-quiet);
   }
 

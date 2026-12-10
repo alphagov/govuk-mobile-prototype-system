@@ -7,6 +7,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHROME, launch } from '../tools/chrome.js'
 import { needs, shown } from './helpers/browsers.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const covered = JSON.stringify({
@@ -35,8 +36,8 @@ before(async () => {
   const { token } = await runToken({ STORE: store }, 'ada@example.gov.uk')
   server = await startServer({ STORE: store })
   const send = (path, body) => fetch(`${server.base}/api/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body })
-  const saved = await (await send('prototypes', covered)).json()
-  link = (await (await send(`prototypes/${saved.id}/invitations`, '{}')).json()).url
+  const id = startPrototype(store, 'ada@example.gov.uk', covered)
+  link = (await (await send(`prototypes/${id}/invitations`, '{}')).json()).url
 })
 
 after(async () => {

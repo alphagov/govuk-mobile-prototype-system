@@ -1,6 +1,6 @@
 # The conversation's requests
 
-Every request goes to the prototype site, `<site>`, with the token from the designer's link in the `Authorization` header, as prototype-build's checker does. `<id>` is the prototype's id, which the site gave it when it was first saved.
+Every request goes to the prototype site, `<site>`, with the token from the designer's link in the `Authorization` header, as editing the draft does. `<id>` is the prototype's id, from the designer's link.
 
 ## What they've said
 
@@ -23,7 +23,7 @@ Content-Type: application/json
 
 - `messages` are everything said after `after`, the designer's and yours, oldest first. `from` is `designer` or `agent`.
 - `next` is what to send as `after` next time.
-- `watching` is how many Build pages are open on the prototype. `0` means the designer can't see what you send or save, until they open it again.
+- `watching` is how many Build pages are open on the prototype. `0` means the designer can't see what you send or change, until they open it again.
 
 A message's id is a number, bigger than any before it. The site keeps a prototype's last 200 messages, and only until it restarts, as it does when it's updated: if `messages` comes back with nothing you've seen before, that's why. Carry on from what they say next.
 

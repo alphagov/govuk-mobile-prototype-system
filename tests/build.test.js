@@ -1,11 +1,13 @@
 // The Build page, against the server as `npm start` runs it: a designer's
 // own prototype, opened for them alone, signed in; its stream of events,
-// which hears each version saved through the API and what the designer's
-// agent shows them; and the address the agent shows things through.
+// which hears each change to its draft and each version saved through the
+// API, and what the designer's agent shows them; the draft it runs; and
+// the address the agent shows things through.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { readFileSync } from 'node:fs'
+import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -43,7 +45,7 @@ before(async () => {
   base = running.base
   ada.cookie = await signIn(running, 'ada@dsit.gov.uk')
   bob.cookie = await signIn(running, 'bob@dsit.gov.uk')
-  id = (await (await api(ada, 'POST', '/api/prototypes', JSON.stringify(PROTOTYPE))).json()).id
+  id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
 })
 
 after(() => {
@@ -212,8 +214,10 @@ async function nextOf(stream, name) {
   }
 }
 
-test('a stream of events opens with the latest version, and hears each one saved through the API', async () => {
-  const stream = await listen(ada)
+test('a stream of events opens with the latest version, and the draft, and hears each change to the draft, and each version saved through the API', async () => {
+  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  const edit = (old, replacement) => api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old, new: replacement }))
+  const stream = await listen(ada, id)
   try {
     assert.equal(stream.response.status, 200)
     assert.equal(stream.response.headers.get('content-type'), 'text/event-stream; charset=utf-8')
@@ -222,21 +226,85 @@ test('a stream of events opens with the latest version, and hears each one saved
     assert.equal(first.event, 'version')
     assert.equal(first.data.version, 1)
     assert.match(first.data.savedAt, /^\d{4}-\d\d-\d\dT/)
+    // The draft, which is the latest version, until it's edited.
+    assert.deepEqual(await within(5, stream.next()), { event: 'draft', data: { changedAt: first.data.savedAt, saved: true, passes: true } })
     // Then what the designer's agent is doing: not listening, and nothing said yet.
     const agent = await within(5, stream.next())
     assert.equal(agent.event, 'agent')
     assert.deepEqual([agent.data.listening, agent.data.delivered], [false, 0])
 
-    const saved = await (await api(ada, 'PUT', `/api/prototypes/${id}`, JSON.stringify({ ...PROTOTYPE, title: 'Your details, again' }))).json()
-    const next = await nextOf(stream, 'version')
-    assert.equal(next.data.version, saved.version)
+    // Each edit, saying whether it passes the checks.
+    assert.equal((await edit('"title":"Your details"', '"title":"Your details, again"')).status, 200)
+    const edited = await nextOf(stream, 'draft')
+    assert.deepEqual({ ...edited.data, changedAt: undefined }, { changedAt: undefined, saved: false, passes: true })
+    assert.ok(edited.data.changedAt > first.data.savedAt)
+    await edit('"start":"home"', '"start":"away"')
+    assert.deepEqual({ ...(await nextOf(stream, 'draft')).data, changedAt: undefined }, { changedAt: undefined, saved: false, passes: false })
+
     // A save that fails reaches no one.
-    assert.equal((await api(ada, 'PUT', `/api/prototypes/${id}`, '{}')).status, 422)
-    await api(ada, 'PUT', `/api/prototypes/${id}`, JSON.stringify(PROTOTYPE))
-    assert.equal((await nextOf(stream, 'version')).data.version, saved.version + 1)
+    assert.equal((await api(ada, 'POST', `/api/prototypes/${id}/draft/save`)).status, 422)
+    await edit('"start":"away"', '"start":"home"')
+    assert.equal((await nextOf(stream, 'draft')).data.passes, true)
+    const saved = await (await api(ada, 'POST', `/api/prototypes/${id}/draft/save`)).json()
+    const version = await nextOf(stream, 'version')
+    assert.equal(version.data.version, saved.version)
+    assert.deepEqual(await nextOf(stream, 'draft'), { event: 'draft', data: { changedAt: version.data.savedAt, saved: true, passes: true } })
+
+    // Starting the draft again.
+    await edit('"title":"Your details, again"', '"title":"Gone"')
+    await nextOf(stream, 'draft')
+    assert.equal((await api(ada, 'DELETE', `/api/prototypes/${id}/draft`)).status, 200)
+    assert.deepEqual(await nextOf(stream, 'draft'), { event: 'draft', data: { changedAt: version.data.savedAt, saved: true, passes: true } })
   } finally {
     stream.close()
   }
+})
+
+test('a stream opened on a draft that\'s been edited says so, and whether it passes', async () => {
+  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  await api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old: '"start":"home"', new: '"start":"away"' }))
+  const stream = await listen(ada, id)
+  try {
+    assert.equal((await within(5, stream.next())).event, 'version')
+    const draft = await within(5, stream.next())
+    assert.equal(draft.event, 'draft')
+    assert.equal(draft.data.saved, false)
+    assert.equal(draft.data.passes, false)
+  } finally {
+    stream.close()
+  }
+})
+
+test('the page gets the draft to run, for the prototype\'s designer alone', async () => {
+  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  const draft = who => fetch(`${base}/build/${id}/draft`, { headers: who ? { Cookie: who.cookie } : {} })
+  const unedited = await draft(ada)
+  assert.equal(unedited.status, 200)
+  assert.equal(unedited.headers.get('content-type'), 'application/json; charset=utf-8')
+  assert.equal(unedited.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await unedited.json(), PROTOTYPE)
+
+  await api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old: '"title":"Your details"', new: '"title":"Edited"' }))
+  assert.equal((await (await draft(ada)).json()).title, 'Edited')
+  const missing = await fetch(`${base}/build/${NOT_IN_USE}/draft`, { headers: { Cookie: ada.cookie } })
+  assert.equal(missing.status, 404)
+  for (const [who, as] of SOMEONE_ELSES()) {
+    const response = await draft(as)
+    assert.equal(response.status, 404, who)
+    assert.equal(await response.text(), await (await fetch(`${base}/build/${NOT_IN_USE}/draft`, { headers: { Cookie: ada.cookie } })).text(), who)
+  }
+  assert.equal((await fetch(`${base}/build/${id}/draft`, { method: 'POST', headers: { Cookie: ada.cookie } })).status, 405)
+})
+
+test('what\'s shown is in the draft, once it passes the checks, as the page runs it', async () => {
+  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  const edit = (old, replacement) => api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old, new: replacement }))
+  await edit('"details":{', '"more":{"components":[{"type":"text","text":"More"}]},"details":{')
+  assert.deepEqual(await (await showing(ada, { screen: 'more' }, id)).json(), { watching: 0 })
+  await edit('"start":"home"', '"start":"away"')
+  const refused = await showing(ada, { screen: 'more' }, id)
+  assert.equal(refused.status, 422)
+  assert.deepEqual(await refused.json(), { errors: ['The draft doesn\'t pass the checks, so the Build page is showing an earlier one. Fix the draft, then show it'] })
 })
 
 test('what an agent shows reaches every page open on the prototype, and it hears how many', async () => {
@@ -245,6 +313,7 @@ test('what an agent shows reaches every page open on the prototype, and it hears
   try {
     for (const stream of [first, second]) {
       assert.equal((await within(5, stream.next())).event, 'version')
+      assert.equal((await within(5, stream.next())).event, 'draft')
       assert.equal((await within(5, stream.next())).event, 'agent')
     }
     const response = await showing(ada, { component: '/screens/home/components/1/children/0', caption: '  Look at this  ' })
@@ -295,13 +364,13 @@ test('show says what\'s wrong, in sentences an agent can act on', async () => {
     [[], ['Send a JSON object, such as { "screen": "home", "caption": "This is where you start" }']],
     [{}, ['Send at least one of a screen, a component and a caption']],
     [{ caption: 'Hello', colour: 'red' }, ['Send a screen, a component and a caption, not "colour"']],
-    [{ screen: 'away' }, ['screen must be one of the prototype\'s screens, in its latest version: home, details']],
-    [{ screen: 3 }, ['screen must be one of the prototype\'s screens, in its latest version: home, details']],
+    [{ screen: 'away' }, ['screen must be one of the prototype\'s screens, in its draft: home, details']],
+    [{ screen: 3 }, ['screen must be one of the prototype\'s screens, in its draft: home, details']],
     [{ component: 'home' }, ['component must be where a component is written, as a JSON pointer, such as /screens/home/components/1/children/0']],
     [{ component: '/screens/home/components/01' }, ['component must be where a component is written, as a JSON pointer, such as /screens/home/components/1/children/0']],
-    [{ component: '/screens/home/components/9' }, ['There\'s no component at /screens/home/components/9 in the prototype\'s latest version']],
-    [{ component: '/screens/away/components/0' }, ['There\'s no component at /screens/away/components/0 in the prototype\'s latest version']],
-    [{ component: '/screens/home/components/0/children/0' }, ['There\'s no component at /screens/home/components/0/children/0 in the prototype\'s latest version']],
+    [{ component: '/screens/home/components/9' }, ['There\'s no component at /screens/home/components/9 in the prototype\'s draft']],
+    [{ component: '/screens/away/components/0' }, ['There\'s no component at /screens/away/components/0 in the prototype\'s draft']],
+    [{ component: '/screens/home/components/0/children/0' }, ['There\'s no component at /screens/home/components/0/children/0 in the prototype\'s draft']],
     [{ screen: 'details', component: '/screens/home/components/0' }, ['The component at /screens/home/components/0 is on the screen home, not details. Send that screen, or no screen']],
     [{ caption: '' }, ['caption must be text, of 1 to 280 characters']],
     [{ caption: '   ' }, ['caption must be text, of 1 to 280 characters']],
