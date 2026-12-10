@@ -188,6 +188,11 @@ export function api(useCases) {
     const designer = authenticate(bearer(request))
     if (!designer) return json(401, { errors: ['Send your token, as Authorization: Bearer <token>'] }, { 'WWW-Authenticate': 'Bearer' })
 
+    // Anything the agent does with one of the designer's prototypes is it
+    // working, which their Build pages show, except waiting for a message,
+    // or sending one, which `hear` and `reply` say.
+    if (route.path[1] === PROTOTYPE_ID && route.path[2] !== 'messages') useCases.worked(designer, params[0])
+
     return route[request.method](designer, request, params)
   }
 }

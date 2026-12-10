@@ -86,11 +86,11 @@ test('the designer\'s message reaches their agent, waiting for it, and every pag
   const page = await listen(id)
   try {
     assert.equal((await page.next()).event, 'version')
-    assert.equal((await page.next()).event, 'listening')
+    assert.equal((await page.next()).event, 'agent')
     const started = Date.now()
     const waiting = hear(id, '?wait=20')
     // The page hears the agent is listening.
-    assert.deepEqual(await within(5, page.next()), { event: 'listening', data: { listening: true } })
+    assert.deepEqual(await within(5, page.next()), { event: 'agent', data: { listening: true, working: false, delivered: 0 } })
 
     const said = await say(id, { text: '  Make the button green  ' })
     assert.equal(said.status, 201)
@@ -182,12 +182,85 @@ test('pages hear when the agent stops listening, a few seconds after it last ask
   const page = await listen(id)
   try {
     await page.next()
-    assert.deepEqual(await page.next(), { event: 'listening', data: { listening: false } })
+    assert.deepEqual(await page.next(), { event: 'agent', data: { listening: false, working: false, delivered: 0 } })
     await hear(id, '?wait=1')
-    assert.deepEqual(await within(5, page.next()), { event: 'listening', data: { listening: true } })
+    assert.deepEqual(await within(5, page.next()), { event: 'agent', data: { listening: true, working: false, delivered: 0 } })
     const answered = Date.now()
-    assert.deepEqual(await within(15, page.next()), { event: 'listening', data: { listening: false } })
+    assert.deepEqual(await within(15, page.next()), { event: 'agent', data: { listening: false, working: false, delivered: 0 } })
     assert.ok(Date.now() - answered > 8000, 'it stopped listening as soon as the agent was answered, not after a moment to ask again')
+  } finally {
+    page.close()
+  }
+})
+
+/** Reads a page's events until an `agent` event, skipping others, and returns its data. */
+async function agent(page) {
+  for (;;) {
+    const { event, data, ended } = await within(5, page.next())
+    if (ended) throw new Error('The stream ended')
+    if (event === 'agent') return data
+  }
+}
+
+test('a message waits for the agent to read it, and once an agent\'s request returns it, every page hears it\'s delivered', async () => {
+  const id = await fresh()
+  const page = await listen(id)
+  try {
+    assert.equal((await page.next()).event, 'version')
+    assert.deepEqual(await page.next(), { event: 'agent', data: { listening: false, working: false, delivered: 0 } })
+    const first = await (await say(id, { text: 'One' })).json()
+    const second = await (await say(id, { text: 'Two' })).json()
+    assert.equal((await page.next()).event, 'message')
+    assert.equal((await page.next()).event, 'message')
+
+    // The agent reads them: they're delivered, up to the last, and it's at work on them.
+    assert.deepEqual((await (await hear(id, `?after=${first.id - 1}`)).json()).messages.map(({ text }) => text), ['One', 'Two'])
+    assert.deepEqual(await agent(page), { listening: false, working: true, delivered: second.id })
+  } finally {
+    page.close()
+  }
+  // A page opened later hears it as it is.
+  const later = await listen(id)
+  try {
+    assert.equal((await later.next()).event, 'version')
+    const { event, data } = await later.next()
+    assert.equal(event, 'agent')
+    assert.equal(data.delivered, (await (await hear(id)).json()).next)
+  } finally {
+    later.close()
+  }
+})
+
+test('while the agent works on the prototype, every page hears it\'s working, until it replies; waiting for a message isn\'t working', async () => {
+  const id = await fresh()
+  const page = await listen(id)
+  try {
+    await page.next()
+    assert.equal((await agent(page)).working, false)
+
+    // Saving, or getting it, is working on it.
+    const latest = await (await fetch(`${base}/api/prototypes/${id}`, { headers: { Authorization: `Bearer ${ada.token}` } })).text()
+    assert.equal((await fetch(`${base}/api/prototypes/${id}`, { method: 'PUT', headers: { Authorization: `Bearer ${ada.token}`, 'Content-Type': 'application/json' }, body: latest })).status, 200)
+    assert.deepEqual(await agent(page), { listening: false, working: true, delivered: 0 })
+
+    // Replying is done working.
+    await reply(id, { text: 'Saved it' })
+    assert.deepEqual(await agent(page), { listening: false, working: false, delivered: 0 })
+
+    // Waiting for a message is listening, not working.
+    await hear(id, '?wait=1')
+    assert.deepEqual(await agent(page), { listening: true, working: false, delivered: 0 })
+
+    // Someone else's agent does nothing to it.
+    const next = agent(page)
+    let came = false
+    next.then(() => { came = true }, () => {})
+    assert.equal((await fetch(`${base}/api/prototypes/${id}`, { headers: { Authorization: `Bearer ${bob.token}` } })).status, 404)
+    await new Promise(resolve => setTimeout(resolve, 500))
+    assert.equal(came, false, 'someone else\'s agent made it working')
+    // Asking without waiting, between steps, is working.
+    await hear(id, '?wait=0')
+    assert.deepEqual(await next, { listening: true, working: true, delivered: 0 })
   } finally {
     page.close()
   }

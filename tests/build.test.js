@@ -204,6 +204,14 @@ test('the events are for the prototype\'s designer alone', async () => {
   assert.equal(response.status, 405)
 })
 
+/** The next event of this name on a stream, skipping any others, such as the agent working. */
+async function nextOf(stream, name) {
+  for (;;) {
+    const found = await within(5, stream.next())
+    if (found.event === name || found.ended) return found
+  }
+}
+
 test('a stream of events opens with the latest version, and hears each one saved through the API', async () => {
   const stream = await listen(ada)
   try {
@@ -214,17 +222,18 @@ test('a stream of events opens with the latest version, and hears each one saved
     assert.equal(first.event, 'version')
     assert.equal(first.data.version, 1)
     assert.match(first.data.savedAt, /^\d{4}-\d\d-\d\dT/)
-    // Then whether the designer's agent is listening, and nothing said yet.
-    assert.deepEqual(await within(5, stream.next()), { event: 'listening', data: { listening: false } })
+    // Then what the designer's agent is doing: not listening, and nothing said yet.
+    const agent = await within(5, stream.next())
+    assert.equal(agent.event, 'agent')
+    assert.deepEqual([agent.data.listening, agent.data.delivered], [false, 0])
 
     const saved = await (await api(ada, 'PUT', `/api/prototypes/${id}`, JSON.stringify({ ...PROTOTYPE, title: 'Your details, again' }))).json()
-    const next = await within(5, stream.next())
-    assert.equal(next.event, 'version')
+    const next = await nextOf(stream, 'version')
     assert.equal(next.data.version, saved.version)
     // A save that fails reaches no one.
     assert.equal((await api(ada, 'PUT', `/api/prototypes/${id}`, '{}')).status, 422)
     await api(ada, 'PUT', `/api/prototypes/${id}`, JSON.stringify(PROTOTYPE))
-    assert.equal((await within(5, stream.next())).data.version, saved.version + 1)
+    assert.equal((await nextOf(stream, 'version')).data.version, saved.version + 1)
   } finally {
     stream.close()
   }
@@ -236,7 +245,7 @@ test('what an agent shows reaches every page open on the prototype, and it hears
   try {
     for (const stream of [first, second]) {
       assert.equal((await within(5, stream.next())).event, 'version')
-      assert.equal((await within(5, stream.next())).event, 'listening')
+      assert.equal((await within(5, stream.next())).event, 'agent')
     }
     const response = await showing(ada, { component: '/screens/home/components/1/children/0', caption: '  Look at this  ' })
     assert.equal(response.status, 200)
@@ -244,7 +253,7 @@ test('what an agent shows reaches every page open on the prototype, and it hears
     assert.deepEqual(await response.json(), { watching: 2 })
     for (const stream of [first, second]) {
       // With the screen it's on, and the caption as text, trimmed.
-      assert.deepEqual(await within(5, stream.next()), { event: 'show', data: { screen: 'home', component: '/screens/home/components/1/children/0', caption: 'Look at this' } })
+      assert.deepEqual(await nextOf(stream, 'show'), { event: 'show', data: { screen: 'home', component: '/screens/home/components/1/children/0', caption: 'Look at this' } })
     }
     assert.deepEqual(await (await showing(ada, { screen: 'details' })).json(), { watching: 2 })
     assert.deepEqual(await within(5, first.next()), { event: 'show', data: { screen: 'details' } })

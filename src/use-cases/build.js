@@ -23,11 +23,11 @@ import { mayOpenPrototype } from './prototypes.js'
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
  * end }`, is told of each version saved, each thing shown, each message,
- * and whether their agent is listening, until `stop()`. Returns `{ latest,
- * messages, listening, talk, stop }`: the latest version's number and when
- * it was saved, what's been said so far, whether their agent is listening
- * now, and whether they may talk to it: an admin only watches. Or
- * `{ notFound }`.
+ * and what their agent is doing, until `stop()`. Returns `{ latest,
+ * messages, agent, talk, stop }`: the latest version's number and when it
+ * was saved, what's been said so far, what their agent is doing now,
+ * `{ listening, working, delivered }`, and whether they may talk to it: an
+ * admin only watches. Or `{ notFound }`.
  */
 export function watch(designer, id, watcher, { store, watching, conversations }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
@@ -35,7 +35,7 @@ export function watch(designer, id, watcher, { store, watching, conversations })
   return {
     latest: { version, savedAt },
     messages: conversations.messages(id),
-    listening: conversations.listening(id),
+    agent: conversations.agent(id),
     talk: mayTalk(store.prototype(id), designer),
     stop: watching.add(id, watcher),
   }
@@ -85,6 +85,15 @@ function send(from, designer, id, asked, { store, watching, conversations, now }
   return { sent: { id: message.id, watching: watching.tell(id, 'message', message) } }
 }
 
+/**
+ * The designer's agent did something with their prototype `id` through the
+ * API, other than waiting for a message or sending one: their Build pages
+ * hear it's working. Someone else's prototype is left alone.
+ */
+export function worked(designer, id, { store, conversations }) {
+  if (mayOpenPrototype(designer, id, store)) conversations.worked(id)
+}
+
 /** The most agents that may wait for messages about one prototype at once. */
 export const MAX_WAITING = 3
 
@@ -95,6 +104,10 @@ export const MAX_WAITING = 3
  * aborted. Returns `{ heard: { messages, next, watching } }`: the messages,
  * both sides', oldest first; the id to ask after next time; and how many
  * Build pages are open. Or `{ errors }`, `{ tooMany }` or `{ notFound }`.
+ *
+ * The designer's messages it returns are delivered, and the agent is
+ * working on them. Asking without waiting, as an agent does between steps
+ * of its work, is working too. Waiting for a message isn't.
  */
 export async function hear(designer, id, query, signal, { store, watching, conversations }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
@@ -108,5 +121,8 @@ export async function hear(designer, id, query, signal, { store, watching, conve
     if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   }
   const messages = since()
+  const theirs = messages.filter(message => message.from === 'designer')
+  if (theirs.length > 0) conversations.delivered(id, theirs.at(-1).id)
+  else if (asked.wait === 0) conversations.worked(id)
   return { heard: { messages, next: messages.at(-1)?.id ?? asked.after, watching: watching.count(id) } }
 }

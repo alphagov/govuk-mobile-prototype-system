@@ -4,12 +4,14 @@
 // some things its own way, such as an SVG filter around an element that
 // scrolls, and a look must hold in it too.
 //
-// A copy of the schema repo's tools/firefox.js, moved here with the viewer
-// app, on 10 December 2026.
+// Began as a copy of the schema repo's tools/firefox.js, moved here with the
+// viewer app, on 10 December 2026. Stops Firefox if it doesn't start, which
+// the schema's doesn't.
 //
 // FIREFOX names the browser, if it isn't where macOS puts Firefox.
 
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,78 +37,91 @@ export async function launch({ width = 800, height = 1000, scale = 2, scheme = '
   ].join('\n'))
   // Port 0: Firefox picks one, and says which.
   const firefox = spawn(FIREFOX, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
-  const address = await new Promise((resolve, reject) => {
-    let said = ''
-    const timer = setTimeout(() => reject(new Error(`Firefox didn't start: ${said}`)), 30000)
-    firefox.stderr.on('data', chunk => {
-      said += chunk
-      const found = /WebDriver BiDi listening on (ws:\/\/[^\s]+)/.exec(said)
-      if (found) { clearTimeout(timer); resolve(found[1]) }
-    })
-  })
-
-  const socket = new WebSocket(`${address}/session`)
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
-  let last = 0
-  const pending = new Map()
-  socket.onmessage = event => {
-    const message = JSON.parse(event.data)
-    const reply = pending.get(message.id)
-    if (!reply) return
-    pending.delete(message.id)
-    if (message.type === 'error') reply.reject(new Error(`${reply.method}: ${message.error}: ${message.message}`))
-    else reply.resolve(message.result)
-  }
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++last
-    pending.set(id, { method, resolve, reject })
-    socket.send(JSON.stringify({ id, method, params }))
-  })
-
-  await send('session.new', { capabilities: {} })
-  const { contexts: [{ context }] } = await send('browsingContext.getTree', {})
-  await send('browsingContext.setViewport', { context, viewport: { width, height }, devicePixelRatio: scale })
-
-  /** What `expression` comes to in the page, awaited: anything JSON can carry. */
-  async function evaluate(expression) {
-    const { type, result, exceptionDetails } = await send('script.evaluate', {
-      expression: `(async () => JSON.stringify(await (${expression})))()`,
-      target: { context },
-      awaitPromise: true,
-    })
-    if (type === 'exception') throw new Error(exceptionDetails.text)
-    return result.value === undefined ? undefined : JSON.parse(result.value)
-  }
-
-  const page = {
-    evaluate,
-
-    /** Opens `url`, and waits until it has loaded and has nothing left to fetch or draw. */
-    async open(url) {
-      await send('browsingContext.navigate', { context, url, wait: 'complete' })
-      await settle(evaluate)
-    },
-
-    /** Waits until the page has nothing left to fetch or draw. */
-    settle: () => settle(evaluate),
-
-    /** A PNG, as base64, of the part of the window `box` is, at the page's scale. */
-    async capture({ x, y, width, height }) {
-      const { data } = await send('browsingContext.captureScreenshot', { context, origin: 'viewport', clip: { type: 'box', x, y, width, height } })
-      return data
-    },
-  }
-
-  return {
-    page,
-    async close() {
-      await send('session.end').catch(() => {})
-      socket.close()
+  async function stop() {
+    if (firefox.exitCode === null && firefox.signalCode === null) {
       firefox.kill()
-      await new Promise(resolve => firefox.exitCode !== null ? resolve() : firefox.once('exit', resolve))
-      // Its helpers can still be writing to the profile for a moment after it
-      // exits, so removing it retries, as rmSync does for ENOTEMPTY.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-    },
+      await once(firefox, 'exit')
+    }
+    // Its helpers can still be writing to the profile for a moment after it
+    // exits, so removing it retries, as rmSync does for ENOTEMPTY.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+
+  // If it doesn't start, it's stopped, or it would keep the tests running.
+  try {
+    const address = await new Promise((resolve, reject) => {
+      let said = ''
+      const timer = setTimeout(() => reject(new Error(`Firefox didn't start: ${said}`)), 30000)
+      firefox.once('exit', code => { clearTimeout(timer); reject(new Error(`Firefox stopped as it started, with ${code}: ${said}`)) })
+      firefox.stderr.on('data', chunk => {
+        said += chunk
+        const found = /WebDriver BiDi listening on (ws:\/\/[^\s]+)/.exec(said)
+        if (found) { clearTimeout(timer); resolve(found[1]) }
+      })
+    })
+
+    const socket = new WebSocket(`${address}/session`)
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
+    let last = 0
+    const pending = new Map()
+    socket.onmessage = event => {
+      const message = JSON.parse(event.data)
+      const reply = pending.get(message.id)
+      if (!reply) return
+      pending.delete(message.id)
+      if (message.type === 'error') reply.reject(new Error(`${reply.method}: ${message.error}: ${message.message}`))
+      else reply.resolve(message.result)
+    }
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = ++last
+      pending.set(id, { method, resolve, reject })
+      socket.send(JSON.stringify({ id, method, params }))
+    })
+
+    await send('session.new', { capabilities: {} })
+    const { contexts: [{ context }] } = await send('browsingContext.getTree', {})
+    await send('browsingContext.setViewport', { context, viewport: { width, height }, devicePixelRatio: scale })
+
+    /** What `expression` comes to in the page, awaited: anything JSON can carry. */
+    async function evaluate(expression) {
+      const { type, result, exceptionDetails } = await send('script.evaluate', {
+        expression: `(async () => JSON.stringify(await (${expression})))()`,
+        target: { context },
+        awaitPromise: true,
+      })
+      if (type === 'exception') throw new Error(exceptionDetails.text)
+      return result.value === undefined ? undefined : JSON.parse(result.value)
+    }
+
+    const page = {
+      evaluate,
+
+      /** Opens `url`, and waits until it has loaded and has nothing left to fetch or draw. */
+      async open(url) {
+        await send('browsingContext.navigate', { context, url, wait: 'complete' })
+        await settle(evaluate)
+      },
+
+      /** Waits until the page has nothing left to fetch or draw. */
+      settle: () => settle(evaluate),
+
+      /** A PNG, as base64, of the part of the window `box` is, at the page's scale. */
+      async capture({ x, y, width, height }) {
+        const { data } = await send('browsingContext.captureScreenshot', { context, origin: 'viewport', clip: { type: 'box', x, y, width, height } })
+        return data
+      },
+    }
+
+    return {
+      page,
+      async close() {
+        await send('session.end').catch(() => {})
+        socket.close()
+        await stop()
+      },
+    }
+  } catch (error) {
+    await stop()
+    throw error
   }
 }

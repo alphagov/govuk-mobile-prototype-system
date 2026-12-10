@@ -40,7 +40,10 @@ jobs:
           google-chrome --version
           firefox --version
 
+      # They take about two minutes. Stopped after 15, so something left
+      # running can't hold up a deploy.
       - name: Test
+        timeout-minutes: 15
         run: npm test
         env:
           CHROME: /usr/bin/google-chrome
