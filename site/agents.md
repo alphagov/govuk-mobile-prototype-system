@@ -39,10 +39,11 @@ https://<this site>/agents.md#token=<token>&prototype=<id>
 The token is only what's between `#token=` and the `&`. Work on that prototype, not a new one. It's saved already, as version 1: the template they chose, with the title they gave it. So don't start from a template, or save a new one:
 
 1. Get its latest version straight away, before anything else, as step 5 says, and keep it as your copy. The designer's page is waiting for that request: it's how the site knows you have the link, and it opens the Build page for them when you've made it.
-2. Ask the designer what they'd like it to do, if they haven't said.
-3. Change it, check it, and save each change to its id, with `PUT`, as step 5 says.
+2. Start listening for what they say on the Build page, at once, and keep listening while you work, as "Talk with them" says. They'll be on it, and will type to you there.
+3. Say hello there, and ask what they'd like it to do, if they haven't said.
+4. Change it, check it, and save each change to its id, with `PUT`, as step 5 says.
 
-They may have its Build page open already, at `https://<this site>/build/<id>`. Offer to work on it with them there, talking in the box beside it, as the [prototype-live skill](/skills/prototype-live/SKILL.md) says.
+Work with them there as the [prototype-live skill](/skills/prototype-live/SKILL.md) says.
 
 ## 1. Start from a template
 
@@ -170,7 +171,9 @@ Content-Type: application/json
 
 ### Talk with them
 
-The Build page has a box where the designer can type to you, and where what you send them appears. To work with them there, live, follow the [prototype-live skill](/skills/prototype-live/SKILL.md). It says how to wait for what they say without filling your context, and when to stop.
+The Build page has a box where the designer can type to you, at any time, and where what you send them appears. To work with them there, live, follow the [prototype-live skill](/skills/prototype-live/SKILL.md). It says how to listen without filling your context, and when to stop.
+
+Listen from the start, without being asked to, and keep listening while you work. You can't wait for a message and work at once, so wait in the background if you can: in Claude Code, run the request that waits as a background command, which tells you when it ends. Between steps of your work, ask without waiting. Their page shows each message as waiting to be read until one of your requests brings it back, and dots, as if you're typing, while you work on the prototype, until you reply.
 
 To say something, send plain text, of up to 2,000 characters:
 
@@ -203,7 +206,7 @@ Content-Type: application/json
 { "messages": [{ "id": …, "from": "agent", "text": "I've added a screen to choose a date. Have a look.", "at": "…" }], "next": …, "watching": 0 }
 ```
 
-Ask again with `?after=<next>&wait=50`. It answers as soon as the designer says something, so ask once, and wait. The site keeps a prototype's last 200 messages, and only until it restarts.
+Ask again with `?after=<next>&wait=50`. It answers as soon as the designer says something, so ask once, and wait. Between steps of your work, ask with `wait=0`. The site keeps a prototype's last 200 messages, and only until it restarts.
 
 ## 5. Save each change
 

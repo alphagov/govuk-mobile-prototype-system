@@ -1,45 +1,69 @@
 /**
  * The conversation on each prototype's Build page, between the designer and
- * their agent, and the agents waiting for the designer's next message. Held
- * in this server's memory, and never kept: it's gone when the server
- * restarts, as on each deploy. Like who's watching (watching.js), it needs
- * one server task.
+ * their agent, the agents waiting for the designer's next message, and what
+ * the agent is doing. Held in this server's memory, and never kept: it's
+ * gone when the server restarts, as on each deploy. Like who's watching
+ * (watching.js), it needs one server task.
  *
  * It's a designer's own words, so it's never logged, and only the
  * prototype's designer, and their agent, can read it.
+ *
+ * What the agent is doing, for each prototype, `{ listening, working,
+ * delivered }`:
+ *
+ * - `listening`: an agent is waiting for a message, or has just asked
+ * - `working`: it's done something with the prototype, such as saving it,
+ *   or reading what the designer said, in the last WORKING_SECONDS, and
+ *   hasn't replied since
+ * - `delivered`: the id of the designer's last message an agent has read:
+ *   the ones after it are waiting to be
  */
-import { KEPT, nextId } from '../domain/conversation.js'
+import { KEPT, WORKING_SECONDS, nextId } from '../domain/conversation.js'
 
 /** How long an agent counts as listening after it last waited for a message, as it reads one and asks again. */
 const GRACE_MILLISECONDS = 10_000
 
 /**
- * A new record of conversations, with none in it. `onListening(id,
- * listening)` is told when an agent starts or stops listening for messages
- * about the prototype `id`.
+ * A new record of conversations, with none in it. `onChange(id, agent)` is
+ * told what the agent is doing about the prototype `id`, whenever it
+ * changes. `workingFor` is how long an agent counts as working, in
+ * milliseconds.
  */
-export function conversations({ onListening = () => {} } = {}) {
+export function conversations({ onChange = () => {}, workingFor = WORKING_SECONDS * 1000 } = {}) {
   const all = new Map()
   const of = id => {
-    if (!all.has(id)) all.set(id, { messages: [], last: 0, waiters: new Set(), listening: false, quiet: undefined, ended: false })
+    if (!all.has(id)) all.set(id, { messages: [], last: 0, waiters: new Set(), listening: false, working: false, delivered: 0, quiet: undefined, idle: undefined, ended: false })
     return all.get(id)
   }
   let stopping = false
 
-  const hear = (id, conversation, listening) => {
-    if (conversation.listening === listening) return
-    conversation.listening = listening
-    onListening(id, listening)
+  const agentOf = conversation => ({ listening: conversation.listening, working: conversation.working, delivered: conversation.delivered })
+  const change = (id, conversation, changes) => {
+    if (conversation.ended || Object.entries(changes).every(([name, value]) => conversation[name] === value)) return
+    Object.assign(conversation, changes)
+    onChange(id, agentOf(conversation))
+  }
+  const startWorking = (id, conversation, more = {}) => {
+    clearTimeout(conversation.idle)
+    change(id, conversation, { working: true, ...more })
+    conversation.idle = setTimeout(() => change(id, conversation, { working: false }), workingFor)
+  }
+  const stopWorking = (id, conversation) => {
+    clearTimeout(conversation.idle)
+    change(id, conversation, { working: false })
   }
 
   return {
     /** What's been said about the prototype `id`, oldest first, each `{ id, from, text, at }`. */
     messages: id => all.get(id)?.messages ?? [],
 
+    /** What the agent is doing about the prototype `id`: `{ listening, working, delivered }`. */
+    agent: id => all.has(id) ? agentOf(all.get(id)) : { listening: false, working: false, delivered: 0 },
+
     /**
      * Adds a message, `{ from, text, at }`, from the designer or the agent,
      * giving it its id. Wakes the agents waiting for one from the designer.
-     * Returns it.
+     * The agent's is it done working. Returns it.
      */
     add(id, { from, text, at }) {
       const conversation = of(id)
@@ -48,7 +72,17 @@ export function conversations({ onListening = () => {} } = {}) {
       conversation.messages.push(message)
       conversation.messages.splice(0, conversation.messages.length - KEPT)
       if (from === 'designer') for (const waiter of conversation.waiters) waiter()
+      else stopWorking(id, conversation)
       return message
+    },
+
+    /** The agent did something with the prototype `id`: it's working, for a while, unless it replies. */
+    worked: id => startWorking(id, of(id)),
+
+    /** An agent has read the designer's messages about the prototype `id`, up to the one `upTo`: so it's working on them. */
+    delivered(id, upTo) {
+      const conversation = of(id)
+      startWorking(id, conversation, { delivered: Math.max(upTo, conversation.delivered) })
     },
 
     /**
@@ -59,7 +93,7 @@ export function conversations({ onListening = () => {} } = {}) {
     wait(id, milliseconds, signal) {
       const conversation = of(id)
       clearTimeout(conversation.quiet)
-      hear(id, conversation, true)
+      change(id, conversation, { listening: true })
       return new Promise(resolve => {
         if (stopping) return resolve()
         const done = () => {
@@ -68,7 +102,7 @@ export function conversations({ onListening = () => {} } = {}) {
           conversation.waiters.delete(done)
           if (conversation.waiters.size === 0 && !conversation.ended) {
             clearTimeout(conversation.quiet)
-            conversation.quiet = setTimeout(() => hear(id, conversation, false), stopping ? 0 : GRACE_MILLISECONDS)
+            conversation.quiet = setTimeout(() => change(id, conversation, { listening: false }), stopping ? 0 : GRACE_MILLISECONDS)
           }
           resolve()
         }
@@ -81,9 +115,6 @@ export function conversations({ onListening = () => {} } = {}) {
     /** How many agents are waiting for a message about the prototype `id`. */
     waiting: id => all.get(id)?.waiters.size ?? 0,
 
-    /** Whether an agent is listening for messages about the prototype `id`: waiting for one, or just asked. */
-    listening: id => all.get(id)?.listening ?? false,
-
     /**
      * Forgets the conversation about the prototype `id`, as when it's
      * deleted, and answers every agent waiting for a message about it.
@@ -94,6 +125,7 @@ export function conversations({ onListening = () => {} } = {}) {
       all.delete(id)
       conversation.ended = true
       clearTimeout(conversation.quiet)
+      clearTimeout(conversation.idle)
       for (const waiter of conversation.waiters) waiter()
     },
 
@@ -103,6 +135,7 @@ export function conversations({ onListening = () => {} } = {}) {
       for (const conversation of all.values()) {
         for (const waiter of conversation.waiters) waiter()
         clearTimeout(conversation.quiet)
+        clearTimeout(conversation.idle)
       }
     },
   }

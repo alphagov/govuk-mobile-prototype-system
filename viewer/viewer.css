@@ -345,10 +345,16 @@
 
   /* The conversation fills what's left of the panel, and its messages
      scroll inside it, newest at the bottom. */
+  /* A column, whose conversation takes what's left, whichever of its parts are hidden. */
   .viewer-build__chat {
+    display: flex;
     flex: 1 1 0;
+    flex-direction: column;
     min-height: 320px;
-    grid-template-rows: auto auto 1fr auto;
+  }
+
+  .viewer-build__chat > .viewer-build__messages {
+    flex: 1 1 0;
   }
 
   .viewer-build__listening {
@@ -358,8 +364,8 @@
     line-height: 20px;
   }
 
-  .viewer-build__listening--on {
-    color: inherit;
+  .viewer-build__listening:empty {
+    display: none;
   }
 
   .viewer-build__messages {
@@ -401,6 +407,73 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* Whether the designer's message has been read. */
+  .viewer-build__state {
+    display: block;
+    margin-top: 2px;
+    color: var(--viewer-quiet);
+    font-size: 13px;
+    line-height: 18px;
+    text-align: right;
+  }
+
+  .viewer-build__state--waiting {
+    font-style: italic;
+  }
+
+  /* The agent working: three dots, bouncing in turn, in a bubble like its messages. */
+  .viewer-build__working {
+    align-self: flex-start;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--viewer-line) 35%, transparent);
+  }
+
+  .viewer-build__working[hidden] {
+    display: none;
+  }
+
+  .viewer-build__dots {
+    display: flex;
+    gap: 5px;
+  }
+
+  .viewer-build__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--viewer-quiet);
+    animation: viewer-build-bounce 1.2s ease-in-out infinite;
+  }
+
+  .viewer-build__dot:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  .viewer-build__dot:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  @keyframes viewer-build-bounce {
+    0%, 60%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-5px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .viewer-build__dot {
+      animation: none;
+    }
+  }
+
+  .viewer-build__hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .viewer-build__say {

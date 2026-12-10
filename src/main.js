@@ -44,7 +44,7 @@ import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { conversations } from './adapters/conversations.js'
 import { watching } from './adapters/watching.js'
-import { hear, reply, say, show, watch } from './use-cases/build.js'
+import { hear, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { agentConnected, allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype, startPrototype } from './use-cases/prototypes.js'
@@ -81,7 +81,7 @@ const ports = {
   // memory: so one server task.
   watching: watching(),
 }
-ports.conversations = conversations({ onListening: (id, listening) => ports.watching.tell(id, 'listening', { listening }) })
+ports.conversations = conversations({ onChange: (id, agent) => ports.watching.tell(id, 'agent', agent) })
 
 // Whether the designer signed in with a session may open a prototype: it's
 // theirs, or they're an admin. The one place that's decided, for the
@@ -105,6 +105,7 @@ const handleApi = api({
   show: (designer, id, asked) => show(designer, id, asked, ports),
   reply: (designer, id, asked) => reply(designer, id, asked, ports),
   hear: (designer, id, query, signal) => hear(designer, id, query, signal, ports),
+  worked: (designer, id) => worked(designer, id, ports),
   invitationUrl,
 })
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')

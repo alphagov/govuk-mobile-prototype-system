@@ -116,31 +116,46 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await page.evaluate(`document.querySelector('.viewer-build__dismiss').click()`)
       await until(page, `document.querySelector('.viewer-build-outline').hidden && document.querySelector('.viewer-build__shown').hidden`, 'dismissing')
 
-      // The agent waits for a message, and the page says it's listening.
-      const heard = fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } }).then(response => response.json())
-      await until(page, `document.querySelector('.viewer-build__listening').textContent === 'Your agent is listening.'`, 'the page saying the agent is listening')
+      // The agent has been working, saving and showing: dots say so, until it replies.
+      await until(page, `!document.querySelector('.viewer-build__working').hidden`, 'the dots while the agent works')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__dots').getAttribute('aria-hidden')`), 'true')
+      assert.equal(await page.evaluate(`document.querySelector('[role=status] .viewer-build__hidden').textContent`), 'Your agent is working on it')
+      assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
+      await until(page, `document.querySelector('.viewer-build__working').hidden`, 'the dots stopping when it replies')
       assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
-      // The designer writes, on two lines, and presses Enter. The browser
-      // says it comes from this site, or the server would refuse it.
+
+      // The designer writes, on two lines, and presses Enter, with no agent
+      // waiting: it waits to be read. The browser says it comes from this
+      // site, or the server would refuse it.
       await page.evaluate(`(() => {
         const box = document.querySelector('.viewer-build__box')
         box.value = 'Make the heading shorter\\nPlease'
         box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
       })()`)
-      const { messages, next } = await heard
-      assert.deepEqual(messages.map(({ from, text }) => [from, text]), [['designer', 'Make the heading shorter\nPlease']])
-      await until(page, `document.querySelector('.viewer-build__box').value === ''`, 'the box being emptied')
-      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => [item.className, item.querySelector('.viewer-build__text').textContent])`), [
-        ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease'],
+      await until(page, `document.querySelector('.viewer-build__box').value === '' && document.querySelectorAll('.viewer-build__message').length === 2`, 'the message appearing')
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => [item.className, item.querySelector('.viewer-build__text').textContent, item.querySelector('.viewer-build__state')?.textContent ?? 'none'])`), [
+        ['viewer-build__message viewer-build__message--agent', 'I made the details screen', 'none'],
+        ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease', 'Waiting for your agent to read this'],
       ])
-      // The agent's reply appears beneath it, as text, whatever it says.
+
+      // The agent reads it: it's read, and the agent is working on it.
+      const { messages, next } = await (await fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } })).json()
+      assert.deepEqual(messages.filter(({ from }) => from === 'designer').map(({ text }) => text), ['Make the heading shorter\nPlease'])
+      await until(page, `document.querySelector('.viewer-build__message--designer .viewer-build__state').textContent === 'Read' && !document.querySelector('.viewer-build__working').hidden`, 'the message read, and the agent working')
+
+      // The agent's reply appears beneath it, as text, whatever it says, and the dots stop.
       assert.equal((await api('POST', `/${id}/messages`, { text: 'Done. <b>Have a look</b>' })).status, 201)
-      await until(page, `document.querySelectorAll('.viewer-build__message').length === 2`, 'the reply')
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3 && document.querySelector('.viewer-build__working').hidden`, 'the reply')
       assert.deepEqual(await page.evaluate(`(() => {
-        const item = document.querySelectorAll('.viewer-build__message')[1]
+        const item = document.querySelectorAll('.viewer-build__message')[2]
         return [item.className, item.querySelector('.viewer-build__who').textContent, item.querySelector('.viewer-build__text').textContent, item.querySelector('b') === null]
       })()`), ['viewer-build__message viewer-build__message--agent', 'Your agent', 'Done. <b>Have a look</b>', true])
       assert.ok(next > 0)
+
+      // Waiting for the next message, it's listening, and not working.
+      const waiting = fetch(`${running.base}/api/prototypes/${id}/messages?after=${next}&wait=2`, { headers: { Authorization: `Bearer ${token}` } })
+      await until(page, `document.querySelector('.viewer-build__listening').textContent === 'Your agent is listening.' && document.querySelector('.viewer-build__working').hidden`, 'the page saying the agent is listening')
+      await waiting
 
       // An empty message isn't sent: the page says so.
       await page.evaluate(`document.querySelector('.viewer-build__send').click()`)

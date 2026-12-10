@@ -12,7 +12,7 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `show`, `message` and `listening`. Any other is ignored, so more can be
+ * `version`, `show`, `message` and `agent`. Any other is ignored, so more can be
  * added. They're handled one at a time, in the order they came, so a
  * screen shown in a new version is shown once that version is.
  *
@@ -22,7 +22,10 @@
  *
  * What the designer says is sent to /build/<id>/messages, and appears once
  * the server sends it back, as every message does, so each page open shows
- * the same conversation.
+ * the same conversation. They can always send one. Until an agent reads
+ * it, it says it's waiting to be read; then that it's been read. While the
+ * agent works on the prototype, dots under the conversation say so, as in
+ * any chat, until it replies, or goes quiet.
  *
  * Everything here is the viewer's own, outside <govuk-app>: the outline is
  * on top of the phone, where the component is drawn, as the notes' are, so
@@ -113,6 +116,17 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   log.setAttribute('role', 'log')
   log.setAttribute('aria-labelledby', 'viewer-build-chat')
   log.tabIndex = 0
+  // The dots while the agent works: for sight. Its words say it to anyone.
+  const working = make('div', 'viewer-build__working')
+  working.hidden = true
+  const dots = make('span', 'viewer-build__dots')
+  dots.setAttribute('aria-hidden', 'true')
+  dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
+  const workingWords = make('span', 'viewer-build__hidden')
+  const workingStatus = make('div')
+  workingStatus.setAttribute('role', 'status')
+  workingStatus.append(workingWords)
+  working.append(dots)
   const form = make('form', 'viewer-build__say')
   form.noValidate = true
   form.hidden = true
@@ -131,7 +145,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const send = make('button', 'viewer-build__send', 'Send')
   send.type = 'submit'
   form.append(label, hint, problem, box, send)
-  chat.append(chatTitle, listening, log, form)
+  chat.append(chatTitle, listening, log, working, workingStatus, form)
 
   panel.append(title, name, connection, saved, shown, chat)
 
@@ -217,6 +231,16 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
   // The messages shown, by their ids: a stream opened again sends them again.
   const said = new Set()
+  // The designer's messages shown, by their ids, each saying whether it's been read, and the last an agent has read.
+  const theirs = new Map()
+  let delivered = 0
+
+  /** Says whether the designer's message `number` has been read. */
+  function mark(number, state) {
+    const read = number <= delivered
+    state.textContent = read ? 'Read' : `Waiting for ${who.agent === 'Your agent' ? 'your' : 'their'} agent to read this`
+    state.classList.toggle('viewer-build__state--waiting', !read)
+  }
 
   /** Says what's wrong with a message, or nothing. */
   function wrong(text) {
@@ -290,16 +314,24 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       said.add(number)
       const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
       item.append(make('span', 'viewer-build__who', from === 'designer' ? who.designer : who.agent), make('p', 'viewer-build__text', text))
+      if (from === 'designer') {
+        const state = make('span', 'viewer-build__state')
+        item.append(state)
+        theirs.set(number, state)
+        mark(number, state)
+      }
       log.append(item)
       log.scrollTop = log.scrollHeight
     },
 
-    /** Whether their agent is listening for messages. */
-    listening({ listening: now }) {
-      listening.textContent = now
-        ? `${who.agent} is listening.`
-        : `${who.agent} is not listening at the moment. It will see ${who.designer === 'You' ? 'your' : 'their'} messages when it next looks.`
-      listening.classList.toggle('viewer-build__listening--on', now)
+    /** What their agent is doing: listening for a message, working on the prototype, and the last of the designer's messages it's read. */
+    agent({ listening: now, working: busy, delivered: upTo }) {
+      listening.textContent = now ? `${who.agent} is listening.` : ''
+      delivered = Math.max(delivered, upTo)
+      for (const [number, state] of theirs) mark(number, state)
+      working.hidden = !busy
+      workingWords.textContent = busy ? `${who.agent} is working on it` : ''
+      if (busy) log.scrollTop = log.scrollHeight
     },
 
     /** The agent is showing the designer something. */

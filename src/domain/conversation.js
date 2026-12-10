@@ -19,6 +19,13 @@ export const KEPT = 200
 export const MAX_WAIT = 50
 
 /**
+ * How long an agent counts as working on a prototype after it last did
+ * something with it, such as saving it, or reading what the designer said,
+ * without replying: long enough to think between one request and the next.
+ */
+export const WORKING_SECONDS = 60
+
+/**
  * Reads a message sent: `{ text }`. Returns `{ text }`, trimmed, or
  * `{ errors }`, each a sentence saying what to do.
  */

@@ -63,7 +63,7 @@ test('a quiet stream is sent a comment every 25 seconds, and ends once its desig
   // been sent nothing more than what it opened with.
   const { text, ended } = await Promise.race([left.read, new Promise(resolve => setTimeout(() => resolve({ ended: false }), 2000))])
   assert.equal(ended, true, 'the stream of a designer who signed out wasn\'t ended')
-  assert.match(text, /^event: talk\ndata: \{"talk":true\}\n\nevent: version\ndata: \{"version":1,"savedAt":"[^"]+"\}\n\nevent: listening\ndata: \{"listening":false\}\n\n$/)
+  assert.match(text, /^event: talk\ndata: \{"talk":true\}\n\nevent: version\ndata: \{"version":1,"savedAt":"[^"]+"\}\n\nevent: agent\ndata: \{"listening":false,"working":false,"delivered":0\}\n\n$/)
   staying.close()
 })
 

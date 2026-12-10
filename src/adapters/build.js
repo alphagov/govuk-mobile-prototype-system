@@ -29,8 +29,11 @@
  * - `message`, `{ id, from, text, at }`: something the designer or their
  *   agent said. As soon as the stream opens, what's been said so far,
  *   which a page that opens it again has already, by their ids
- * - `listening`, `{ listening }`: whether their agent is listening for
- *   messages. As soon as the stream opens, and whenever it changes
+ * - `agent`, `{ listening, working, delivered }`: what their agent is
+ *   doing: whether it's waiting for a message, whether it's working on the
+ *   prototype, and the id of the designer's last message it has read. As
+ *   soon as the stream opens, and whenever it changes
+ *   (src/adapters/conversations.js)
  *
  * More can be added, by name, and a page ignores any it doesn't know.
  *
@@ -123,7 +126,7 @@ export function build({ owns, watch, say, origin, repeat = every }) {
         }
         message('talk', { talk: watched.talk })
         message('version', watched.latest)
-        message('listening', { listening: watched.listening })
+        message('agent', watched.agent)
         for (const said of watched.messages) message('message', said)
         const stopRepeating = repeat(KEEP_ALIVE_SECONDS * 1000, () => {
           if (owns(session, id)) send(': still here\n\n')

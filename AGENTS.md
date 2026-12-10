@@ -328,7 +328,7 @@ lists its addresses.
 - **What happens comes as Server-Sent Events**, from `/build/<id>/events`,
   each named, with JSON: `talk`, first, whether the person on the page may
   talk to the agent, which an admin may not; `version`, as soon as it
-  opens and on each save; `show`, `message` and `listening`. A page ignores any it doesn't know,
+  opens and on each save; `show`, `message` and `agent`. A page ignores any it doesn't know,
   so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -362,10 +362,31 @@ lists its addresses.
 - **Messages are capped**: 2,000 characters each, 10 a minute from the
   designer and 30 from the agent, on each prototype, and three agents
   waiting at once. Each is refused with a sentence saying what to do.
-- **The page says whether the agent is listening**: while it's waiting
-  for a message, and for 10 seconds after each, so the moment between
-  one wait and the next doesn't count. Stopping the server answers every
-  agent waiting, with nothing.
+- **The panel shows what the agent is doing, as other AI chats do.** The
+  `agent` event, `{ listening, working, delivered }`, comes as the stream
+  opens and whenever any of it changes:
+  - **The designer can always send.** Each message of theirs says
+    "Waiting for your agent to read this" until an agent's request for
+    messages brings it back: then it's delivered, and says "Read".
+    `delivered` is the id of the last one read.
+  - **Dots bounce while the agent works**, as if it's typing, still for
+    anyone who prefers reduced motion, with words for a screen reader. It's
+    working when it reads the designer's messages, asks for messages
+    without waiting, or sends anything else about the prototype to the API,
+    such as a save or a show. Not when it waits for a message. It stops on
+    its reply, or after 60 seconds of nothing, `WORKING_SECONDS` in
+    `src/domain/conversation.js`. A check without a prototype's id, such as
+    `/api/check`, can't count. Telling it better would need the agent to
+    say so itself, which costs it a request each step.
+  - **"Your agent is listening."** while it waits for a message, and for 10
+    seconds after each, so the moment between one wait and the next
+    doesn't count. Nothing when it isn't.
+  Stopping the server answers every agent waiting, with nothing.
+- **An agent listens from the start, and while it works.** It can't wait
+  and work at once, so the prototype-live skill and `site/agents.md` say
+  to wait in the background, as Claude Code's background commands can,
+  which wake it when the wait ends, and to ask without waiting between
+  steps. They were tested by following them, against a local server.
 - **On a window as narrow as a phone's,** it's just the viewer.
 
 ## The viewer
