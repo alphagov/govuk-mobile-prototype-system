@@ -1,7 +1,7 @@
 /**
  * Tokens: the secrets designers give their agents, in a link, so an agent
- * can save prototypes as them. What a token's id and label may be, and when
- * its use is worth recording.
+ * can save prototypes as them. What a token's id and label may be, when
+ * its use is worth recording, and when its agent has connected.
  *
  * Pure: the time is given, never read.
  */
@@ -28,6 +28,24 @@ export function useIsWorthRecording(lastUsedAt, now) {
   if (!lastUsedAt) return true
   const since = Date.parse(now) - Date.parse(lastUsedAt)
   return since >= RECORD_USE_EVERY || since < 0
+}
+
+/**
+ * What's worth recording of a token used at `now`: `first`, if it's never
+ * been used, as its first use is its agent connecting, and `last`, as
+ * `useIsWorthRecording` says.
+ */
+export function usesToRecord({ firstUsedAt, lastUsedAt }, now) {
+  return { first: !firstUsedAt, last: useIsWorthRecording(lastUsedAt, now) }
+}
+
+/**
+ * Whether a token's agent has connected: it's asked the API something with
+ * it, once at least. Reading the instructions for agents doesn't count: the
+ * token is after the link's `#`, so it's never sent then.
+ */
+export function hasConnected(token) {
+  return Boolean(token.firstUsedAt)
 }
 
 /**

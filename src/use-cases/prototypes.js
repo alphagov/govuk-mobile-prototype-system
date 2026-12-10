@@ -18,6 +18,7 @@
  * nobody can find out which ids are in use. So is one that's been deleted.
  */
 import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
+import { hasConnected } from '../domain/token.js'
 import { makeToken } from './designers.js'
 
 /**
@@ -58,8 +59,18 @@ export function startPrototype(designer, asked, ports) {
   const { template, title } = read.asked
   const created = createPrototype(designer, titled(ports.templateText(template), title), ports)
   if (created.errors) return { errors: [{ field: 'template', text: 'That template cannot be started at the moment. Select another' }] }
-  const { token } = makeToken(designer.email, title, ports)
+  const { token } = makeToken(designer.email, title, ports, created.saved.id)
   return { started: { id: created.saved.id, title, token } }
+}
+
+/**
+ * Whether an agent has connected to one of the designer's prototypes, with
+ * a token made for it when they started it: `{ connected }`, or
+ * `{ notFound }`.
+ */
+export function agentConnected(designer, id, { store }) {
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
+  return { connected: store.tokensFor(id).some(hasConnected) }
 }
 
 /**

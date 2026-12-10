@@ -87,6 +87,13 @@ export const MIGRATIONS = [
   'ALTER TABLE tokens ADD COLUMN last_used_at TEXT;',
   // A deleted prototype is kept, marked, so it can be restored.
   'ALTER TABLE prototypes ADD COLUMN deleted_at TEXT;',
+  // A token made for a prototype a designer started in their account names
+  // it, and each token's first use is kept, so their page knows when their
+  // agent connects. A token used before has its last use as its first.
+  `ALTER TABLE tokens ADD COLUMN prototype TEXT REFERENCES prototypes (id);
+  ALTER TABLE tokens ADD COLUMN first_used_at TEXT;
+  UPDATE tokens SET first_used_at = last_used_at;
+  CREATE INDEX tokens_by_prototype ON tokens (prototype);`,
 ]
 
 /** An invitation's columns, as the use cases name them. Never its hash. */
@@ -107,11 +114,13 @@ export function openStore(path) {
   const statements = {
     designerByEmail: db.prepare('SELECT id, email FROM designers WHERE email = ?'),
     addDesigner: db.prepare('INSERT INTO designers (email, created_at) VALUES (?, ?) RETURNING id, email'),
-    addToken: db.prepare('INSERT INTO tokens (id, hash, designer, label, created_at) VALUES (?, ?, ?, ?, ?)'),
+    addToken: db.prepare('INSERT INTO tokens (id, hash, designer, label, created_at, prototype) VALUES (?, ?, ?, ?, ?, ?)'),
     designerForToken: db.prepare(`
-      SELECT designers.id, designers.email, tokens.id AS token, tokens.last_used_at AS lastUsedAt
+      SELECT designers.id, designers.email, tokens.id AS token, tokens.first_used_at AS firstUsedAt, tokens.last_used_at AS lastUsedAt
       FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ? AND tokens.withdrawn_at IS NULL`),
     tokenUsed: db.prepare('UPDATE tokens SET last_used_at = ? WHERE id = ?'),
+    tokenFirstUsed: db.prepare('UPDATE tokens SET first_used_at = ? WHERE id = ? AND first_used_at IS NULL'),
+    tokensFor: db.prepare('SELECT id, first_used_at AS firstUsedAt FROM tokens WHERE prototype = ?'),
     tokensOf: db.prepare(`
       SELECT id, label, created_at AS createdAt, last_used_at AS lastUsedAt, withdrawn_at AS withdrawnAt
       FROM tokens WHERE designer = ? ORDER BY withdrawn_at IS NOT NULL, created_at DESC, id`),
@@ -169,10 +178,13 @@ export function openStore(path) {
   return {
     designerByEmail: email => row(statements.designerByEmail.get(email)),
     addDesigner: ({ email, createdAt }) => row(statements.addDesigner.get(email, createdAt)),
-    addToken: ({ id, hash, designer, label, createdAt }) => { statements.addToken.run(id, hash, designer, label ?? null, createdAt) },
+    addToken: ({ id, hash, designer, label, createdAt, prototype }) => { statements.addToken.run(id, hash, designer, label ?? null, createdAt, prototype ?? null) },
     /** The designer a live token is for, `{ id, email }`, with the token's id, `token`, and when it was last used. */
     designerForToken: hash => row(statements.designerForToken.get(hash)),
     tokenUsed: (id, at) => { statements.tokenUsed.run(at, id) },
+    tokenFirstUsed: (id, at) => { statements.tokenFirstUsed.run(at, id) },
+    /** The tokens made for the prototype `id`, each `{ id, firstUsedAt }`. */
+    tokensFor: id => statements.tokensFor.all(id).map(row),
     /** A designer's tokens, live ones first, then newest first. Never their hashes. */
     tokensOf: designer => statements.tokensOf.all(designer).map(row),
     tokenById: id => row(statements.tokenById.get(id)),

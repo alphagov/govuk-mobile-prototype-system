@@ -11,20 +11,22 @@
  * - `hash(token)`: the hash it's kept and found by
  * - `now()`: the time, as an ISO 8601 string
  */
-import { TOKEN_ID, readLabel, useIsWorthRecording } from '../domain/token.js'
+import { TOKEN_ID, readLabel, usesToRecord } from '../domain/token.js'
 
 /**
  * Makes a token for the designer with this email address, adding them if
- * they're new. Returns the token, which is shown once and never kept.
+ * they're new. `prototype`, if given, is the id of the prototype it's made
+ * for, as when they start one in their account. Returns the token, which is
+ * shown once and never kept.
  */
-export function makeToken(email, givenLabel, { store, newToken, newTokenId, hash, now }) {
+export function makeToken(email, givenLabel, { store, newToken, newTokenId, hash, now }, prototype) {
   const address = email.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { errors: [`"${email}" isn't an email address`] }
   const { label, error } = readLabel(givenLabel)
   if (error) return { errors: [error] }
   const designer = store.designerByEmail(address) ?? store.addDesigner({ email: address, createdAt: now() })
   const token = newToken()
-  store.addToken({ id: newTokenId(), hash: hash(token), designer: designer.id, label, createdAt: now() })
+  store.addToken({ id: newTokenId(), hash: hash(token), designer: designer.id, label, createdAt: now(), prototype })
   return { token, designer, label }
 }
 
@@ -93,7 +95,8 @@ function tokenIn(given) {
 
 /**
  * The designer a token belongs to, `{ id, email }`, if it's live, or
- * undefined. Records when it was used, at most once a minute, so its
+ * undefined. Records when it was first used, as that's its agent
+ * connecting, and when it was last used, at most once a minute, so its
  * designer can see one that's used when it shouldn't be, or not at all.
  */
 export function authenticate(token, { store, hash, now }) {
@@ -101,6 +104,8 @@ export function authenticate(token, { store, hash, now }) {
   const found = store.designerForToken(hash(token))
   if (!found) return undefined
   const at = now()
-  if (useIsWorthRecording(found.lastUsedAt, at)) store.tokenUsed(found.token, at)
+  const { first, last } = usesToRecord(found, at)
+  if (first) store.tokenFirstUsed(found.token, at)
+  if (last) store.tokenUsed(found.token, at)
   return { id: found.id, email: found.email }
 }

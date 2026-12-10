@@ -5,6 +5,7 @@
  *   GET  /account/prototypes/                     their prototypes, newest first
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
  *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
+ *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
  *   GET  /account/prototypes/<id>                 one: its versions, and its invitations
  *   POST /account/prototypes/<id>/invitations     invites people, and shows the link, once
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
@@ -28,7 +29,10 @@
  * The link for an agent to work on a prototype just started is the
  * instructions for agents, with a new token and the prototype's id after the
  * `#`. It's shown once, in the answer to the form that starts it, as only
- * its token's hash is kept, as the links made in their account are.
+ * its token's hash is kept, as the links made in their account are. Below
+ * it, /assets/wait-for-agent.js says it's waiting for the agent to connect,
+ * asking every couple of seconds, and goes to the Build page when it does.
+ * Without the script, the page's button goes there.
  */
 import { COPY_LINK_SCRIPT, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, readForm, readableDate, readableTime, successBanner, time, warning } from './pages.js'
 
@@ -44,7 +48,7 @@ const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
  * is the link for an agent to work on the prototype `id` with a token. The
  * rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, startPrototype, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, startPrototype, agentConnected, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const titled = title => title ?? 'Untitled prototype'
 
@@ -300,6 +304,9 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     <h1 class="govuk-heading-l">Give your agent this link</h1>
     <p class="govuk-body">We have saved <strong>${title}</strong> as yours. Give your agent this link, and it will work on it with you.</p>
     ${linkShownOnce(agentLink(token, id), 'Give your agent the whole link.')}
+    <div class="app-waiting" id="agent-waiting" data-asks="/account/prototypes/${id}/agent" data-goes-to="/build/${id}">
+      <p class="govuk-body app-waiting__status" id="agent-status" aria-live="polite"></p>
+    </div>
     ${warning('Do not share it, or put it in a prototype, a document or a chat. It lets an agent change any of your prototypes, as you.')}
     <p class="govuk-body">We will not show it again. It is in your agents' links, as ${title}. If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="/account/">your account</a>.</p>
     <p class="govuk-body">Open the Build page to watch your prototype change as your agent works on it, and talk to your agent there.</p>
@@ -307,7 +314,9 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open the Build page</a>
       <a class="govuk-link" href="/account/prototypes/${id}">Go to ${title}</a>
     </div>
-    ${COPY_LINK_SCRIPT}`))
+    ${COPY_LINK_SCRIPT}
+    <link rel="stylesheet" href="/assets/wait-for-agent.css">
+    <script type="module" src="/assets/wait-for-agent.js"></script>`))
 
   const areYouSure = (designer, found) => page(200, `Are you sure you want to delete ${titled(found.title)}?`, column(html`
     <h1 class="govuk-heading-l">Are you sure you want to delete ${titled(found.title)}?</h1>
@@ -357,11 +366,11 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       return started(result.started)
     }
 
-    // The prototype's page; inviting people to it; withdrawing an invitation; deleting it.
-    const [, id, tail = '', invitation] = /^\/account\/prototypes\/([^/]+)(\/invitations|\/invitations\/([^/]+)\/withdraw|\/delete)?$/.exec(pathname) ?? []
+    // The prototype's page; inviting people to it; withdrawing an invitation; deleting it; whether an agent has connected.
+    const [, id, tail = '', invitation] = /^\/account\/prototypes\/([^/]+)(\/invitations|\/invitations\/([^/]+)\/withdraw|\/delete|\/agent)?$/.exec(pathname) ?? []
     if (!id) return notFound()
     const what = invitation ? 'withdraw' : tail.slice(1)
-    const allowed = { '': ['GET'], invitations: ['POST'], withdraw: ['POST'], delete: ['GET', 'POST'] }[what]
+    const allowed = { '': ['GET'], invitations: ['POST'], withdraw: ['POST'], delete: ['GET', 'POST'], agent: ['GET'] }[what]
     if (!allowed.includes(method)) return onlyMethods(...allowed)
 
     const found = prototypeVersions(designer, id).found
@@ -371,6 +380,11 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     }
 
     if (!what) return prototypePage(200, designer, found, { withdrawn: searchParams.get('withdrawn') })
+
+    if (what === 'agent') {
+      const { connected } = agentConnected(designer, id)
+      return { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ connected }) }
+    }
 
     if (what === 'delete') {
       if (method === 'GET') return areYouSure(designer, found)

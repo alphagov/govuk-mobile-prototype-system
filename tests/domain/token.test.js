@@ -1,7 +1,8 @@
-// What a token's id and label may be, and when its use is worth recording.
+// What a token's id and label may be, when its use is worth recording, and
+// when its agent has connected.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_LABEL, TOKEN_ID, readLabel, useIsWorthRecording } from '../../src/domain/token.js'
+import { MAX_LABEL, TOKEN_ID, hasConnected, readLabel, usesToRecord, useIsWorthRecording } from '../../src/domain/token.js'
 
 const used = '2026-12-10T09:00:00.000Z'
 const later = seconds => new Date(Date.parse(used) + seconds * 1000).toISOString()
@@ -33,4 +34,12 @@ test('a label is optional, trimmed, and at most 100 characters', () => {
   assert.deepEqual(readLabel('x'.repeat(100)), { label: 'x'.repeat(100) })
   assert.deepEqual(readLabel(` ${'x'.repeat(100)} `), { label: 'x'.repeat(100) })
   assert.deepEqual(readLabel('x'.repeat(101)), { error: 'Which agent this is for must be 100 characters or fewer' })
+})
+
+test('a token\'s first use is recorded once, as its agent connecting, and its last as often as that\'s worth it', () => {
+  assert.deepEqual(usesToRecord({ firstUsedAt: null, lastUsedAt: null }, used), { first: true, last: true })
+  assert.deepEqual(usesToRecord({ firstUsedAt: used, lastUsedAt: used }, later(1)), { first: false, last: false })
+  assert.deepEqual(usesToRecord({ firstUsedAt: used, lastUsedAt: used }, later(60)), { first: false, last: true })
+  assert.equal(hasConnected({ firstUsedAt: null }), false)
+  assert.equal(hasConnected({ firstUsedAt: used }), true)
 })

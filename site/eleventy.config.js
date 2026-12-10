@@ -47,6 +47,9 @@ export default async function (eleventyConfig) {
   // The button to copy a new link for an agent, on the page that shows it.
   // A file, as the site's policy allows no script inline.
   eleventyConfig.addPassthroughCopy({ 'site/assets/copy-link.js': 'assets/copy-link.js' })
+  // What says the page that shows it is waiting for the agent to connect,
+  // and goes to the Build page when it does.
+  eleventyConfig.addPassthroughCopy({ 'site/assets/wait-for-agent.js': 'assets/wait-for-agent.js', 'site/assets/wait-for-agent.css': 'assets/wait-for-agent.css' })
   // The skills agents build prototypes with, as written, at /skills/.
   eleventyConfig.addPassthroughCopy({ skills: 'skills' })
   // The home screen icons, which tools/icons.js draws.

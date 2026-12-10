@@ -47,7 +47,7 @@ import { watching } from './adapters/watching.js'
 import { hear, reply, say, show, watch } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype, startPrototype } from './use-cases/prototypes.js'
+import { agentConnected, allPrototypes, checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, savePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
@@ -137,6 +137,7 @@ const handleAccount = account({
     templates: startingPoints,
     agentLink: (token, id) => linkFor(token, origin(), id),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
+    agentConnected: (designer, id) => agentConnected(designer, id, ports),
     listPrototypes: designer => listPrototypes(designer, ports),
     allPrototypes: designer => allPrototypes(designer, ports),
     restorePrototype: (designer, id) => restorePrototype(designer, id, ports),

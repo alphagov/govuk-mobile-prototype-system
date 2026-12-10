@@ -38,7 +38,7 @@ https://<this site>/agents.md#token=<token>&prototype=<id>
 
 The token is only what's between `#token=` and the `&`. Work on that prototype, not a new one. It's saved already, as version 1: the template they chose, with the title they gave it. So don't start from a template, or save a new one:
 
-1. Get its latest version, as step 5 says, and keep it as your copy.
+1. Get its latest version straight away, before anything else, as step 5 says, and keep it as your copy. The designer's page is waiting for that request: it's how the site knows you have the link, and it opens the Build page for them when you've made it.
 2. Ask the designer what they'd like it to do, if they haven't said.
 3. Change it, check it, and save each change to its id, with `PUT`, as step 5 says.
 
