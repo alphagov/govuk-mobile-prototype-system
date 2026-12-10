@@ -47,7 +47,7 @@ import { watching } from './adapters/watching.js'
 import { hear, reply, say, show, watch } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, isTheirs, listPrototypes, prototypeVersions, savePrototype } from './use-cases/prototypes.js'
+import { checkWithoutSaving, createPrototype, deletePrototype, deletedTitle, getPrototype, isTheirs, listPrototypes, prototypeVersions, savePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
@@ -105,6 +105,14 @@ const handleApi = api({
   invitationUrl,
 })
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
+// The templates a designer may start a prototype from, in their account:
+// the site's own, as /templates.json lists them.
+const startingPoints = JSON.parse(readFileSync(new URL('../_site/templates.json', import.meta.url), 'utf8'))
+const startPorts = {
+  ...ports,
+  templates: startingPoints.map(({ name }) => name),
+  templateText: name => readFileSync(new URL(`../templates/${name}.json`, import.meta.url), 'utf8'),
+}
 const handleAccount = account({
   shell,
   origin: () => origin(),
@@ -123,6 +131,9 @@ const handleAccount = account({
     shell,
     invitationUrl,
     readInvitationForm: form => readInvitationForm(form, now()),
+    templates: startingPoints,
+    agentLink: (token, id) => linkFor(token, origin(), id),
+    startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     listPrototypes: designer => listPrototypes(designer, ports),
     prototypeVersions: (designer, id) => prototypeVersions(designer, id, ports),
     deletePrototype: (designer, id) => deletePrototype(designer, id, ports),

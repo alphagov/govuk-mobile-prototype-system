@@ -82,11 +82,11 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, and whose it is; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether one is theirs, seeing each one's versions, and deleting one; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
+| `src/domain/` | What a prototype must be to be kept, what its id is, and whose it is; what a designer may start one with, and how a template takes their title; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether one is theirs, starting one from a template, with a link for their agent, seeing each one's versions, and deleting one; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
-| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: each one's versions, inviting people and withdrawing invitations, and deleting it |
+| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: starting one, each one's versions, inviting people and withdrawing invitations, and deleting it |
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
@@ -240,6 +240,18 @@ token after `#token=`, made by the same use case and `linkFor` as
 - **The API records when each token was last used**, at most once a minute,
   so it doesn't write on every request. The account shows it, so a designer
   can see a link used when it shouldn't be, or one they've forgotten.
+- **A designer can start a prototype in their account**, at
+  `/account/prototypes/new`, from one of the site's templates, the ones
+  `/templates.json` lists, read from the built site, so there's one list.
+  Their title replaces the template's, and it's saved as version 1, through
+  the same checks as the API's. The page that answers gives, once, a link
+  for their agent: a new token, labelled with the title, and the
+  prototype's id, `/agents.md#token=<token>&prototype=<id>`. The agent
+  works on that prototype, as `site/agents.md` and the skills say.
+- **The token is a designer's token like any other.** It can change every
+  prototype of theirs, not only the one its link names. Whether to make it
+  reach only that one is David's decision: see PLAN.md. `npm run token --
+  --withdraw` takes the link with the prototype in it.
 
 ## The Build page
 

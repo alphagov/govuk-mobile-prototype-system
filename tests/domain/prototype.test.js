@@ -1,7 +1,8 @@
 // What a saved prototype must be, before the schema's checker looks at it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, belongsTo, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
+import { MAX_DEPTH, MAX_TITLE, MAX_VALUES, PROTOTYPE_ID, belongsTo, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../../src/domain/prototype.js'
+import { MAX_LABEL } from '../../src/domain/token.js'
 
 const nested = levels => `${'{"a":'.repeat(levels - 1)}{}${'}'.repeat(levels - 1)}`
 
@@ -74,4 +75,21 @@ test('a prototype belongs to a designer, to see and change, if it\'s theirs, and
   assert.equal(belongsTo({ designer: 1, deletedAt: '2026-12-10T00:00:00.000Z' }, ada), false)
   assert.equal(belongsTo(undefined, ada), false)
   assert.equal(belongsTo({ designer: 1, deletedAt: null }, undefined), false)
+})
+
+test('starting a prototype takes one of the templates named, and a title, trimmed, of up to 100 characters', () => {
+  const names = ['app', 'arcade']
+  assert.deepEqual(readStart({ template: 'arcade', title: '  Renew a licence ' }, names), { asked: { template: 'arcade', title: 'Renew a licence' } })
+  assert.deepEqual(readStart({ template: 'app', title: 'x'.repeat(100) }, names).asked?.title.length, 100)
+  assert.deepEqual(readStart({ template: 'app', title: 'x'.repeat(101) }, names).errors.map(({ field }) => field), ['title'])
+  assert.deepEqual(readStart({ template: 'APP', title: 'A' }, names).errors.map(({ field }) => field), ['template'])
+  assert.deepEqual(readStart({ template: 'toString', title: 'A' }, names).errors.map(({ field }) => field), ['template'])
+  assert.deepEqual(readStart({}, names).errors.map(({ field }) => field), ['template', 'title'])
+  // The agent's link it's given is labelled with the title.
+  assert.ok(MAX_TITLE <= MAX_LABEL)
+})
+
+test('a template, titled, is the same, with the title in its own place', () => {
+  const text = titled('{"version":"0","id":"app","title":"The app","start":"home","screens":{}}', 'Mine')
+  assert.equal(text, '{\n  "version": "0",\n  "id": "app",\n  "title": "Mine",\n  "start": "home",\n  "screens": {}\n}\n')
 })
