@@ -8,25 +8,30 @@
 // then the body. These stand for what an agent would have by then:
 //
 //   <token>        the designer's token
-//   <prototype>    the template, as the instructions get it
-//   <id>           the prototype's id, from the answer that first shows it
-//   <invitation>   the invitation's id, likewise
+//   <id>           the prototype's id, from the link: the designer started
+//                  it in their account, from the app template, as
+//                  "Renew a passport"
+//   <invitation>   the invitation's id, from the answer that first shows it
 //   <ends>         a time within the year
 //
-// An answer whose body is JSON once these are filled in must be exactly
-// that; one with "…" in it, leaving things out, is checked for its status and
-// headers only.
+// An answer once these are filled in must be exactly that: the same JSON, or
+// the same text. One with "…" in it, leaving things out, is checked for its
+// status and headers only.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { titled } from '../src/domain/prototype.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 let running
 let token
+let id
 
 before(async () => {
   token = (await runToken({ STORE: store }, 'ada@example.gov.uk')).token
+  id = startPrototype(store, 'ada@example.gov.uk', titled(readFileSync(`${ROOT}templates/app.json`, 'utf8'), 'Renew a passport'))
   running = await startServer({ STORE: store })
 })
 
@@ -60,7 +65,7 @@ test('the instructions show requests and their answers, in pairs', () => {
 })
 
 test('every request in the instructions gets the answer they show', async () => {
-  const known = { '<token>': token, '<ends>': new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() }
+  const known = { '<token>': token, '<id>': id, '<ends>': new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() }
   const fill = text => Object.entries(known).reduce((filled, [name, value]) => filled.replaceAll(name, value), text)
   const all = blocks()
 
@@ -79,15 +84,16 @@ test('every request in the instructions gets the answer they show', async () => 
       assert.equal(response.headers.get(name)?.split(';')[0], value, `${asked.first}: ${name}`)
     }
 
-    // Once a template is fetched, it's the prototype the agent saves.
-    if (path.startsWith('/prototypes/')) known['<prototype>'] = text
+    if (shown.headers['content-type'] === 'text/plain') {
+      if (!shown.body.includes('…')) assert.equal(text, `${fill(shown.body)}\n`, asked.first)
+      continue
+    }
     const answer = JSON.parse(text)
-    if (shown.body.includes('<id>') && !known['<id>']) known['<id>'] = answer.id
     if (shown.body.includes('<invitation>') && !known['<invitation>']) known['<invitation>'] = answer.invitation?.id ?? answer.id
 
     if (!shown.body.includes('…')) assert.deepEqual(answer, JSON.parse(fill(shown.body)), asked.first)
   }
-  assert.ok(known['<id>'] && known['<invitation>'] && known['<prototype>'])
+  assert.ok(known['<invitation>'])
 })
 
 test('what the instructions say a template is, it is', async () => {

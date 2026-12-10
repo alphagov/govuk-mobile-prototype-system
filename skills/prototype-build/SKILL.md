@@ -1,6 +1,6 @@
 ---
 name: prototype-build
-description: Builds and changes a prototype of a journey through the GOV.UK app, as one JSON file in the GOV.UK app prototype schema, from a designer's words, a Figma link, a screenshot or a sketch. It starts from a template, writes each screen from the app's own components, moves between screens, asks form questions and plays the answers back, shows and branches on what's typed and chosen, looks facts up in made-up data, and checks the result with the schema's checker. Use it whenever someone wants to make, mock up, design, change or fix a GOV.UK app prototype, or a screen or journey in one ("make a prototype for renewing a passport in the app", "add a question asking for their postcode", "make this screen" with an image, "change the wording on the check screen", "why won't my prototype open?"), even if they don't say "schema" or "JSON". For saving, publishing or sharing one, the site's /agents.md says how.
+description: Builds and changes a prototype of a journey through the GOV.UK app, as one JSON file in the GOV.UK app prototype schema, from a designer's words, a Figma link, a screenshot or a sketch. It edits the prototype's draft on the designer's prototype site. It writes each screen from the app's own components, moves between screens, asks form questions and plays the answers back, shows and branches on what's typed and chosen, looks facts up in made-up data, and checks it with the schema's checker, which the site runs on each edit. Use it whenever someone wants to make, mock up, design, change or fix a GOV.UK app prototype, or a screen or journey in one ("make a prototype for renewing a passport in the app", "add a question asking for their postcode", "make this screen" with an image, "change the wording on the check screen", "why won't my prototype open?"), even if they don't say "schema" or "JSON". For saving, publishing or sharing one, the site's /agents.md says how.
 ---
 
 # Build a GOV.UK app prototype
@@ -16,10 +16,10 @@ The person is a designer, who may never have written code. They know what the ap
 ## Rules
 
 - **Synthetic data only.** Never put a real person's name, address, number or any other detail in a prototype, even if the designer gives you one. Make up details that look real: [references/words-and-data.md](references/words-and-data.md).
-- **Start from a template**, never a blank file, and change it.
+- **Work on the site.** A prototype is started in the designer's account, from a template, and kept on the site. Change it there, by editing its draft a piece at a time, as `<site>/agents.md` says. Never keep a copy of your own to change instead, and never send a whole prototype.
 - **Use only what the language has.** Every component is one of the app's. If a screen needs something they can't draw, a custom component can fill the gap (step 5). Never invent a component, an attribute or a key.
 - **It isn't done until the checker passes** (step 6). Never tell the designer a prototype is done, or ready, unchecked.
-- **Keep the designer's link secret.** The designer starts by giving you a link, `https://<site>/agents.md#token=<token>`, and the checker needs the token in it. Send the token only to the site, in the `Authorization` header. Never say it back, and never write the link or the token down anywhere: not in a prototype, a file, a commit, a message or your memory. A new session needs the link again. Never ask the designer for a token: if you have no link, ask for the link they were given.
+- **Keep the designer's link secret.** The designer starts by giving you a link, `https://<site>/agents.md#token=<token>&prototype=<id>`, and every request to the site needs the token in it. Send the token only to the site, in the `Authorization` header. Never say it back, and never write the link or the token down anywhere: not in a prototype, a file, a commit, a message or your memory. A new session needs the link again. Never ask the designer for a token: if you have no link, ask for the link they were given.
 
 ## Where things are
 
@@ -31,19 +31,20 @@ The person is a designer, who may never have written code. They know what the ap
 | What each component takes | `<site>/schema/0/components.schema.json` |
 | The rest of the language | `<site>/schema/0/prototype.schema.json` and `common.schema.json` |
 | The made-up data | `<site>/bank/councils.json` |
-| The checker | `POST <site>/api/check`, with the token from the designer's link |
-| Saving, showing the designer, and sharing | `<site>/agents.md` |
-| The designer's Build page, where they watch it change | `<site>/build/<id>`, once it's saved |
+| The prototype, as you change it | Its draft, `<site>/api/prototypes/<id>/draft`, with the token from the designer's link |
+| The checker | Every edit to the draft answers what it says |
+| Reading and editing the draft, saving it, showing the designer, and sharing | `<site>/agents.md` |
+| The designer's Build page, where they watch it change | `<site>/build/<id>` |
 
 The guide to the language is at <https://alphagov.github.io/govuk-mobile-prototype-schema/guide/>. The references here are what you need from it to build; it has the whole story.
 
-Keep the prototype as one file, `<id>.json`, in the folder you're working in, and change that file each time. Saving it to the site, showing the designer things on it, and sharing it are in `<site>/agents.md`.
+The prototype is on the site, as a draft: read the lines you need, then replace or insert text, a small piece at a time. Each edit answers what the checker says of the draft, and the designer sees each change that passes on their Build page as you make it. When a piece of work is done, and the draft passes, save it as a version. `<site>/agents.md` says how to do each, and how to show the designer things on it, and share it.
 
 ## 1. Understand what they want
 
 Work out three things, from what they've said and any prototype they already have, asking only what you can't tell:
 
-- **Where it starts.** A change to a prototype they have (read it first); or a new one, from a template. A new journey usually starts from a row or button on a screen the app has, such as a row on Settings.
+- **Where it starts.** The prototype in their link: read its draft first. If their link has no prototype in it, ask them to start one in their account, from a template, and give you the link it gives them (step 3). A new journey usually starts from a row or button on a screen the app has, such as a row on Settings.
 - **What they've given you.** Words; a Figma link; a screenshot, photo or sketch; or "like this screen, but...". For a design or an image, read [references/from-designs.md](references/from-designs.md) now.
 - **What happens.** What the user sees, what they choose or type, where each button goes, and how it ends. Note any answer that's shown on a later screen, or that changes where the journey goes.
 
@@ -67,21 +68,19 @@ Before building more than one screen, show the plan in plain words, and wait for
 
 Say which screens are the template's, which are put together from the app's parts, and anything you'd have to make that isn't one of the app's (step 5). If a part isn't in the app yet, say so here.
 
-## 3. Start from a template
+## 3. Start from what's there
 
-Get the list of templates, choose the closest, and get its JSON. The app template has Home, Chat and Settings, with their tab bar, and is where most journeys start. Then:
+A designer starts a prototype in their account on the site, at `<site>/account/prototypes/new`: they choose a template, give it a title, and get a link with its id, `https://<site>/agents.md#token=<token>&prototype=<id>`. You can't start one. If their link has no `&prototype=`, ask them to start one there, in about these words: "Could you start a prototype on the site, at <site>/account/prototypes/new, and paste me the link it gives you? The app template is the best place to start for most journeys." The app template has Home, Chat and Settings, with their tab bar. `<site>/templates.json` lists every template.
 
-- Give it an `id` of its own, in lower case with hyphens, and a `title` that says what the journey is.
+It's saved already, as version 1: the template they chose, with their title. Get its latest version from the site straight away, as `<site>/agents.md` says, as their page is waiting for that request to open the Build page. Then offer to work on it with them on its Build page, `<site>/build/<id>`, with the prototype-live skill, at `<site>/skills/prototype-live/SKILL.md`.
+
+Then, in its draft:
+
+- Give it an `id` of its own, in lower case with hyphens, if it still has the template's.
 - Keep the screens the journey passes through, and the tab bar on each tab's first screen. Take out screens the journey never reaches, with everything that led to them, so the designer isn't shown things that go nowhere they asked for.
 - Read how the template writes a screen like the one you need before writing your own: it's the best example there is.
 
-To change a prototype they already have, start from their file as it is.
-
-If their link names a prototype, `https://<site>/agents.md#token=<token>&prototype=<id>`, they started it on the site, from a template, and it's saved as version 1. The token is only what's between `#token=` and the `&`. Don't start another: get its latest version from the site straight away, as `<site>/agents.md` says, as their page is waiting for that request to open the Build page, keep it as `<id>.json`, and change that. Then offer to work on it with them on its Build page, with the prototype-live skill.
-
-Once it passes the checker, save it to the site, and give the designer its Build page, `<site>/build/<the id the site gave it>`: `<site>/agents.md` says how. They sign in, and see the prototype in the viewer, as it is, with each version you save appearing as you save it. So from then on, save each change once it passes the checker, and they'll see it happen.
-
-If they want to work on it together there, telling you what to change as they watch, use the prototype-live skill, at `<site>/skills/prototype-live/SKILL.md`.
+They see each change that passes the checker on the Build page as you make it. Save the draft as a version once each piece of work is done and passes, so their invitations show it, and they can go back to it.
 
 ## 4. Write the screens
 
@@ -109,7 +108,7 @@ When no arrangement of the app's components can show what's needed, such as a ma
 
 ## 6. Check your work
 
-Before telling the designer anything is ready, send the prototype to the site's checker, fix every error it lists, and send it again until it lists none. It needs the token in the designer's link: if you haven't got the link, ask them for it. Then walk the journey yourself, screen by screen, for what the checker can't see, such as a button that goes nowhere. [references/checking.md](references/checking.md) says how to do both, and how to see the prototype.
+Before telling the designer anything is ready, read the errors your last edit to the draft answered, fix every one, until there are none, and save the draft as a version. Then walk the journey yourself, screen by screen, for what the checker can't see, such as a button that goes nowhere. [references/checking.md](references/checking.md) says how to do both, and how to see the prototype.
 
 ## 7. Hand it over
 

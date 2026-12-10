@@ -2,41 +2,47 @@
 
 A prototype is checked before it's run: against the schema, that every screen it names is one it has, that every custom component it uses is one it has, and that the data bank has the tables it uses. One that fails doesn't open at all: the viewer lists what's wrong instead. So a prototype isn't done until the checker lists nothing.
 
-There are three parts: run the checker, fix what it says, then walk the journey for what it can't see.
+There are three parts: read what the checker says, fix it, then walk the journey for what it can't see.
 
-## 1. Run the checker
+## 1. Read what the checker says
 
 <!-- How the checker is run, and how a prototype is seen, are the only parts of
      this skill that depend on where the agent is working. They're kept to
      this section and "Seeing it", below, so they can change without the
      rest. -->
 
-There's one checker, the schema's own, and the site runs it for you. Send it the whole prototype:
+There's one checker, the schema's own, and the site runs it for you, on the prototype's draft, every time you edit it. Each edit answers with `errors`, what's wrong with the draft now, checked exactly as the viewer will check it:
 
 ```http
-POST <site>/api/check
+POST <site>/api/prototypes/<id>/draft/replace
 Authorization: Bearer <token>
 Content-Type: application/json
 
-<prototype>
+{ "old": "\"start\": \"home\"", "new": "\"start\": \"check\"" }
 ```
 
-It checks the prototype exactly as the viewer will, keeps nothing, and answers:
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "lines": 6071, "changed": { "from": 5, "to": 5 }, "errors": [] }
+```
+
+`errors` is empty when it passes. Otherwise each error says where, and what's wrong: fix them all (below), with more edits. The edit is made either way, so while there are errors you're part-way through a change, and the designer's Build page keeps showing the last change that passed. Saving the draft as a version, with `POST <site>/api/prototypes/<id>/draft/save`, checks it again, and saves nothing that doesn't pass: it answers `422`, with the errors.
 
 | Status | What it means |
 | --- | --- |
-| `200`, with `{ "errors": [] }` | It passes |
-| `422`, with `{ "errors": [...] }` | It doesn't. Each error says where, and what's wrong: fix them all (below), and send it again |
+| `200` | The edit was made. Read `errors` |
+| `422` | The edit wasn't made: what you sent can't be, such as `old` that isn't in the draft, or is in it more than once. Each error says what to do |
 | `401` | No token, or one this site didn't make, or no longer takes. Ask the designer for the link they were given, as it may have changed |
-| `413` | Too big. A prototype may be at most 5MB, mostly its custom components' images |
-| `415` | Send JSON, with `Content-Type: application/json` |
+| `413` | Too big. Keep each edit small, well under 8 KB |
 
-**The token is in the designer's link.** A designer starts a session by giving their agent a link, `https://<site>/agents.md#token=<token>`. The token is everything after `#token=`. If you haven't got a link, ask them for it, in about these words: "To check the prototype works, I need the link you were given for the prototype site. Could you paste it in?" Never ask for a token as such: the designer handles only the link.
+**The token is in the designer's link.** A designer starts a session by giving their agent a link, `https://<site>/agents.md#token=<token>&prototype=<id>`. The token is what's between `#token=` and the `&`; the prototype's id is after `&prototype=`. If you haven't got a link, ask them for it, in about these words: "To check the prototype works, I need the link you were given for the prototype site. Could you paste it in?" Never ask for a token as such: the designer handles only the link.
 
 Keep both secret. Send the token only in the `Authorization` header, and only to the site. Never say it back, even part of it, and never write the link or the token down anywhere: not in the prototype, a file, a commit, a message, a command's output you show, or your memory between sessions. A new session needs the link again. What the link is, and how a designer gets one, are the sharing skill's: the site's `/agents.md` says.
 
 
-If you can't check it, because there's no link, or the site can't be reached, say so to the designer, plainly: the prototype is written but not checked, and may not open. Never say it's done.
+If you can't reach the site, because there's no link, or it doesn't answer, say so to the designer, plainly, and stop: the prototype is on the site, and you can't change it without it. Never say it's done.
 
 Don't check by eye instead. The schema is made from the app's component library, and only the checker knows all of it.
 
@@ -44,7 +50,7 @@ Don't check by eye instead. The schema is made from the app's component library,
 
 Each error is a line: where, then what. Where is a path into the prototype, from its top: `/screens/kind/components/3/children/0/attributes/type` is the `type` attribute of the first child of the fourth component on the screen `kind`. Positions count from 0.
 
-It lists up to 100 errors at once, and stops at the first kind of problem that finds any: against the schema first, then screens that aren't there, then custom components, then the bank's tables. So fix them all, and run it again, until it lists none.
+It lists up to 100 errors at once, and stops at the first kind of problem that finds any: against the schema first, then screens that aren't there, then custom components, then the bank's tables. So fix them all, and read the errors again, until it lists none.
 
 | The error | What's usually wrong |
 | --- | --- |
@@ -81,12 +87,13 @@ The checker knows the language, not the journey. Read the prototype through as t
 - **It matches the plan,** and the design if there is one: the same screens, in the same order, with the same words.
 - **A custom component** names no address, is given nothing it doesn't need, and has a note saying it's the prototype's own.
 
-Fix what's wrong, and run the checker again: a fix can break something else.
+Fix what's wrong, and read the errors each edit answers: a fix can break something else.
 
 ## Seeing it
 
 You can't see a prototype drawn: you've checked what it says, not how it looks. The designer sees it in the viewer, which draws it as the app would.
 
-- **On the site,** once it's saved, with a link the site makes for it. The site's `/agents.md` says how to save it and make the link.
+- **On its Build page,** `<site>/build/<id>`, as you change it: each change that passes the checker appears there as you make it.
+- **With a link the site makes for it,** once it's saved as a version, for other people. The site's `/agents.md` says how.
 
 When they've seen it, ask what to change. Whatever they tell you about how it looks is something only they can see, so take their word for it over your reading of the file.

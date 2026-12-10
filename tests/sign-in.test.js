@@ -243,8 +243,9 @@ test('a sign-in link is kept only as its hash', async () => {
 
 test('the session\'s cookie doesn\'t work for the API, which takes only tokens', async () => {
   const cookie = await signIn(someone())
-  for (const path of ['/api/prototypes', '/api/check']) {
-    const response = await fetch(`${base}${path}`, { method: path === '/api/check' ? 'POST' : 'GET', headers: { Cookie: cookie, 'Content-Type': 'application/json', Origin: ORIGIN }, body: path === '/api/check' ? '{}' : undefined })
+  const draft = `/api/prototypes/p${'a'.repeat(20)}/draft`
+  for (const [method, path, body] of [['GET', '/api/prototypes'], ['GET', draft], ['POST', `${draft}/insert`, '{"after":0,"text":"x"}']]) {
+    const response = await fetch(`${base}${path}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json', Origin: ORIGIN }, body })
     assert.equal(response.status, 401, path)
   }
 })

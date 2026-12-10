@@ -6,17 +6,20 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const SCHEMA = `${ROOT}node_modules/govuk-mobile-prototype-schema/`
 const APP = `${ROOT}viewer/`
 const store = testStore()
+// The designer whose prototypes these are.
+const EMAIL = 'ada@example.gov.uk'
 let running
 let base
 let token
 
 before(async () => {
-  token = (await runToken({ STORE: store }, 'ada@example.gov.uk')).token
+  token = (await runToken({ STORE: store }, EMAIL)).token
   running = await startServer({ STORE: store })
   base = running.base
 })
@@ -131,7 +134,7 @@ test('an address written any way but the plain one is refused, before anything e
 
 test('an invitation opens the designer\'s prototype in the viewer', async () => {
   const prototype = readFileSync(`${SCHEMA}prototypes/app.json`, 'utf8')
-  const saved = await (await fetch(`${base}/api/prototypes`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: prototype })).json()
+  const saved = { id: startPrototype(store, EMAIL, prototype) }
   const made = await (await fetch(`${base}/api/prototypes/${saved.id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' })).json()
 
   const link = new URL(made.url)
@@ -163,7 +166,7 @@ test('added to a home screen, a template opens itself, named for its title', asy
 
 test('added to a home screen, a designer\'s prototype opens itself, named for it while its invitation is live', async () => {
   const prototype = JSON.parse(readFileSync(`${SCHEMA}prototypes/app.json`, 'utf8'))
-  const saved = await (await fetch(`${base}/api/prototypes`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...prototype, title: 'Bin collections' }) })).json()
+  const saved = { id: startPrototype(store, EMAIL, { ...prototype, title: 'Bin collections' }) }
   const made = await (await fetch(`${base}/api/prototypes/${saved.id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' })).json()
   const key = new URL(made.url).searchParams.get('prototype')
   const manifest = name => fetch(`${base}/viewer/manifest.webmanifest?prototype=${name}`).then(response => response.json())
@@ -207,7 +210,7 @@ function go(path, mode = 'navigate') {
 
 async function invited(title) {
   const prototype = JSON.parse(readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8'))
-  const saved = await (await fetch(`${base}/api/prototypes`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...prototype, title }) })).json()
+  const saved = { id: startPrototype(store, EMAIL, { ...prototype, title }) }
   const made = await (await fetch(`${base}/api/prototypes/${saved.id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' })).json()
   return { id: saved.id, invitation: made.invitation.id, key: new URL(made.url).searchParams.get('prototype') }
 }

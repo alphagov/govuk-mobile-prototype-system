@@ -18,8 +18,8 @@ export const MAX_CAPTION = 280
 const COMPONENT = /^\/screens\/([a-z][a-z0-9-]*)\/components\/(?:0|[1-9]\d*)(?:\/children\/(?:0|[1-9]\d*))*$/
 
 /**
- * Reads what an agent asked to show, against `prototype`, the latest
- * version: `{ screen, component, caption }`, each optional, but at least
+ * Reads what an agent asked to show, against `prototype`, its draft, as
+ * the Build page shows it: `{ screen, component, caption }`, each optional, but at least
  * one. Returns `{ show }`, with only what was given, and the screen a
  * component is on when only the component was, or `{ errors }`, each a
  * sentence an agent can act on.
@@ -39,7 +39,7 @@ export function readShow(asked, prototype) {
 
   const screens = Object.keys(prototype.screens)
   if (screen !== undefined && (typeof screen !== 'string' || !Object.hasOwn(prototype.screens, screen))) {
-    errors.push(`screen must be one of the prototype's screens, in its latest version: ${screens.join(', ')}`)
+    errors.push(`screen must be one of the prototype's screens, in its draft: ${screens.join(', ')}`)
   }
 
   let on
@@ -48,7 +48,7 @@ export function readShow(asked, prototype) {
     if (on === undefined) {
       errors.push('component must be where a component is written, as a JSON pointer, such as /screens/home/components/1/children/0')
     } else if (!isComponent(prototype, component)) {
-      errors.push(`There's no component at ${component} in the prototype's latest version`)
+      errors.push(`There's no component at ${component} in the prototype's draft`)
     } else if (screen !== undefined && on !== screen) {
       errors.push(`The component at ${component} is on the screen ${on}, not ${screen}. Send that screen, or no screen`)
     }

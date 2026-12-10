@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CHROME, launch } from '../tools/chrome.js'
 import { needs, shown } from './helpers/browsers.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const arcade = JSON.parse(readFileSync(`${ROOT}templates/arcade.json`, 'utf8'))
@@ -45,7 +46,7 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
   }
   try {
     const send = (method, path, body) => fetch(`${server.base}/api/${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body })
-    const saved = await (await send('POST', 'prototypes', invited)).json()
+    const saved = { id: startPrototype(store, 'ada@example.gov.uk', invited) }
     const made = await (await send('POST', `prototypes/${saved.id}/invitations`, '{}')).json()
     const link = made.url
     const viewer = new URL('./', link).href

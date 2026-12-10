@@ -6,6 +6,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -30,8 +31,7 @@ after(() => {
 
 /** A new prototype of Ada's: its id. */
 async function fresh() {
-  const prototype = readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8')
-  return (await (await fetch(`${base}/api/prototypes`, { method: 'POST', headers: { Authorization: `Bearer ${ada.token}`, 'Content-Type': 'application/json' }, body: prototype })).json()).id
+  return startPrototype(store, 'ada@dsit.gov.uk', readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8'))
 }
 
 /** The designer says something, from the Build page, as its script sends it: with the site's Origin and their session. */
@@ -66,6 +66,8 @@ async function listen(id) {
         text = text.slice(end + 2)
         if (block.startsWith(':')) continue
         const field = name => block.split('\n').find(line => line.startsWith(`${name}: `))?.slice(name.length + 2)
+        // The draft isn't what these are about.
+        if (field('event') === 'draft') continue
         return { event: field('event'), data: JSON.parse(field('data')) }
       }
       const { value, done } = await reader.read()
@@ -238,9 +240,8 @@ test('while the agent works on the prototype, every page hears it\'s working, un
     await page.next()
     assert.equal((await agent(page)).working, false)
 
-    // Saving, or getting it, is working on it.
-    const latest = await (await fetch(`${base}/api/prototypes/${id}`, { headers: { Authorization: `Bearer ${ada.token}` } })).text()
-    assert.equal((await fetch(`${base}/api/prototypes/${id}`, { method: 'PUT', headers: { Authorization: `Bearer ${ada.token}`, 'Content-Type': 'application/json' }, body: latest })).status, 200)
+    // Editing its draft, or getting it, is working on it.
+    assert.equal((await fetch(`${base}/api/prototypes/${id}/draft/insert`, { method: 'POST', headers: { Authorization: `Bearer ${ada.token}`, 'Content-Type': 'application/json' }, body: '{"after":0,"text":" "}' })).status, 200)
     assert.deepEqual(await agent(page), { listening: false, working: true, delivered: 0 })
 
     // Replying is done working.

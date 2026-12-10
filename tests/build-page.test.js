@@ -1,12 +1,14 @@
 // The Build page in a browser, Chrome and Firefox, as a designer uses it:
-// signed in, with their prototype open, while their agent saves a new
-// version and shows them something on it, and they talk. And as an admin
+// signed in, with their prototype open, while their agent edits its draft,
+// saves it as a new version, and shows them something on it, and they
+// talk. And as an admin
 // watches it, without talking.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHROME, launch as chrome } from '../tools/chrome.js'
 import { FIREFOX, launch as firefox } from '../tools/firefox.js'
 import { needs, shown } from './helpers/browsers.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { askForLink, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const PROTOTYPE = {
@@ -28,11 +30,6 @@ const PROTOTYPE = {
   },
 }
 
-// The version the agent saves while the designer is looking: the same
-// screens, with a new heading and a sentence under the field.
-const NEXT = structuredClone(PROTOTYPE)
-NEXT.screens.details.components[1].text = 'Tell us who you are'
-NEXT.screens.details.components.push({ type: 'text', text: 'We use your name on your licence' })
 
 const store = testStore()
 let running
@@ -67,7 +64,7 @@ const press = (page, text) => page.evaluate(`[...document.querySelectorAll('#app
 
 for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', FIREFOX, firefox]]) {
   test(`in ${browser}, a new version appears in place, and what the agent shows is outlined and said`, needs(browser, path), async () => {
-    id = (await (await api('POST', '', PROTOTYPE)).json()).id
+    id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
     const { page, close } = await launch()
     try {
       // Signed in, as a designer does, from the link's page.
@@ -86,11 +83,28 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })()`)
 
-      // The agent saves a new version: it's drawn in place, on the same
-      // screen, with what was typed.
-      assert.equal((await api('PUT', `/${id}`, NEXT)).status, 200)
-      await until(page, `document.getElementById('app').textContent.includes('Tell us who you are')`, 'the new version being drawn')
+      // The agent edits the draft: each change is drawn in place, on the
+      // same screen, with what was typed, before it's saved.
+      const edit = async (old, replacement) => assert.equal((await api('POST', `/${id}/draft/replace`, { old, new: replacement })).status, 200)
+      await edit('"level":"1"},"text":"Your details"', '"level":"1"},"text":"Tell us who you are"')
+      await until(page, `document.getElementById('app').textContent.includes('Tell us who you are')`, 'the change being drawn')
       assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'Ada Lovelace')
+      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Your agent is changing it. What\\'s on show isn\\'t saved as a version yet.'`, 'the panel saying it isn\'t saved')
+      assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Version 1, saved at /)
+
+      // Part-way through a change, the draft doesn't pass the checks: the
+      // panel says so, and the phone keeps the last change that did.
+      await edit('"name":"name"}', '"name":"name"},{"type":"txet","text":"We use your name on your licence"}')
+      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Your agent is part-way through a change. What\\'s on show is the last change that worked.'`, 'the panel saying the agent is part-way through')
+      assert.ok(await page.evaluate(`document.getElementById('app').textContent.includes('Tell us who you are') && !document.getElementById('app').textContent.includes('licence')`))
+      assert.equal(await page.evaluate(`document.getElementById('notice').hidden`), true, 'no notice that it can\'t be shown')
+      await edit('"type":"txet"', '"type":"text"')
+      await until(page, `document.getElementById('app').textContent.includes('We use your name on your licence')`, 'the finished change being drawn')
+      assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'Ada Lovelace')
+
+      // Saved, it's a new version, and the panel says so.
+      assert.equal((await api('POST', `/${id}/draft/save`)).status, 200)
+      await until(page, `document.querySelector('.viewer-build__draft').hidden`, 'the panel no longer saying it isn\'t saved')
       assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Version 2, saved at .+\. It's on show now\.$/)
 
       // The agent shows the new sentence, from the home screen.
@@ -166,7 +180,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
   })
 
   test(`in ${browser}, an admin watches the designer's Build page, and reads what's said, but has no box to talk to their agent`, needs(browser, path), async () => {
-    id = (await (await api('POST', '', PROTOTYPE)).json()).id
+    id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
     assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
     const { page, close } = await launch()
     try {

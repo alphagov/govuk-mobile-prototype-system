@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
+import { startPrototype } from './helpers/prototypes.js'
 import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -35,7 +36,7 @@ function call(method, path, token, body) {
 }
 
 async function saved(token, title = 'Hello') {
-  return (await (await call('POST', '', token, prototype(title))).json()).id
+  return startPrototype(store, { [ada]: 'ada@example.gov.uk', [grace]: 'grace@example.gov.uk' }[token], prototype(title))
 }
 
 async function invitation(token, id, asked = {}) {
@@ -91,10 +92,12 @@ test('each invitation has a key of its own', async () => {
   assert.ok(!first.includes(id) && !second.includes(id), 'the prototype\'s id isn\'t in its links')
 })
 
-test('people invited see the latest version as it\'s saved', async () => {
+test('people invited see the latest version as it\'s saved, never the draft', async () => {
   const id = await saved(ada, 'First')
   const key = keyOf((await invitation(ada, id)).url)
-  await call('PUT', `/${id}`, ada, prototype('Second'))
+  await call('POST', `/${id}/draft/replace`, ada, { old: '"title":"First"', new: '"title":"Second"' })
+  assert.equal((await (await guest(key)).json()).title, 'First')
+  assert.equal((await call('POST', `/${id}/draft/save`, ada)).status, 200)
   assert.equal((await (await guest(key)).json()).title, 'Second')
 })
 

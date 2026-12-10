@@ -5,6 +5,8 @@
  *   GET /build/<id>          goes to the viewer, opened on the prototype,
  *                            with the Build panel: /viewer/?prototype=<id>&build=on
  *   GET  /build/<id>/events     what happens to it, as Server-Sent Events
+ *   GET  /build/<id>/draft      its draft, as its agent has edited it, for
+ *                               the page to run: JSON, if it passes the checks
  *   POST /build/<id>/messages   the designer says something to their agent:
  *                               { text }, answered 201 { id }
  *
@@ -22,10 +24,16 @@
  * The events, each named, with JSON as its data:
  *
  * - `version`, `{ version, savedAt }`: the latest version, as soon as the
- *   stream opens, and each new one as it's saved. The page fetches it if
- *   it isn't the one it's showing
+ *   stream opens, and each new one as it's saved, which starts the draft
+ *   again from it
+ * - `draft`, `{ changedAt, saved, passes }`: the draft, as soon as the
+ *   stream opens, and each time it changes: when, whether it's the latest
+ *   version, as it is once a version's saved, and whether it passes the
+ *   checks. The page fetches it, if it does, and runs it, if it isn't
+ *   what it's showing. If it doesn't, the agent is part-way through a
+ *   change, and the page keeps what it's showing
  * - `show`, `{ screen, component, caption }`: what the designer's agent
- *   asked to show them (src/domain/show.js)
+ *   asked to show them, in the draft (src/domain/show.js)
  * - `message`, `{ id, from, text, at }`: something the designer or their
  *   agent said. As soon as the stream opens, what's been said so far,
  *   which a page that opens it again has already, by their ids
@@ -70,15 +78,16 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * The handler. `owns(session, id)` is whether the designer signed in with
  * that session may open the prototype with that id as their own.
  * `watch(session, id, watcher)` starts them watching it, and `say(session,
- * id, asked)` sends their message, as the use cases do. `origin()` is the
+ * id, asked)` sends their message, as the use cases do. `draft(session,
+ * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
-export function build({ owns, watch, say, origin, repeat = every }) {
+export function build({ owns, watch, say, draft, origin, repeat = every }) {
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
-    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'messages'].includes(rest)) return undefined
+    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'messages', 'draft'].includes(rest)) return undefined
     const methods = rest === 'messages' ? ['POST'] : ['GET', 'HEAD']
     if (!methods.includes(request.method)) {
       request.resume()
@@ -96,6 +105,12 @@ export function build({ owns, watch, say, origin, repeat = every }) {
       return rest === 'messages' ? NO_SUCH : undefined
     }
     if (rest === undefined) return { status: 303, headers: { Location: `/viewer/?prototype=${id}&build=on`, 'Cache-Control': 'no-store' } }
+
+    if (rest === 'draft') {
+      const body = draft(session, id)
+      if (body === undefined) return undefined
+      return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body }
+    }
 
     if (rest === 'messages') {
       const body = await readText(request, MAX_MESSAGE_BYTES, 'A message')
@@ -126,6 +141,7 @@ export function build({ owns, watch, say, origin, repeat = every }) {
         }
         message('talk', { talk: watched.talk })
         message('version', watched.latest)
+        message('draft', watched.draft)
         message('agent', watched.agent)
         for (const said of watched.messages) message('message', said)
         const stopRepeating = repeat(KEEP_ALIVE_SECONDS * 1000, () => {

@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { assertGovukPage, browser } from './helpers/browser.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
+import { saveVersion, startPrototype } from './helpers/prototypes.js'
 import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -37,8 +38,11 @@ async function designer() {
   const email = `prototyper-${++people}@dsit.gov.uk`
   const cookie = await signIn(email)
   const { token } = await runToken({ STORE: store, ORIGIN }, email)
+  emails.set(token, email)
   return { email, cookie, token }
 }
+/** Each designer's address, by their token. */
+const emails = new Map()
 
 /** A request to the API, as an agent makes it. */
 function api(method, path, token, body) {
@@ -49,16 +53,14 @@ function api(method, path, token, body) {
 
 const prototype = title => ({ version: '0', id: 'hello', title, start: 'home', screens: { home: { components: [{ type: 'text', text: title }] } } })
 
-/** Saves a new prototype, as an agent does. Returns its id. */
+/** Starts a new prototype for the designer whose token is `token`. Returns its id. */
 async function saved(token, title = 'Hello') {
-  const response = await api('POST', '', token, prototype(title))
-  assert.equal(response.status, 201)
-  return (await response.json()).id
+  return startPrototype(store, emails.get(token), prototype(title))
 }
 
-/** Saves a new version of one. */
+/** Saves a new version of one, as an agent does, through its draft. */
 async function savedAgain(token, id, title) {
-  assert.equal((await api('PUT', `/${id}`, token, prototype(title))).status, 200)
+  assert.equal((await saveVersion(running.base, token, id, prototype(title))).status, 200)
 }
 
 /** Each row of a page's first table with ids on its rows: its id, its cells' text, and its HTML. */
@@ -375,7 +377,9 @@ test('a deleted prototype leaves every list, its invitations stop working at onc
   assert.deepEqual((await (await api('GET', '', token)).json()).map(each => each.title), ['Kept'])
   for (const [method, path, body] of [
     ['GET', `/${id}`],
-    ['PUT', `/${id}`, prototype('Back again')],
+    ['GET', `/${id}/draft`],
+    ['POST', `/${id}/draft/replace`, { old: 'Deleted', new: 'Back again' }],
+    ['POST', `/${id}/draft/save`],
     ['GET', `/${id}/invitations`],
     ['POST', `/${id}/invitations`, {}],
     ['DELETE', `/${id}/invitations/${invitation}`],

@@ -1,10 +1,14 @@
 /**
  * The Build page: the viewer, on a designer's own prototype, as their agent
  * works on it. A panel beside the phone says what the agent is doing: the
- * latest version, and whether one has just been saved, and what the agent
- * is showing them. At its foot, the designer and their agent talk. Each version saved appears in place, on the same screen,
- * keeping what's been typed. The agent can open a screen, outline a
- * component on it, and say something about it, in a caption.
+ * latest version, and whether one has just been saved, whether the agent is
+ * changing it, and what the agent is showing them. At its foot, the
+ * designer and their agent talk. The phone runs the prototype's draft, as
+ * the agent edits it: each change that passes the checks appears in place,
+ * on the same screen, keeping what's been typed. One that doesn't is the
+ * agent part-way through a change, and the phone keeps the last that did.
+ * The agent can open a screen, outline a component on it, and say something
+ * about it, in a caption.
  *
  * It's on only when the server says so, in the page, which it does only to
  * the designer whose prototype it is, signed in: never on an invitation's
@@ -12,9 +16,10 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `show`, `message` and `agent`. Any other is ignored, so more can be
+ * `version`, `draft`, `show`, `message` and `agent`. Any other is ignored,
+ * so more can be
  * added. They're handled one at a time, in the order they came, so a
- * screen shown in a new version is shown once that version is.
+ * screen shown in a new draft is shown once that draft is.
  *
  * The box to talk to the agent shows only once `talk` says they may: an
  * admin, on someone else's prototype, only watches, and reads what the
@@ -91,7 +96,12 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   savedTitle.id = 'viewer-build-saved'
   const version = make('p', 'viewer-build__version')
   version.setAttribute('role', 'status')
-  saved.append(savedTitle, version)
+  // Whether the agent has changed it since, and whether what's on show is
+  // the latest change.
+  const changing = make('p', 'viewer-build__draft')
+  changing.setAttribute('role', 'status')
+  changing.hidden = true
+  saved.append(savedTitle, version, changing)
 
   const shown = make('section', 'viewer-build__section viewer-build__shown')
   shown.setAttribute('aria-labelledby', 'viewer-build-shown')
@@ -158,8 +168,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   document.body.append(outline, panel)
   document.documentElement.classList.add('viewer--build')
 
-  // The version on show, as JSON, to tell a new one from it.
+  // The draft on show, as JSON, to tell a new one from it.
   let running = JSON.stringify(prototype)
+  // The latest version's number, once it's known, to tell a new one from it.
+  let latestVersion
   // Where the component being shown is written, while it's shown.
   let pointed
   // A new version's mark, until it's no longer new.
@@ -291,21 +303,39 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       chatTitle.textContent = talk ? 'Talk to your agent' : 'The designer and their agent'
     },
 
-    /** A version has been saved, or the stream has just opened: fetched, and run if it isn't the one on show. */
-    async version(latest) {
-      const response = await fetch(`../prototypes/${id}.json`, { cache: 'no-store' })
+    /**
+     * A version has been saved, or the stream has just opened. Saving one
+     * starts the draft again from it, so a draft event follows, which runs
+     * it.
+     */
+    version(latest) {
+      const isNew = latestVersion !== undefined && latest.version !== latestVersion
+      latestVersion = latest.version
+      says(latest, isNew)
+    },
+
+    /**
+     * The draft has changed, or the stream has just opened: fetched, and
+     * run if it passes the checks and isn't the one on show. If it doesn't
+     * pass, the agent is part-way through a change, and what's on show
+     * stays.
+     */
+    async draft({ saved: isSaved, passes }) {
+      changing.hidden = isSaved
+      changing.textContent = isSaved ? ''
+        : passes ? `${who.agent} is changing it. What's on show isn't saved as a version yet.`
+          : `${who.agent} is part-way through a change. What's on show is the last change that worked.`
+      if (!passes) return
+      const response = await fetch(`/build/${id}/draft`, { cache: 'no-store' })
       if (!response.ok) {
-        connection.textContent = 'The latest version can\'t be loaded. Reload the page to try again.'
+        connection.textContent = 'The latest change can\'t be loaded. Reload the page to try again.'
         return
       }
       const next = await response.json()
-      const isNew = JSON.stringify(next) !== running
-      if (isNew) {
-        if (!(await reload(next))) return
-        running = JSON.stringify(next)
-        name.textContent = next.title
-      }
-      says(latest, isNew)
+      if (JSON.stringify(next) === running) return
+      if (!(await reload(next))) return
+      running = JSON.stringify(next)
+      name.textContent = next.title
     },
 
     /** The designer or their agent said something. */
@@ -353,11 +383,11 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     })
   }
   events.addEventListener('open', () => {
-    connection.textContent = 'Each version your agent saves appears here as it saves it.'
+    connection.textContent = 'Each change your agent makes appears here as it makes it.'
   })
   events.addEventListener('error', () => {
     connection.textContent = events.readyState === events.CLOSED
-      ? 'New versions can\'t be shown. Sign in again, then reload the page.'
+      ? 'New changes can\'t be shown. Sign in again, then reload the page.'
       : 'Reconnecting…'
   })
 }
