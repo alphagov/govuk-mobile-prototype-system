@@ -11,6 +11,7 @@ import { test, before, after } from 'node:test'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { ENGINE_FILES } from 'govuk-mobile-prototype-schema/src/files.js'
 import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
 const SCHEMA = `${ROOT}node_modules/govuk-mobile-prototype-schema/`
@@ -76,6 +77,20 @@ test('the service worker keeps exactly what the viewer loads', async () => {
   const expected = [...new Set([...[...page, ...loadedByName].map(file => new URL(file, viewer).href), ...imported])].sort()
   assert.ok(expected.length > 100, `found only ${expected.length} files`)
   assert.deepEqual(listed().sort(), expected)
+})
+
+test('the service worker keeps every file the engine says a page drawing prototypes needs', () => {
+  // ENGINE_FILES is the schema's own list, from its package's root, which the
+  // server serves at the site's root. The worker restates it, rather than
+  // importing it, as only a module worker can import, and module workers
+  // came late to some browsers, Firefox especially: see AGENTS.md. This
+  // holds the two together, so moving
+  // the schema's pin to a release that needs another file fails until the
+  // worker keeps it.
+  const kept = new Set(listed())
+  const missing = ENGINE_FILES.filter(file => !kept.has(new URL(`/${file}`, viewer).href))
+  assert.ok(ENGINE_FILES.length > 100, `ENGINE_FILES lists only ${ENGINE_FILES.length}`)
+  assert.deepEqual(missing, [], 'add these to FILES in viewer/sw.js')
 })
 
 test('the viewer\'s policy lets the sandbox\'s runtime run inline, by its hash, and no other inline script', () => {

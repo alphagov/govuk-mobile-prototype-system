@@ -187,7 +187,10 @@ The viewer is two things, kept apart by what each is for:
   custom components' sandbox (`src/adapters/sandbox.js`, and its runtime
   in `viewer/sandbox/`), and its `schema/`, `bank/`, `components/` and
   example `prototypes/`. Served at the same addresses as before, so the
-  app imports it from `../src/…`.
+  app imports it from `../src/…`. `main.js` imports every component the
+  schema allows from the schema's own list, `src/adapters/components.js`,
+  so a prototype can use whatever passes its checks, and only the library's
+  frame, the phone, itself.
 - **The app is this repo's**, in `viewer/`: the page around the phone.
   Invitation links, the home screen, working offline, the looks, and the
   notes. It moved here from the schema repo's v0.5.4 on 10 December 2026,
@@ -211,9 +214,14 @@ What carries over from the schema repo, where each was decided:
   does: once its invitation is withdrawn, nothing on a phone still opens
   it. It keeps nothing from a query, such as an invitation's key, and no
   answer that says `no-store`. Network first, so a change is seen as soon
-  as there's a connection. `tests/viewer-files.test.js` fails if `FILES` isn't
-  exactly what the viewer loads, so moving a pin that adds a file to the
-  engine or the library means adding it to `FILES`.
+  as there's a connection. Its `FILES` restates the engine's own list,
+  `ENGINE_FILES`, from the schema's `src/files.js`. Only a module worker
+  could import it, and module workers came late to some browsers, Firefox
+  especially, so a phone with an older one would lose working offline,
+  without a word. Today's Chrome and Firefox both start one: once older
+  browsers don't matter, import it instead. `tests/viewer-files.test.js` fails if `FILES` leaves out any of
+  `ENGINE_FILES`, or isn't exactly what the viewer loads, so moving the
+  schema's pin to a release that needs another file means adding it.
 - **Its caches are called `viewer-` and a number,** and it touches no
   others. The number goes up when phones must drop what they kept before.
 - **The phone fills the viewer's stage, not the window.** The library's
