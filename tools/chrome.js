@@ -1,7 +1,11 @@
 // Drives the Chrome already installed, headless, over the DevTools protocol,
-// with nothing but Node's own fetch and WebSocket. Enough for
-// tools/compare.js: open a page, tap something on it, run a script in it and
-// screenshot part of it.
+// with nothing but Node's own fetch and WebSocket. Enough for the viewer's
+// tests in a browser: open a page, tap something on it, run a script in it
+// and screenshot part of it.
+//
+// A copy of the schema repo's tools/chrome.js, which its own tests and
+// tools/compare.js use, as its package doesn't carry its tools. Moved here
+// with the viewer app, on 10 December 2026.
 //
 // CHROME names the browser, if it isn't where macOS puts Google Chrome.
 

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
-import { ICONS, pixels } from '../tools/icons.js'
+import { ICONS, SHAPES, pixels } from '../tools/icons.js'
 import { ROOT } from './helpers/run.js'
 
 /** A PNG's chunks, by type: IDAT's joined, as there may be several. */
@@ -36,4 +36,15 @@ test('the built site has them where a phone asks for them', () => {
     const served = file.replace(/^site\//, '_site/')
     assert.ok(readFileSync(`${ROOT}${served}`).equals(readFileSync(`${ROOT}${file}`)), served)
   }
+})
+
+test('they\'re drawn from the viewer\'s icon\'s shapes: change tools/icons.js with viewer/icon.svg', () => {
+  const svg = readFileSync(`${ROOT}viewer/icon.svg`, 'utf8')
+  const rects = [...svg.matchAll(/<rect ([^>]*?)\/>/g)].map(([, attributes]) => Object.fromEntries([...attributes.matchAll(/([a-z-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value])))
+  assert.equal(rects.length, 3, 'a background, a phone and its home bar')
+  const [background, phone, homeBar] = rects
+  const number = rect => ({ x: Number(rect.x ?? 0), y: Number(rect.y ?? 0), width: Number(rect.width), height: Number(rect.height), radius: Number(rect.rx) })
+  assert.deepEqual({ ...number(background), fill: background.fill }, { x: 0, y: 0, width: 64, height: 64, radius: 14, fill: SHAPES.background })
+  assert.deepEqual({ ...number(phone), stroke: Number(phone['stroke-width']), colour: phone.stroke, fill: phone.fill }, { ...SHAPES.phone, colour: '#fff', fill: 'none' })
+  assert.deepEqual({ ...number(homeBar), fill: homeBar.fill }, { ...SHAPES.homeBar, fill: '#fff' })
 })

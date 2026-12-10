@@ -3,42 +3,22 @@
 // machines that run the tests for a pull request, so run it here before
 // changing viewer/sw.js. tests/service-worker.test.js holds the same rules
 // with fakes, everywhere.
+//
+// Moved here from the schema repo's tests, with the app. There, it stood in
+// a small server for this one. Here, it's this server, as `npm run serve`
+// runs it, and a designer's prototype opened through a real invitation.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
 import { CHROME, launch } from '../tools/chrome.js'
-import { viewerServer } from '../tools/serve.js'
+import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
-const arcade = JSON.parse(readFileSync('prototypes/arcade.json', 'utf8'))
+const arcade = JSON.parse(readFileSync(`${ROOT}templates/arcade.json`, 'utf8'))
 
 const invited = JSON.stringify({
   version: '0', id: 'invited', title: 'Invited', start: 'one',
   screens: { one: { components: [{ type: 'text', text: 'Only for the people invited' }] } },
 })
-
-/**
- * A server as the one in govuk-mobile-prototype-system is to the viewer: the
- * viewer's own files, and one prototype, `invited`, sent as not to be
- * stored, until it's withdrawn. `disconnect()` stops it, which is what
- * having no connection is to the browser.
- */
-async function invitingServer() {
-  const files = viewerServer()
-  let withdrawn = false
-  const server = createServer((request, response) => {
-    if (new URL(request.url, 'http://localhost').pathname !== '/prototypes/invited.json') return files.emit('request', request, response)
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
-    if (withdrawn) response.writeHead(404, headers).end('Not found\n')
-    else response.writeHead(200, headers).end(invited)
-  })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return {
-    address: `http://127.0.0.1:${server.address().port}/viewer/`,
-    withdraw: () => { withdrawn = true },
-    disconnect: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections() }),
-  }
-}
 
 /** What the page shows: its title, and what its notice says, if it has one to show. */
 const showing = page => page.evaluate(`({
@@ -52,37 +32,54 @@ const kept = page => page.evaluate(`caches.keys()
   .then(lists => lists.flat().map(request => request.url))`)
 
 test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own still can', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
-  const server = await invitingServer()
+  const store = testStore()
+  const { token } = await runToken({ STORE: store }, 'ada@example.gov.uk')
+  const server = await startServer({ STORE: store })
   const { page, close } = await launch()
+  let stopped
+  const stop = () => {
+    stopped ??= (server.stop(), server.exited)
+    return stopped
+  }
   try {
+    const send = (method, path, body) => fetch(`${server.base}/api/${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body })
+    const saved = await (await send('POST', 'prototypes', invited)).json()
+    const made = await (await send('POST', `prototypes/${saved.id}/invitations`, '{}')).json()
+    const link = made.url
+    const viewer = new URL('./', link).href
+
     // Once, for the worker to install and take the page; then again, as a
     // phone that has opened its invitation before does, with the worker
     // answering.
-    await page.open(`${server.address}?prototype=invited`)
+    await page.open(link)
     await page.evaluate(`navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller
       ?? new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })))
       .then(() => true)`)
-    await page.open(`${server.address}?prototype=invited`)
+    await page.open(link)
     assert.deepEqual(await showing(page), { title: 'Invited – Prototype viewer', notice: '' })
 
     const addresses = await kept(page)
-    assert.ok(addresses.includes(server.address), 'the viewer\'s page is kept')
-    assert.deepEqual(addresses.filter(address => address.includes('invited')), [])
+    assert.ok(addresses.includes(viewer), 'the viewer\'s page is kept')
+    const key = new URL(link).searchParams.get('prototype')
+    assert.deepEqual(addresses.filter(address => address.includes(key) || address.includes(saved.id)), [])
 
-    server.withdraw()
-    await server.disconnect()
+    // Withdrawn, then no connection: the server stops, which is what having
+    // none is to the browser.
+    await send('DELETE', `prototypes/${saved.id}/invitations/${made.invitation.id}`)
+    await stop()
 
-    await page.open(`${server.address}?prototype=invited`)
+    await page.open(link)
     const after = await showing(page)
     assert.notEqual(after.title, 'Invited – Prototype viewer')
     assert.match(after.notice, /^This prototype can't be shown:/)
     assert.doesNotMatch(await page.evaluate('document.body.innerText'), /Only for the people invited/)
 
     // One of the viewer's own, which it lists, opens with no connection.
-    await page.open(`${server.address}?prototype=arcade`)
+    await page.open(`${viewer}?prototype=arcade`)
     assert.deepEqual(await showing(page), { title: `${arcade.title} – Prototype viewer`, notice: '' })
   } finally {
     await close()
-    await server.disconnect()
+    await stop()
+    removeStore(store)
   }
 })

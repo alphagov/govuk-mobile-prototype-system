@@ -4,6 +4,9 @@
 // some things its own way, such as an SVG filter around an element that
 // scrolls, and a look must hold in it too.
 //
+// A copy of the schema repo's tools/firefox.js, moved here with the viewer
+// app, on 10 December 2026.
+//
 // FIREFOX names the browser, if it isn't where macOS puts Firefox.
 
 import { spawn } from 'node:child_process'

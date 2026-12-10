@@ -1,16 +1,18 @@
 // The viewer's service worker, viewer/sw.js, run as it is, with fakes for
 // what a browser gives it: the caches, the network and its own events.
+// Moved here from the schema repo's tests, with the app.
 //
-// It matters most where a server gives a prototype only to the people it has
-// invited, as the one in govuk-mobile-prototype-system does: once an
-// invitation is withdrawn, nothing kept on a phone may still open it.
+// It matters most as this server gives a prototype only to the people it
+// has invited: once an invitation is withdrawn, nothing kept on a phone may
+// still open it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
+import { ROOT } from './helpers/run.js'
 
 const SITE = 'https://viewer.example'
-const source = readFileSync('viewer/sw.js', 'utf8')
+const source = readFileSync(`${ROOT}viewer/sw.js`, 'utf8')
 
 /**
  * The worker, started. `caches` is what the site has kept already, as

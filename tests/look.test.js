@@ -1,13 +1,30 @@
-// A look draws the phone rougher (src/adapters/look.js, viewer/looks.css),
-// and changes nothing else: only when it's asked for, and never one it
-// doesn't know, and every press and field works in each as without one.
-import { test } from 'node:test'
+// A look draws the phone rougher (viewer/look.js, viewer/looks.css), and
+// changes nothing else: only when it's asked for, and never one it doesn't
+// know, and every press and field works in each as without one. Moved here
+// from the schema repo's tests, with the app. In a browser, each test opens
+// the viewer as this server serves it, under /preview/, which opens it for
+// any template.
+import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { LOOKS, createLook, frameStyles, lookNamed } from '../src/adapters/look.js'
+import { LOOKS, createLook, frameStyles, lookNamed } from '../viewer/look.js'
 import { CHROME, launch } from '../tools/chrome.js'
 import { FIREFOX, launch as launchFirefox } from '../tools/firefox.js'
-import { viewerServer } from '../tools/serve.js'
+import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
+
+const store = testStore()
+let running
+let viewer
+
+before(async () => {
+  running = await startServer({ STORE: store })
+  viewer = `${running.base}/preview/viewer/`
+})
+
+after(() => {
+  running.stop()
+  removeStore(store)
+})
 
 /** Just enough of a page for the adapter: its root's classes, and the elements it makes. */
 function fakeDocument() {
@@ -71,9 +88,6 @@ test('choosing a look draws it, and remembers it, so a link can share it', () =>
 })
 
 test('in a browser, each look is drawn only when asked for, and pressing, typing and choosing work in it', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
-  const server = viewerServer()
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const viewer = `http://127.0.0.1:${server.address().port}/viewer/`
   const { page, close } = await launch()
   // The screen's filter, the phone's around it, and the stage's, which fills
   // the window: a filter there is worked out over all of it, every frame.
@@ -112,26 +126,22 @@ test('in a browser, each look is drawn only when asked for, and pressing, typing
     assert.match(await page.evaluate('location.search'), /[?&]look=crayon(&|$)/)
   } finally {
     await close()
-    await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
   }
 })
 
 // The crayon look is handwritten, in a font from the viewer's own origin,
 // with its licence beside it, as the Open Font License asks.
-const FONT = 'viewer/fonts/patrick-hand.woff2'
+const FONT = `${ROOT}viewer/fonts/patrick-hand.woff2`
 
 test('crayon\'s font is the viewer\'s own, with its licence beside it', () => {
-  const css = readFileSync('viewer/looks.css', 'utf8')
+  const css = readFileSync(`${ROOT}viewer/looks.css`, 'utf8')
   assert.match(css, /src: url\("fonts\/patrick-hand\.woff2"\) format\("woff2"\)/)
   assert.equal(readFileSync(FONT).subarray(0, 4).toString('latin1'), 'wOF2')
   assert.ok(statSync(FONT).size < 40 * 1024, 'the font has grown: cut it down to Latin')
-  assert.match(readFileSync('viewer/fonts/patrick-hand-OFL.txt', 'utf8'), /SIL Open Font License, Version 1\.1/)
+  assert.match(readFileSync(`${ROOT}viewer/fonts/patrick-hand-OFL.txt`, 'utf8'), /SIL Open Font License, Version 1\.1/)
 })
 
 test('in a browser, crayon and sketch load their font and write in it, and no other look fetches it', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
-  const server = viewerServer()
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const viewer = `http://127.0.0.1:${server.address().port}/viewer/`
   const { page, close } = await launch()
   const font = () => page.evaluate(`document.fonts.ready.then(() => ({
     status: [...document.fonts].find(face => face.family.replace(/"/g, '') === 'Patrick Hand')?.status,
@@ -155,7 +165,6 @@ test('in a browser, crayon and sketch load their font and write in it, and no ot
     }
   } finally {
     await close()
-    await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
   }
 })
 
@@ -188,9 +197,6 @@ async function colourfulness(page, selector) {
 // is still recognisable. Grayscale and sketch have none. The postcode screen's green
 // Confirm postcode button, as drawn in each, once it's enabled.
 test('in a browser, crayon keeps the app\'s colours, and grayscale and sketch have none', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
-  const server = viewerServer()
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const viewer = `http://127.0.0.1:${server.address().port}/viewer/`
   const { page, close } = await launch()
   try {
     const button = async look => {
@@ -212,7 +218,6 @@ test('in a browser, crayon keeps the app\'s colours, and grayscale and sketch ha
     assert.ok(sketch < 3, `sketch's button has a chroma of ${sketch}`)
   } finally {
     await close()
-    await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
   }
 })
 
@@ -251,46 +256,39 @@ async function sharpest(page, { x, y, width, height }) {
 // browser that's installed: they draw filters their own ways.
 for (const [browser, path, start] of [['Chrome', CHROME, launch], ['Firefox', FIREFOX, launchFirefox]]) {
   test(`in ${browser}, in every look and both colour schemes, the screen stays inside the phone`, { skip: !existsSync(path) && `${browser} isn't installed` }, async () => {
-    const server = viewerServer()
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-    const viewer = `http://127.0.0.1:${server.address().port}/viewer/`
-    try {
-      for (const [width, height] of [[1472, 835], [1000, 1000], [470, 830]]) {
-        for (const scheme of ['light', 'dark']) {
-          const { page, close } = await start({ width, height, scheme })
-          try {
-            for (const look of ['', ...Object.keys(LOOKS)]) {
-              const where = `${look || 'no look'}, ${scheme}, ${width}×${height}`
-              await page.open(`${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
-              const { phone, tabs, clips } = await page.evaluate(`(() => {
-                const box = element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
-                const app = document.getElementById('app')
-                return {
-                  phone: box(app),
-                  tabs: box(document.querySelector('govuk-app-tab-bar').firstElementChild),
-                  clips: [app, app.parentElement].map(element => getComputedStyle(element).clipPath),
-                }
-              })()`)
-              // Wobbled, the screen is clipped by the viewer, as Firefox
-              // clips nothing else inside an SVG filter. Headless Firefox
-              // draws the filter as it should, so the pixels below can't
-              // show that it's needed: this does.
-              if (look === 'crayon' || look === 'sketch') {
-                assert.match(clips[0], /^inset\(0(px)? round 48px\)$/, `${where}: the screen isn't clipped to the phone`)
+    for (const [width, height] of [[1472, 835], [1000, 1000], [470, 830]]) {
+      for (const scheme of ['light', 'dark']) {
+        const { page, close } = await start({ width, height, scheme })
+        try {
+          for (const look of ['', ...Object.keys(LOOKS)]) {
+            const where = `${look || 'no look'}, ${scheme}, ${width}×${height}`
+            await page.open(`${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
+            const { phone, tabs, clips } = await page.evaluate(`(() => {
+              const box = element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
+              const app = document.getElementById('app')
+              return {
+                phone: box(app),
+                tabs: box(document.querySelector('govuk-app-tab-bar').firstElementChild),
+                clips: [app, app.parentElement].map(element => getComputedStyle(element).clipPath),
               }
-              assert.ok(phone.bottom <= height, `${where}: the screen runs past the window`)
-              assert.ok(tabs.bottom <= phone.bottom && tabs.bottom > phone.bottom - 120, `${where}: the tab bar isn't along the bottom of the screen`)
-              // Below the phone, past its bezel and wobble, is only the window.
-              const below = { x: phone.left + 24, y: phone.bottom + 24, width: phone.right - phone.left - 48, height: Math.min(40, height - phone.bottom - 24) }
-              if (below.height >= 8) assert.ok(await sharpest(page, below) < 40, `${where}: something is drawn below the phone`)
+            })()`)
+            // Wobbled, the screen is clipped by the viewer, as Firefox
+            // clips nothing else inside an SVG filter. Headless Firefox
+            // draws the filter as it should, so the pixels below can't
+            // show that it's needed: this does.
+            if (look === 'crayon' || look === 'sketch') {
+              assert.match(clips[0], /^inset\(0(px)? round 48px\)$/, `${where}: the screen isn't clipped to the phone`)
             }
-          } finally {
-            await close()
+            assert.ok(phone.bottom <= height, `${where}: the screen runs past the window`)
+            assert.ok(tabs.bottom <= phone.bottom && tabs.bottom > phone.bottom - 120, `${where}: the tab bar isn't along the bottom of the screen`)
+            // Below the phone, past its bezel and wobble, is only the window.
+            const below = { x: phone.left + 24, y: phone.bottom + 24, width: phone.right - phone.left - 48, height: Math.min(40, height - phone.bottom - 24) }
+            if (below.height >= 8) assert.ok(await sharpest(page, below) < 40, `${where}: something is drawn below the phone`)
           }
+        } finally {
+          await close()
         }
       }
-    } finally {
-      await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
     }
   })
 }
@@ -307,9 +305,6 @@ test('a custom component\'s frame is made grey in sketch, as no filter around it
 // text is the app's size. The height of an x, and of an H, in the postcode
 // screen's paragraph, in each.
 test('in a browser, crayon\'s text is as big as the app\'s', { skip: !existsSync(CHROME) && 'Chrome isn\'t installed' }, async () => {
-  const server = viewerServer()
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const viewer = `http://127.0.0.1:${server.address().port}/viewer/`
   const { page, close } = await launch()
   try {
     const measure = async look => {
@@ -328,6 +323,5 @@ test('in a browser, crayon\'s text is as big as the app\'s', { skip: !existsSync
     assert.ok(Math.abs(crayon.H - app.H) < 1, `crayon's H is ${crayon.H}px tall, against the app's ${app.H}px`)
   } finally {
     await close()
-    await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
   }
 })
