@@ -4,7 +4,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { openStore, storePath } from '../src/adapters/sqlite.js'
+import { MIGRATIONS, openStore, storePath } from '../src/adapters/sqlite.js'
 import { ROOT, removeStore, testStore } from './helpers/run.js'
 
 const name = testStore()
@@ -87,12 +87,9 @@ test('gives each token a file had before tokens had ids an id of its own, and no
   const old = testStore()
   try {
     // A file as the fourth version of the store made it, with tokens.
-    const store = openStore(storePath(old))
-    store.close()
     const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, 4).join('\n'))
     db.exec(`
-      DROP TABLE tokens;
-      CREATE TABLE tokens (hash TEXT PRIMARY KEY, designer INTEGER NOT NULL REFERENCES designers (id), label TEXT, created_at TEXT NOT NULL, withdrawn_at TEXT);
       INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
       INSERT INTO tokens VALUES ('${'a'.repeat(64)}', 1, 'First', '2026-11-30T00:00:00.000Z', NULL);
       INSERT INTO tokens VALUES ('${'b'.repeat(64)}', 1, NULL, '2026-11-30T01:00:00.000Z', '2026-11-30T02:00:00.000Z');

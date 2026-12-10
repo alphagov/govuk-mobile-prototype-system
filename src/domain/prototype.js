@@ -91,3 +91,13 @@ function measure(value) {
   }
   return { deepest, values }
 }
+
+/**
+ * Whether a prototype, as it's kept, belongs to a designer, to see and
+ * change: it's theirs, and they haven't deleted it. A deleted prototype is
+ * kept, marked, and answered everywhere as one that doesn't exist. No one
+ * signed in, `undefined`, has none.
+ */
+export function belongsTo(prototype, designer) {
+  return prototype !== undefined && designer !== undefined && prototype.designer === designer.id && !prototype.deletedAt
+}

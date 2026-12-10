@@ -243,7 +243,7 @@ Every error comes with `{ "errors": [...] }`, saying what to do.
 | Status | What it means |
 |---|---|
 | `401` | No token, one this site didn't make, or one the designer has withdrawn. Ask the designer for their link: they make a new one in their account, at `/account/` |
-| `404` | No such prototype or invitation of the designer's. Check the id |
+| `404` | No such prototype or invitation of the designer's, or one they've deleted. Check the id |
 | `405` | That address doesn't take that method. The `Allow` header lists what it does |
 | `413` | Too big. A prototype may be at most 5MB, mostly its custom components' images |
 | `415` | Send JSON, with `Content-Type: application/json` |

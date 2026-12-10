@@ -1,0 +1,248 @@
+/**
+ * The pages of a designer's prototypes, in their account. Made by the server,
+ * in the site's shell, as the rest of the account is: see pages.js.
+ *
+ *   GET  /account/prototypes/                     their prototypes, newest first
+ *   GET  /account/prototypes/<id>                 one: its versions, and its invitations
+ *   POST /account/prototypes/<id>/invitations     invites people, and shows the link, once
+ *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
+ *                                                 withdraws one, then goes back to its page
+ *   GET  /account/prototypes/<id>/delete          asks if they're sure
+ *   POST /account/prototypes/<id>/delete          deletes it, then goes to their prototypes
+ *
+ * Every one is for the designer signed in, whom account.js has found, after
+ * refusing a form from anywhere but the site. Someone else's prototype, or
+ * one that's been deleted, is answered as a page that doesn't exist.
+ *
+ * Deleting a prototype hides it, and keeps it: see `deletePrototype`.
+ */
+import { COPY_LINK_SCRIPT, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, readForm, readableDate, readableTime, successBanner, time, warning } from './pages.js'
+
+/** The fields of the form to invite people. */
+const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
+
+/**
+ * The handler, for a request and the designer signed in. `shell` is the
+ * site's shell. `invitationUrl(key)` is the link an invitation's key is sent
+ * in. `readInvitationForm(form)` reads the form to invite people, at the
+ * time it's sent. The rest are the use cases, with their ports given.
+ */
+export function prototypePages({ shell, invitationUrl, readInvitationForm, listPrototypes, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
+  const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
+  const titled = title => title ?? 'Untitled prototype'
+
+  const breadcrumbs = (...links) => html`
+    <div class="govuk-breadcrumbs">
+      <ol class="govuk-breadcrumbs__list">${links.map(([text, href]) => html`
+        <li class="govuk-breadcrumbs__list-item"><a class="govuk-breadcrumbs__link" href="${href}">${text}</a></li>`)}
+      </ol>
+    </div>`
+
+  const listPage = (designer, deleted) => {
+    const prototypes = listPrototypes(designer)
+    const gone = deleted ? deletedTitle(designer, deleted) : undefined
+    return page(200, 'Your prototypes', html`
+      ${breadcrumbs(['Your account', '/account/'])}
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          ${gone !== undefined ? successBanner(html`You have deleted <strong>${titled(gone)}</strong>.`) : ''}
+          <h1 class="govuk-heading-l">Your prototypes</h1>
+          ${prototypes.length === 0
+            ? html`<p class="govuk-body">You have not saved any prototypes yet. Your agent saves them for you: <a class="govuk-link" href="/get-started/">get started</a>.</p>`
+            : html`<p class="govuk-body">Your agent saves them for you. Open one to see its versions, and invite people to see it.</p>`}
+        </div>
+      </div>
+      ${prototypes.length === 0 ? '' : html`
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">Your prototypes</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Prototype</th>
+            <th scope="col" class="govuk-table__header">Version</th>
+            <th scope="col" class="govuk-table__header">Saved</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">${prototypes.map(prototype => html`
+          <tr class="govuk-table__row">
+            <th scope="row" class="govuk-table__header"><a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a></th>
+            <td class="govuk-table__cell">${prototype.version}</td>
+            <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
+          </tr>`)}
+        </tbody>
+      </table>`}`)
+  }
+
+  const invitationName = invitation => invitation.label ? html`for ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
+
+  const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn } = {}) => {
+    const { id, title, versions } = found
+    const { invitations } = listInvitations(designer, id)
+    const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
+    const dateError = errors.find(error => error.parts)
+    const labelError = errors.find(error => error.field === 'label')
+    const value = name => fields[name] ?? ''
+    const datePart = (part, label, width) => html`
+              <div class="govuk-date-input__item">
+                <div class="govuk-form-group">
+                  <label class="govuk-label govuk-date-input__label" for="ends-${part}">${label}</label>
+                  <input class="govuk-input govuk-date-input__input govuk-input--width-${width}${dateError?.parts.includes(part) ? ' govuk-input--error' : ''}" id="ends-${part}" name="ends-${part}" type="text" inputmode="numeric" value="${value(`ends-${part}`)}">
+                </div>
+              </div>`
+    return page(status, `${errors.length > 0 ? 'Error: ' : ''}${titled(title)}`, html`
+      ${breadcrumbs(['Your account', '/account/'], ['Your prototypes', '/account/prototypes/'])}
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`for <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
+          ${errors.length > 0 ? errorSummary(errors) : ''}
+          <h1 class="govuk-heading-l">${titled(title)}</h1>
+          <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open it</a>
+          <h2 class="govuk-heading-m">Versions</h2>
+          <p class="govuk-body">Each time your agent saves it, it's a new version. Open it to see the latest, and watch it change as your agent works on it.</p>
+        </div>
+      </div>
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">Versions</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Version</th>
+            <th scope="col" class="govuk-table__header">Title</th>
+            <th scope="col" class="govuk-table__header">Saved</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">${versions.map(version => html`
+          <tr class="govuk-table__row">
+            <th scope="row" class="govuk-table__header">${version.version}</th>
+            <td class="govuk-table__cell">${titled(version.title)}</td>
+            <td class="govuk-table__cell">${time(version.savedAt)}</td>
+          </tr>`)}
+        </tbody>
+      </table>
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          <h2 class="govuk-heading-m">Invitations</h2>
+          <p class="govuk-body">Anyone with an invitation's link can see the latest version, without an account, until it stops working or you withdraw it.</p>
+          ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
+        </div>
+      </div>
+      ${invitations.length === 0 ? '' : html`
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">Invitations</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Who it is for</th>
+            <th scope="col" class="govuk-table__header">Made</th>
+            <th scope="col" class="govuk-table__header">Stops working</th>
+            <th scope="col" class="govuk-table__header">Status</th>
+            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">${invitations.map(invitation => html`
+          <tr class="govuk-table__row" id="${invitation.id}">
+            <th scope="row" class="govuk-table__header">${invitation.label ?? 'No label'}</th>
+            <td class="govuk-table__cell">${time(invitation.createdAt)}</td>
+            <td class="govuk-table__cell">${invitation.endsAt ? time(invitation.endsAt) : 'No end date'}</td>
+            <td class="govuk-table__cell">${invitation.live ? html`<strong class="govuk-tag govuk-tag--green">Live</strong>` : html`<strong class="govuk-tag govuk-tag--grey">${invitation.withdrawnAt ? 'Withdrawn' : 'Ended'}</strong>`}</td>
+            <td class="govuk-table__cell">${invitation.live ? html`
+              <form method="post" action="/account/prototypes/${id}/invitations/${invitation.id}/withdraw" novalidate>
+                <button type="submit" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-module="govuk-button">Withdraw<span class="govuk-visually-hidden"> the invitation ${invitationName(invitation)}</span></button>
+              </form>` : ''}</td>
+          </tr>`)}
+        </tbody>
+      </table>`}
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          <h2 class="govuk-heading-m">Invite people</h2>
+          <form method="post" action="/account/prototypes/${id}/invitations" novalidate>
+            <div class="govuk-form-group${labelError ? ' govuk-form-group--error' : ''}">
+              <label class="govuk-label govuk-label--s" for="label">
+                Who is it for? (optional)
+              </label>
+              <div id="label-hint" class="govuk-hint">For example, Research, 3 December</div>
+              ${labelError ? errorMessage('label', labelError.text) : ''}
+              <input class="govuk-input${labelError ? ' govuk-input--error' : ''}" id="label" name="label" type="text" aria-describedby="label-hint${labelError ? ' label-error' : ''}" value="${value('label')}">
+            </div>
+            <div class="govuk-form-group${dateError ? ' govuk-form-group--error' : ''}">
+              <fieldset class="govuk-fieldset" role="group" aria-describedby="ends-hint${dateError ? ' ends-error' : ''}">
+                <legend class="govuk-fieldset__legend govuk-fieldset__legend--s">
+                  When should it stop working? (optional)
+                </legend>
+                <div id="ends-hint" class="govuk-hint">It works until the end of that day. For example, 27 3 2027</div>
+                ${dateError ? errorMessage('ends', dateError.text) : ''}
+                <div class="govuk-date-input" id="ends">${datePart('day', 'Day', 2)}${datePart('month', 'Month', 2)}${datePart('year', 'Year', 4)}
+                </div>
+              </fieldset>
+            </div>
+            <button type="submit" class="govuk-button" data-module="govuk-button">Make an invitation</button>
+          </form>
+          <h2 class="govuk-heading-m">Delete it</h2>
+          <p class="govuk-body"><a class="govuk-link" href="/account/prototypes/${id}/delete">Delete this prototype</a></p>
+        </div>
+      </div>`)
+  }
+
+  const newInvitation = (found, invitation, link) => page(200, 'Your invitation link', column(html`
+    <h1 class="govuk-heading-l">Your invitation link</h1>
+    <p class="govuk-body">Anyone with this link can see the latest version of <strong>${titled(found.title)}</strong>, without an account, ${invitation.endsAt ? `until the end of ${readableDate(invitation.endsAt)}, or ` : ''}until you withdraw it.</p>
+    ${linkShownOnce(link, 'Send it to the people you want to see it.')}
+    ${warning('Treat it as a secret. Anyone you send it to can send it on.')}
+    <p class="govuk-body">We will not show it again. If it reaches someone it should not, withdraw it on the prototype's page.</p>
+    <p class="govuk-body"><a class="govuk-link" href="/account/prototypes/${found.id}">Go back to ${titled(found.title)}</a></p>
+    ${COPY_LINK_SCRIPT}`))
+
+  const areYouSure = found => page(200, `Are you sure you want to delete ${titled(found.title)}?`, column(html`
+    <h1 class="govuk-heading-l">Are you sure you want to delete ${titled(found.title)}?</h1>
+    ${warning('Everyone you have invited will stop being able to see it at once.')}
+    <p class="govuk-body">It will leave your prototypes, and your agent will not be able to change it. If you need it back, ask whoever runs this site.</p>
+    <form method="post" action="/account/prototypes/${found.id}/delete" novalidate>
+      <div class="govuk-button-group">
+        <button type="submit" class="govuk-button govuk-button--warning" data-module="govuk-button">Yes, delete it</button>
+        <a class="govuk-link" href="/account/prototypes/${found.id}">No, keep it</a>
+      </div>
+    </form>`))
+
+  return async function handle(request, designer) {
+    const { pathname, searchParams } = new URL(request.url, 'http://localhost')
+    const method = request.method === 'HEAD' ? 'GET' : request.method
+    if (pathname === '/account/prototypes/') {
+      if (method !== 'GET') return onlyMethods('GET')
+      return listPage(designer, searchParams.get('deleted'))
+    }
+
+    // The prototype's page; inviting people to it; withdrawing an invitation; deleting it.
+    const [, id, tail = '', invitation] = /^\/account\/prototypes\/([^/]+)(\/invitations|\/invitations\/([^/]+)\/withdraw|\/delete)?$/.exec(pathname) ?? []
+    if (!id) return notFound()
+    const what = invitation ? 'withdraw' : tail.slice(1)
+    const allowed = { '': ['GET'], invitations: ['POST'], withdraw: ['POST'], delete: ['GET', 'POST'] }[what]
+    if (!allowed.includes(method)) return onlyMethods(...allowed)
+
+    const found = prototypeVersions(designer, id).found
+    if (!found) {
+      request.resume()
+      return notFound()
+    }
+
+    if (!what) return prototypePage(200, designer, found, { withdrawn: searchParams.get('withdrawn') })
+
+    if (what === 'delete') {
+      if (method === 'GET') return areYouSure(found)
+      request.resume()
+      deletePrototype(designer, id)
+      return goTo(`/account/prototypes/?deleted=${id}`)
+    }
+
+    if (what === 'withdraw') {
+      request.resume()
+      const result = withdraw(designer, id, invitation)
+      if (result.notFound) return notFound()
+      return goTo(`/account/prototypes/${id}?withdrawn=${invitation}`)
+    }
+
+    const form = await readForm(request)
+    if (form.refused) return form.refused
+    const fields = Object.fromEntries(INVITATION_FIELDS.map(name => [name, form.fields.get(name) ?? '']))
+    const read = readInvitationForm({ label: fields.label, day: fields['ends-day'], month: fields['ends-month'], year: fields['ends-year'] })
+    if (read.errors) return prototypePage(422, designer, found, { fields, errors: read.errors })
+    const made = invite(designer, id, read.asked)
+    return newInvitation(found, made.invitation, invitationUrl(made.key))
+  }
+}

@@ -180,12 +180,11 @@ Each step is one pull request, reviewed before the next.
    checks. Done. Designers make their own tokens, in their account, and
    `npm run token` stays, for whoever runs the site.
 4. Designers signing in, and private prototypes. Under way: designers sign
-   in with a link by email, and make and withdraw their agents' links in
-   their account. Next, they see and manage their prototypes and
-   invitations there.
-   Then admins see everyone's.
-5. Invitations: making, opening and withdrawing them. Done, through the API,
-   until designers can sign in to the site.
+   in with a link by email, make and withdraw their agents' links in their
+   account, and see their prototypes there, invite people to them, and
+   delete them. Next, admins see everyone's, and can restore one deleted.
+5. Invitations: making, opening and withdrawing them. Done, through the API
+   and in a designer's account.
 6. The site: getting started, building, templates. Done, with templates of
    its own in `templates/`; getting started stays thin until
    it's agreed how this sits with the component library's HTML starter.

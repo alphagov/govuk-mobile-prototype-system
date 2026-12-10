@@ -82,17 +82,19 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, and whether one is theirs; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, and showing the designer something on it |
+| `src/domain/` | What a prototype must be to be kept, what its id is, and whose it is; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page. Pure |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether one is theirs, seeing each one's versions, and deleting one; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, and showing the designer something on it |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
-| `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Made by the server, in the site's shell, with every value escaped. Refuses a form from anywhere but the site |
+| `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
+| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: each one's versions, inviting people and withdrawing invitations, and deleting it |
+| `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, and its stream of events, for the prototype's designer alone |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
@@ -123,7 +125,8 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
   using, or guess one.
 - **Every save is a new version.** Nothing is overwritten.
 - **Someone else's prototype is answered as one that doesn't exist**, so
-  nobody can find out which ids are in use.
+  nobody can find out which ids are in use. So is one its designer has
+  deleted, in their account.
 - **What's wrong comes back as `{ errors: [...] }`**, sentences an agent can
   act on.
 - **A prototype is kept exactly as it was sent**, after being checked.
@@ -185,8 +188,30 @@ subdomains. `src/adapters/account.js` lists its addresses.
   place. No templating package: `html` in `account.js` escapes every value
   it puts in a page.
 
-Later, a signed-in designer will see their prototypes and invitations, in
-their account.
+## Your prototypes
+
+A signed-in designer sees their prototypes in their account, at
+`/account/prototypes/`, newest first. Each has a page of its own, at
+`/account/prototypes/<id>`, with its versions, newest first, and a button
+to open it on its Build page, at `/build/<id>`.
+
+- **Inviting people** uses the same use cases as the API, in
+  `src/use-cases/invitations.js`. The form asks who it's for, and the day it
+  stops working, with GOV.UK's date input, both optional. An invitation ends
+  at the end of that day, in London: 11:59pm, as GOV.UK writes it. The link
+  is shown once, as an agent's link is.
+- **Deleting a prototype asks first**, on a page of its own, then hides it,
+  and keeps it: `prototypes.deleted_at` marks it. A deleted prototype leaves
+  every list, its invitations stop working at once, and the API and the
+  site answer it as one that doesn't exist. Nothing of it is removed, so it
+  can be restored. Whose a prototype is, and whether it's deleted, is one
+  rule, `belongsTo` in `src/domain/prototype.js`, which `isTheirs` in
+  `src/use-cases/prototypes.js` asks, for every use case, the viewer's gate
+  and the Build page. So deleting one closes the viewer, the prototype it
+  loads and the Build page to its designer too, and ends any Build page's
+  stream of events open on it at once.
+- **Someone else's prototype is answered as one that doesn't exist**, on
+  every page, as in the API.
 
 ## Agents' links
 
