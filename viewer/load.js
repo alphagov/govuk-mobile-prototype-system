@@ -1,5 +1,3 @@
-import { SCHEMA_FILES } from '../domain/check.js'
-
 /**
  * Loads a prototype by its id, from the prototypes the viewer is served with.
  * `fetch` is the browser's, or a fake one in a test.
@@ -25,13 +23,13 @@ export async function loadTable(fetch, name) {
   return response.json()
 }
 
-// The schema's files and the bank's tables are the domain's, so a node
-// caller finds them without this, the browser's loader.
-export { SCHEMA_FILES, TABLES } from '../domain/check.js'
-
-/** Loads the schema's files, parsed. */
-export async function loadSchemas(fetch) {
-  return Promise.all(SCHEMA_FILES.map(async name => {
+/**
+ * Loads the schema's files, parsed: `names`, the engine's SCHEMA_FILES,
+ * which main.js gives it. So nothing here imports the engine, and this runs
+ * in node, for its tests, as well as in the browser.
+ */
+export async function loadSchemas(fetch, names) {
+  return Promise.all(names.map(async name => {
     const response = await fetch(`../schema/0/${name}.schema.json`)
     if (!response.ok) throw new Error(`Couldn't load the schema's ${name}.schema.json`)
     return response.json()

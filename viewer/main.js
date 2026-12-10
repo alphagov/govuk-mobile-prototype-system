@@ -1,6 +1,12 @@
 // The composition root: the one place the viewer is wired together. It loads
 // a prototype, and runs it through the journey, drawn in the phone by the
 // component library.
+//
+// The engine is the schema's: its checks, its journey, and drawing screens
+// with the library, from the schema's package, which the server serves at
+// /src/, /schema/, /bank/ and /components/, as it was before the app moved
+// here. This file is the only one of the app's that imports it. The app's
+// own modules are beside it.
 
 import '../node_modules/govuk-mobile-prototype-components/src/frame/frame.js'
 import '../node_modules/govuk-mobile-prototype-components/src/components/screen/screen.js'
@@ -43,16 +49,16 @@ import '../node_modules/govuk-mobile-prototype-components/src/components/text-fi
 import '../components/chat-remembered/chat-remembered.js'
 import '../components/chat-saved-details/chat-saved-details.js'
 
-import { createChecker } from '../src/domain/check.js'
+import { SCHEMA_FILES, createChecker } from '../src/domain/check.js'
 import { openPrototype } from '../src/use-cases/open-prototype.js'
 import { runJourney } from '../src/use-cases/run-journey.js'
-import { loadPrototype, loadSchemas, loadTable } from '../src/adapters/load.js'
 import { createSandbox } from '../src/adapters/sandbox.js'
 import { createDisplay } from '../src/adapters/dom.js'
-import { createNotes } from '../src/adapters/notes.js'
-import { onShake } from '../src/adapters/shake.js'
-import { createLook, frameStyles } from '../src/adapters/look.js'
 import { hasNotes } from '../src/domain/journey.js'
+import { loadPrototype, loadSchemas, loadTable } from './load.js'
+import { createNotes } from './notes.js'
+import { onShake } from './shake.js'
+import { createLook, frameStyles } from './look.js'
 
 const notice = document.getElementById('notice')
 
@@ -62,7 +68,7 @@ function leave(url) {
   notice.hidden = false
 }
 
-const { validate, validateTable } = createChecker(await loadSchemas(fetch))
+const { validate, validateTable } = createChecker(await loadSchemas(fetch, SCHEMA_FILES))
 
 const id = new URLSearchParams(location.search).get('prototype') ?? 'app'
 const { prototype, tables, errors } = await openPrototype(id, {

@@ -1,4 +1,4 @@
-/* Lower-fidelity looks for the phone's screen (src/adapters/look.js): the
+/* Lower-fidelity looks for the phone's screen (look.js): the
    same screens, drawn rougher, so an early idea doesn't look finished.
 
    Not in the viewer's cascade layer, unlike viewer.css: a look reaches
