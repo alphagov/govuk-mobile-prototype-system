@@ -111,6 +111,32 @@ test('gives each token a file had before tokens had ids an id of its own, and no
   }
 })
 
+test('a token used before its first use was kept has its last use as its first, and no prototype', () => {
+  const old = testStore()
+  try {
+    const before = MIGRATIONS.length - 1
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO tokens (hash, designer, label, created_at, id, last_used_at) VALUES ('${'a'.repeat(64)}', 1, 'Used', '2026-11-30T00:00:00.000Z', 't00000000000000000001', '2026-12-01T00:00:00.000Z');
+      INSERT INTO tokens (hash, designer, label, created_at, id) VALUES ('${'b'.repeat(64)}', 1, 'Unused', '2026-11-30T00:00:00.000Z', 't00000000000000000002');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    assert.deepEqual(updated.designerForToken('a'.repeat(64)).firstUsedAt, '2026-12-01T00:00:00.000Z')
+    assert.deepEqual(updated.designerForToken('b'.repeat(64)).firstUsedAt, null)
+    const file = new DatabaseSync(storePath(old))
+    assert.deepEqual(file.prepare('SELECT prototype FROM tokens').all().map(({ prototype }) => prototype), [null, null])
+    file.close()
+    updated.close()
+  } finally {
+    removeStore(old)
+  }
+})
+
 test('no two tokens can have the same id', () => {
   const store = openStore(storePath(name))
   const designer = store.designerByEmail('kept@example.gov.uk')

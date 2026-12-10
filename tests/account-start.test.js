@@ -136,6 +136,77 @@ test('the link\'s page has a button to copy it, and one to open the Build page',
   assert.match(page, new RegExp(`<a class="govuk-link" href="/account/prototypes/${id}">Go to Check a vehicle</a>`))
 })
 
+test('the link\'s page has a place to say whether the agent has connected, filled by a script and a stylesheet from files, and keeps its button to the Build page, for a browser without the script', async () => {
+  const cookie = await designer()
+  const { page, id } = await start(cookie, { template: 'empty-screen', title: 'Waited for' })
+  assert.ok(page.includes(`<div class="app-waiting" id="agent-waiting" data-asks="/account/prototypes/${id}/agent" data-goes-to="/build/${id}">`))
+  assert.match(page, /<p class="govuk-body app-waiting__status" id="agent-status" aria-live="polite"><\/p>/)
+  assert.match(page, /<script type="module" src="\/assets\/wait-for-agent\.js"><\/script>/)
+  assert.match(page, /<link rel="stylesheet" href="\/assets\/wait-for-agent\.css">/)
+  assert.ok(page.indexOf('id="agent-waiting"') > page.indexOf('id="link"'), 'it comes after the link')
+  assert.match(page, new RegExp(`<a href="/build/${id}" role="button"[^>]*>Open the Build page</a>`))
+  for (const [file, type] of [['wait-for-agent.js', 'text/javascript'], ['wait-for-agent.css', 'text/css']]) {
+    const served = await get(`/assets/${file}`)
+    assert.equal(served.status, 200, file)
+    assert.equal(served.headers.get('content-type').split(';')[0], type, file)
+  }
+})
+
+test('whether the agent has connected: not until it first asks the API something with its link\'s token, and then it has', async () => {
+  const cookie = await designer()
+  const { token, id } = await start(cookie, { template: 'empty-screen', title: 'Connecting' })
+  const asked = () => get(`/account/prototypes/${id}/agent`, { cookie })
+
+  const before = await asked()
+  assert.equal(before.status, 200)
+  assert.equal(before.headers.get('content-type'), 'application/json')
+  assert.equal(before.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await before.json(), { connected: false })
+
+  // Reading the instructions isn't connecting: the token is after the #, so it's never sent.
+  assert.equal((await fetch(`${running.base}/agents.md`)).status, 200)
+  // Nor is another of the designer's links being used.
+  const { token: other } = await runToken({ STORE: store, ORIGIN }, `starter-${people}@dsit.gov.uk`)
+  assert.equal((await api(`/${id}`, other)).status, 200)
+  assert.deepEqual(await (await asked()).json(), { connected: false })
+
+  assert.equal((await api(`/${id}`, token)).status, 200)
+  assert.deepEqual(await (await asked()).json(), { connected: true })
+})
+
+test('it records when the token was first used, once, and the agent stays connected', async () => {
+  const cookie = await designer()
+  const { token, id } = await start(cookie, { template: 'empty-screen', title: 'First use' })
+  const firstUse = () => {
+    const file = db()
+    const { firstUsedAt } = file.prepare('SELECT first_used_at AS firstUsedAt FROM tokens WHERE hash = ?').get(hashOf(token))
+    file.close()
+    return firstUsedAt
+  }
+  assert.equal(firstUse(), null)
+  await api('', token)
+  const first = firstUse()
+  assert.ok(Math.abs(Date.parse(first) - Date.now()) < 60_000)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  await api('', token)
+  assert.equal(firstUse(), first)
+  assert.deepEqual(await (await get(`/account/prototypes/${id}/agent`, { cookie })).json(), { connected: true })
+})
+
+test('whether an agent has connected is for the prototype\'s designer alone: anyone else is not found, signed out goes to sign in, and only GET asks', async () => {
+  const cookie = await designer()
+  const { id } = await start(cookie, { template: 'empty-screen', title: 'Mine alone' })
+  const someoneElse = await designer()
+  assert.equal((await get(`/account/prototypes/${id}/agent`, { cookie: someoneElse })).status, 404)
+  assert.equal((await get('/account/prototypes/pnosuchprototypeatall2/agent', { cookie })).status, 404)
+  const signedOut = await get(`/account/prototypes/${id}/agent`)
+  assert.equal(signedOut.status, 303)
+  assert.equal(signedOut.headers.get('location'), '/sign-in/')
+  const posted = await send(`/account/prototypes/${id}/agent`, {}, { cookie })
+  assert.equal(posted.status, 405)
+  assert.equal(posted.headers.get('allow'), 'GET')
+})
+
 test('a title is shown as text, never as HTML, and saved as it was typed', async () => {
   const cookie = await designer()
   const title = 'Fish & <chips> "now"'

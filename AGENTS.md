@@ -111,6 +111,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
 | `site/account/shell.njk` | The shell the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, and never served itself |
 | `site/assets/copy-link.js` | The button that copies a new link for an agent, on the page that shows it: a file, as no script may be inline |
+| `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
 | `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Copies of the schema repo's |
@@ -286,6 +287,17 @@ token after `#token=`, made by the same use case and `linkFor` as
   for their agent: a new token, labelled with the title, and the
   prototype's id, `/agents.md#token=<token>&prototype=<id>`. The agent
   works on that prototype, as `site/agents.md` and the skills say.
+- **That page waits for the agent to connect,** and goes to the Build page
+  by itself when it does. Connecting is the agent's first request to the
+  API with the link's token: reading `/agents.md` can't be, as the token is
+  after the `#`. So the instructions tell an agent to get the prototype
+  straight away. Each token's first use is kept, once, as its last use is
+  only kept once a minute, and a token made this way names its prototype.
+  `/assets/wait-for-agent.js` asks `/account/prototypes/<id>/agent` every
+  two seconds, which answers `{ "connected": … }`, never cached, to whoever
+  may open the prototype's page, by `mayOpen`. It says what's happening in a live region,
+  so a screen reader hears it, and stops after 10 minutes, saying what to
+  do. Without the script, the page's button goes to the Build page.
 - **The token is a designer's token like any other.** It can change every
   prototype of theirs, not only the one its link names. Whether to make it
   reach only that one is David's decision: see PLAN.md. `npm run token --
@@ -671,8 +683,9 @@ the backup, against the server as `npm run serve` runs it.
   real edge cases. Integration tests only where a cross-layer interaction is
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
-  `tests/components.test.js` and `tests/build-page.test.js` drive the
-  installed Chrome, and Firefox for the looks and the Build page, against
+  `tests/components.test.js`, `tests/build-page.test.js` and
+  `tests/wait-for-agent.test.js` drive the installed Chrome, and Firefox
+  for the looks, the Build page and waiting for an agent, against
   the server as it's really run. They're skipped where a browser isn't
   installed, except in CI, which installs both and fails without them. Run
   them here before changing `viewer/`.
