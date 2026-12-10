@@ -15,8 +15,8 @@ distribution, and the umbrella that ties the other parts together:
 | Repo | What it is |
 |---|---|
 | [govuk-mobile-prototype-components](https://github.com/alphagov/govuk-mobile-prototype-components) | The components every screen is drawn with |
-| [govuk-mobile-prototype-schema](https://github.com/alphagov/govuk-mobile-prototype-schema) | The language a prototype is written in, as JSON, and the viewer that runs it |
-| **govuk-mobile-prototype-system** | Where designers start, save, publish and share prototypes, and where they're viewed |
+| [govuk-mobile-prototype-schema](https://github.com/alphagov/govuk-mobile-prototype-schema) | The language a prototype is written in, as JSON, and the engine that runs it |
+| **govuk-mobile-prototype-system** | Where designers start, save, publish and share prototypes, and the viewer they're viewed in |
 
 A prototype is schema JSON. That replaces the HTML starter in the kit's
 original plan (`app-prototyping-system/docs/plan.md`): a prototype is data,
@@ -50,7 +50,7 @@ so a template is a file to copy, and publishing one is uploading one file.
    prototype, such as one for their team and one for a research session. Each
    can be given an end date, and withdrawn at any time. Anyone with a live
    link can view the prototype, with no account.
-6. **The viewer**: the schema repo's PWA, served by this one, showing
+6. **The viewer**: a PWA, this repo's, running the schema's engine, showing
    prototypes only to their designer and to people holding a live invitation.
 
 ### A designer's journey
@@ -122,10 +122,17 @@ It's behind a port, so it can change if hosting requires it.
 | `src/adapters/` | HTTP, SQLite, email, the clock and randomness, and serving the viewer and site |
 | `src/main.js` | The composition root, where the adapters are made and handed to the use cases |
 
-**The viewer is reused, not copied.** The schema repo is installed at a
-pinned tag, as it pins the components. Its viewer loads
-`../prototypes/<id>.json`, so the server answers that path, after checking
-access, and the viewer runs unchanged.
+**The viewer app is this repo's; its engine is the schema's.** The schema
+repo is installed at a pinned tag, as it pins the components. Its engine,
+the checks, the journey and drawing screens, is served from its package, and
+never copied. The app around it, in `viewer/`, the page, notes, looks, home
+screen and offline support, moved here from the schema repo on 10 December
+2026, as David decided. This site shapes the app: invitation links, the
+home screen, the looks, and next a Build page where a designer watches
+their agent's changes. Every change to it had needed a schema release and a
+pin moved here, five on 9 December alone, none of them changing the
+language. The viewer loads `../prototypes/<id>.json`, so the server answers
+that path, after checking access.
 
 ## Security
 
@@ -167,7 +174,8 @@ Each step is one pull request, reviewed before the next.
 1. The server skeleton: serving static files with the security headers,
    tests, CI.
 2. The viewer served from the pinned schema package, showing a template.
-   Done, with the schema's v0.1.0 pinned.
+   Done, with the schema's v0.1.0 pinned. Its app moved here from v0.5.4,
+   leaving the engine in the package.
 3. Saving: the API, versions, SQLite, and checking with the schema's own
    checks. Done. Tokens are made by `npm run token` until designers can
    sign in.

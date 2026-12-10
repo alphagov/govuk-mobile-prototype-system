@@ -5,8 +5,8 @@ template, build with an AI agent, save it, and share it with an invitation
 link. It opens in a browser and looks and behaves like the app.
 
 Prototypes are written in the
-[GOV.UK app prototype schema](https://github.com/alphagov/govuk-mobile-prototype-schema)
-and drawn with the
+[GOV.UK app prototype schema](https://github.com/alphagov/govuk-mobile-prototype-schema),
+run by its engine in this repo's viewer, and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
 So far it's a site with templates and instructions for agents, an API that
