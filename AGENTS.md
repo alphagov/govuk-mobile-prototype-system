@@ -345,8 +345,9 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   only names it, so its value is never in Terraform or its state. ECS gives
   it to the server as `NOTIFY_API_KEY`, and the execution role may read that
   one parameter. Its default key needs no `kms:Decrypt`. The template's id
-  is `notify_template_id` in `infra/variables.tf`: until it's set, the key
-  isn't given, and signing in says it isn't available yet.
+  is `notify_template_id` in `infra/variables.tf`: without it, the key
+  isn't given, and signing in says it isn't available yet. It's been set,
+  and signing in on, since 10 December.
 - **Tagged as the account's other resources are**: `Product`, `Service`,
   `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
@@ -369,7 +370,7 @@ service uses, and any role it makes is held to a permissions boundary, so it
 can't make one more powerful than the service needs. Both are in
 `infra/bootstrap/github.tf`.
 
-**To switch signing in on**, in this order:
+**To switch signing in on**, as was done on 10 December, in this order:
 
 1. Make a GOV.UK Notify service, and in it an email template, from
    `docs/sign-in-email.md`.
