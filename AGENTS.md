@@ -82,8 +82,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, and whose it is; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether one is theirs, seeing each one's versions, and deleting one; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, and showing the designer something on it |
+| `src/domain/` | What a prototype must be to be kept, what its id is, and whose it is; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether one is theirs, seeing each one's versions, and deleting one; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: each one's versions, inviting people and withdrawing invitations, and deleting it |
@@ -91,8 +91,9 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, and its stream of events, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, and where the designer's messages are sent, for the prototype's designer alone |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
+| `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
@@ -155,6 +156,11 @@ header, never a cookie. `src/adapters/api.js` lists its addresses.
   characters. It's checked against the latest version, and nothing is
   kept. It answers how many Build pages are open, so the agent knows
   whether anyone saw it.
+- **An agent talks with the designer** on the Build page, at
+  `/api/prototypes/<id>/messages`: it sends plain text with `POST`, and
+  hears what the designer says with `GET`, which waits up to 50 seconds
+  for something new, so an agent asks once a minute at most while nobody
+  speaks. The `prototype-live` skill teaches an agent to.
 
 ## Signing in
 
@@ -259,8 +265,8 @@ lists its addresses.
   nothing on the device opens it.
 - **What happens comes as Server-Sent Events**, from `/build/<id>/events`,
   each named, with JSON: `version`, as soon as it opens and on each save,
-  and `show`. A page ignores any it doesn't know, so more can be added, such
-  as a conversation with the agent, which will have its room in the panel.
+  `show`, `message` and `listening`. A page ignores any it doesn't know,
+  so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
   again, so a designer who signs out hears nothing more.
@@ -275,6 +281,26 @@ lists its addresses.
   until the next one, or the designer dismisses it. To find a component,
   the viewer marks each one it draws with where it's written,
   `data-viewer-at`, on the Build page alone.
+- **The designer and their agent talk in the panel.** The designer's
+  messages are sent with `fetch`, to `/build/<id>/messages`, which needs
+  an `Origin` equal to `ORIGIN`, checked first, and then their session, as
+  the account's forms do. `fetch` states the page's `Origin` whatever its
+  referrer policy, so the viewer's `no-referrer` stays. Messages are drawn
+  as text, never HTML.
+- **A conversation is held in memory, and not kept.** The last 200
+  messages on each prototype, until the server stops. A page opened later
+  is sent them. Keeping them would make them a designer's data, to follow
+  their prototype, and nothing needs it yet. Ids are numbers that only go
+  up, from the clock, so an agent's `after` still works across a restart.
+  Deleting the prototype forgets its conversation, and answers an agent
+  waiting for a message with a `404`, as for any prototype not theirs.
+- **Messages are capped**: 2,000 characters each, 10 a minute from the
+  designer and 30 from the agent, on each prototype, and three agents
+  waiting at once. Each is refused with a sentence saying what to do.
+- **The page says whether the agent is listening**: while it's waiting
+  for a message, and for 10 seconds after each, so the moment between
+  one wait and the next doesn't count. Stopping the server answers every
+  agent waiting, with nothing.
 - **On a window as narrow as a phone's,** it's just the viewer.
 
 ## The viewer
@@ -442,9 +468,10 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   as `//viewer/preview/viewer/`, could pass the viewer's gate as one page and
   be served as another. Every address the site has is written that way.
 - **One task, so one server writes the store,** and holds who's watching each
-  prototype on the Build page, in its memory. The old task stops before the
-  new one starts, so each deploy is a short outage. Don't run more than one
-  without moving the store off SQLite, and who's watching out of memory.
+  prototype on the Build page, and its conversation, in its memory. The old
+  task stops before the new one starts, so each deploy is a short outage,
+  and ends every conversation. Don't run more than one without moving the
+  store off SQLite, and who's watching and conversations out of memory.
 - **The store is on EFS**, at `/app/data`. Every night a task of its own runs
   `npm run backup -- nightly.db`, and AWS Backup keeps a daily copy of the
   whole file system for 35 days.
@@ -527,6 +554,9 @@ the backup, against the server as `npm run serve` runs it.
 
 - **Everything a designer or an agent sends is untrusted.** Cap its size,
   then check its shape. Never assume valid JSON is the right shape.
+- **What a designer and their agent say is theirs.** It's never logged,
+  and goes only to the designer's own Build pages and the agent with their
+  token.
 - **Every response carries a strict Content Security Policy**, set in one
   place no handler can bypass. No `unsafe-inline`, no inline script or style.
   The one inline script allowed is GOV.UK Frontend's, by the hash its

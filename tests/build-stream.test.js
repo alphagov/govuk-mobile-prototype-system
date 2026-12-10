@@ -60,21 +60,26 @@ test('a quiet stream is sent a comment every 25 seconds, and ends once its desig
   assert.ok(waited > 20, `a comment came after only ${waited} seconds`)
 
   // The one whose designer signed out is ended, at the same moment, having
-  // been sent nothing more than the version it opened with.
+  // been sent nothing more than what it opened with.
   const { text, ended } = await Promise.race([left.read, new Promise(resolve => setTimeout(() => resolve({ ended: false }), 2000))])
   assert.equal(ended, true, 'the stream of a designer who signed out wasn\'t ended')
-  assert.match(text, /^event: version\ndata: \{"version":1,"savedAt":"[^"]+"\}\n\n$/)
+  assert.match(text, /^event: version\ndata: \{"version":1,"savedAt":"[^"]+"\}\n\nevent: listening\ndata: \{"listening":false\}\n\n$/)
   staying.close()
 })
 
-test('stopping the server ends every stream, and it stops cleanly, at once', async () => {
+test('stopping the server ends every stream, answers every agent waiting, and it stops cleanly, at once', async () => {
   // Another server, on the same store, to stop.
   const stopping = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   const stream = await listen(await signIn(stopping, 'ada@dsit.gov.uk'), stopping)
+  const waiting = fetch(`${stopping.base}/api/prototypes/${id}/messages?wait=50`, { headers: { Authorization: `Bearer ${token}` } })
+  await new Promise(resolve => setTimeout(resolve, 200))
   const started = Date.now()
   stopping.signal('SIGTERM')
   const { code, output } = await stopping.exited
   assert.equal(code, 0, output)
   assert.ok(Date.now() - started < 5000, `it took ${Date.now() - started}ms to stop`)
   assert.equal((await stream.read).ended, true)
+  const answer = await waiting
+  assert.equal(answer.status, 200)
+  assert.deepEqual((await answer.json()).messages, [])
 })

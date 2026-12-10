@@ -212,6 +212,8 @@ test('a stream of events opens with the latest version, and hears each one saved
     assert.equal(first.event, 'version')
     assert.equal(first.data.version, 1)
     assert.match(first.data.savedAt, /^\d{4}-\d\d-\d\dT/)
+    // Then whether the designer's agent is listening, and nothing said yet.
+    assert.deepEqual(await within(5, stream.next()), { event: 'listening', data: { listening: false } })
 
     const saved = await (await api(ada, 'PUT', `/api/prototypes/${id}`, JSON.stringify({ ...PROTOTYPE, title: 'Your details, again' }))).json()
     const next = await within(5, stream.next())
@@ -230,8 +232,10 @@ test('what an agent shows reaches every page open on the prototype, and it hears
   const first = await listen(ada)
   const second = await listen(ada)
   try {
-    await within(5, first.next())
-    await within(5, second.next())
+    for (const stream of [first, second]) {
+      assert.equal((await within(5, stream.next())).event, 'version')
+      assert.equal((await within(5, stream.next())).event, 'listening')
+    }
     const response = await showing(ada, { component: '/screens/home/components/1/children/0', caption: '  Look at this  ' })
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('cache-control'), 'no-store')

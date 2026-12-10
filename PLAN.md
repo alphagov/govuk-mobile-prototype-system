@@ -194,9 +194,11 @@ Each step is one pull request, reviewed before the next.
 8. Hosting it somewhere real. Ready to host: an image, a health check, a
    clean stop and backups. Where, and at what address, is still open.
 9. The Build page: a designer's prototype, in the viewer, changing as their
-   agent saves it, with what the agent shows them. Built. Next, a
-   conversation with the agent on the page, and a skill for running a
-   build session through it.
+   agent saves it, with what the agent shows them, and a conversation with
+   the agent beside it. Built, with the prototype-live skill, which runs a
+   build session through it. The conversation is held in memory, as who's
+   watching is: whether to keep it, with the designer's prototype, is
+   still open.
 
 ## Open questions
 

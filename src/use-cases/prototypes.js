@@ -73,13 +73,15 @@ export function prototypeVersions(designer, id, { store }) {
  * Deletes one of the designer's prototypes. It's hidden, not removed: it
  * leaves every list, its invitations stop working at once, and it's answered
  * everywhere as one that doesn't exist. A Build page open on it stops
- * hearing anything at once. Every version and invitation of it is kept, so
+ * hearing anything at once, its conversation is forgotten, and an agent
+ * waiting for a message about it is told it doesn't exist. Every version and invitation of it is kept, so
  * it can be restored. Returns `{ deleted }`, its id.
  */
-export function deletePrototype(designer, id, { store, now, watching }) {
+export function deletePrototype(designer, id, { store, now, watching, conversations }) {
   if (!isTheirs(designer, id, store)) return { notFound: true }
   store.deletePrototype(id, now())
   watching.end(id)
+  conversations.end(id)
   return { deleted: id }
 }
 

@@ -79,6 +79,8 @@ To change a prototype they already have, start from their file as it is.
 
 Once it passes the checker, save it to the site, and give the designer its Build page, `<site>/build/<the id the site gave it>`: `<site>/agents.md` says how. They sign in, and see the prototype in the viewer, as it is, with each version you save appearing as you save it. So from then on, save each change once it passes the checker, and they'll see it happen.
 
+If they want to work on it together there, telling you what to change as they watch, use the prototype-live skill, at `<site>/skills/prototype-live/SKILL.md`.
+
 ## 4. Write the screens
 
 Read the reference for each thing the journey needs, and not the others:
