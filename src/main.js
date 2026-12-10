@@ -3,8 +3,8 @@
  * only place that reads its settings.
  *
  * `npm start` runs it under Node's permission model, allowed to read only
- * `src/`, the built site in `_site/`, `templates/`, and the schema's and
- * component library's packages, to
+ * `src/`, the built site in `_site/`, `templates/`, the viewer app in
+ * `viewer/`, and the schema's and component library's packages, to
  * write nothing, and to use the network. SQLite isn't
  * held by the permission model, so the store keeps itself to its one file in
  * `data/`: see src/adapters/sqlite.js.
@@ -112,6 +112,7 @@ const titleOf = name => {
 
 const theViewer = await viewer({
   titleOf,
+  app: fileURLToPath(new URL('../viewer', import.meta.url)),
   opens: name => INVITATION_KEY.test(name) && prototypeForKey(name, ports) !== undefined,
   schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
