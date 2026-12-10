@@ -3,13 +3,15 @@
 // tests in a browser: open a page, tap something on it, run a script in it
 // and screenshot part of it.
 //
-// A copy of the schema repo's tools/chrome.js, which its own tests and
-// tools/compare.js use, as its package doesn't carry its tools. Moved here
-// with the viewer app, on 10 December 2026.
+// Began as a copy of the schema repo's tools/chrome.js, which its own tests
+// and tools/compare.js use, as its package doesn't carry its tools. Moved
+// here with the viewer app, on 10 December 2026. Stops Chrome if it doesn't
+// start, which the schema's doesn't.
 //
 // CHROME names the browser, if it isn't where macOS puts Google Chrome.
 
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,32 +26,53 @@ export const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Con
 export async function launch({ width = 800, height = 1000, scale = 2, scheme } = {}) {
   if (!existsSync(CHROME)) throw new Error(`Chrome isn't at ${CHROME}: set CHROME to where it is`)
   const profile = mkdtempSync(join(tmpdir(), 'compare-'))
-  // Port 0: Chrome picks one, and writes it to DevToolsActivePort.
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' })
-  const port = await until(() => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0])
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
-  const page = await connect(targets.find(target => target.type === 'page').webSocketDebuggerUrl)
-  await page.send('Page.enable')
-  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
-  if (scheme) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
-
-  return {
-    page,
-    async close() {
-      page.close()
+  async function stop() {
+    if (chrome.exitCode === null && chrome.signalCode === null) {
       chrome.kill()
-      await new Promise(resolve => chrome.once('exit', resolve))
-      // Its helpers can still be writing to the profile for a moment after it
-      // exits, so removing it retries, as rmSync does for ENOTEMPTY.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-    },
+      await once(chrome, 'exit')
+    }
+    // Its helpers can still be writing to the profile for a moment after it
+    // exits, so removing it retries, as rmSync does for ENOTEMPTY.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+
+  // If it doesn't start, it's stopped, or it would keep the tests running.
+  try {
+    // Port 0: Chrome picks one, and writes it to DevToolsActivePort. Its
+    // page is listed a moment later.
+    const port = await until(chrome, () => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0])
+    const target = await until(chrome, async () => {
+      const found = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(target => target.type === 'page')
+      if (!found) throw new Error("Chrome hasn't listed its page")
+      return found
+    })
+    const page = await connect(target.webSocketDebuggerUrl)
+    await page.send('Page.enable')
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
+    if (scheme) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
+
+    return {
+      page,
+      async close() {
+        page.close()
+        await stop()
+      },
+    }
+  } catch (error) {
+    await stop()
+    throw error
   }
 }
 
-/** Calls `attempt` until it returns without throwing, for up to 10 seconds. */
-async function until(attempt) {
+/**
+ * Calls `attempt` until it returns without throwing, for up to 30 seconds, as
+ * Chrome starts slowly beside other tests. Gives up at once if Chrome stops.
+ */
+async function until(chrome, attempt) {
   for (let tries = 0; ; tries++) {
-    try { return attempt() } catch (error) { if (tries > 100) throw error }
+    if (chrome.exitCode !== null || chrome.signalCode !== null) throw new Error(`Chrome stopped as it started, with ${chrome.exitCode ?? chrome.signalCode}`)
+    try { return await attempt() } catch (error) { if (tries > 300) throw error }
     await wait(100)
   }
 }

@@ -114,7 +114,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
-| `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Copies of the schema repo's |
+| `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Began as copies of the schema repo's. Each stops its browser if it doesn't start |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` and `npm run token` themselves, as they're really run, each file with a store of its own |
 
@@ -703,6 +703,10 @@ the backup, against the server as `npm run serve` runs it.
   them here before changing `viewer/`.
   `tests/service-worker.test.js` holds the offline rules with fakes,
   everywhere.
+- **Nothing a test starts is left running.** A test that leaves a browser
+  or a server running keeps `npm test` waiting for ever. So a browser that
+  doesn't start is stopped, which `tests/browser-tools.test.js` checks, and
+  CI stops the tests after 15 minutes, so they can't hold up a deploy.
 - **See a test fail before trusting it.** Break what it covers, and watch it
   go red.
 - **An instruction is not a guard.** Prefer a test that will start failing
