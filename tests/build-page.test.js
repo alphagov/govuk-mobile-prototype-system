@@ -1,6 +1,7 @@
 // The Build page in a browser, Chrome and Firefox, as a designer uses it:
 // signed in, with their prototype open, while their agent saves a new
-// version and shows them something on it, and they talk.
+// version and shows them something on it, and they talk. And as an admin
+// watches it, without talking.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHROME, launch as chrome } from '../tools/chrome.js'
@@ -40,7 +41,7 @@ let id
 
 before(async () => {
   token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
-  running = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
 })
 
 after(async () => {
@@ -118,6 +119,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // The agent waits for a message, and the page says it's listening.
       const heard = fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } }).then(response => response.json())
       await until(page, `document.querySelector('.viewer-build__listening').textContent === 'Your agent is listening.'`, 'the page saying the agent is listening')
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
       // The designer writes, on two lines, and presses Enter. The browser
       // says it comes from this site, or the server would refuse it.
       await page.evaluate(`(() => {
@@ -143,6 +145,25 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // An empty message isn't sent: the page says so.
       await page.evaluate(`document.querySelector('.viewer-build__send').click()`)
       await until(page, `document.querySelector('.viewer-build__error').textContent === 'Write a message' && document.querySelector('.viewer-build__box').getAttribute('aria-invalid') === 'true'`, 'the error for an empty message')
+    } finally {
+      await close()
+    }
+  })
+
+  test(`in ${browser}, an admin watches the designer's Build page, and reads what's said, but has no box to talk to their agent`, needs(browser, path), async () => {
+    id = (await (await api('POST', '', PROTOTYPE)).json()).id
+    assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
+    const { page, close } = await launch()
+    try {
+      await page.open(await askForLink(running, 'admin@dsit.gov.uk'))
+      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
+      await shown(page, `${running.base}/build/${id}`)
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 1`, 'the agent\'s message')
+      assert.deepEqual(await page.evaluate(`[
+        getComputedStyle(document.querySelector('.viewer-build__say')).display,
+        document.querySelector('.viewer-build__chat h3').textContent,
+        document.querySelector('.viewer-build__who').textContent,
+      ]`), ['none', 'The designer and their agent', 'Their agent'])
     } finally {
       await close()
     }

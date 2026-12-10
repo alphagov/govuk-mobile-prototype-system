@@ -164,6 +164,45 @@ test('an admin opens anyone\'s prototype: its page, the viewer, the prototype it
   assert.doesNotMatch(await page('/account/prototypes/', admin), /Ada&#39;s to open/)
 })
 
+/** The first event a Build page's stream sends `who`. */
+async function firstEvent(id, who) {
+  const controller = new AbortController()
+  const response = await fetch(`${running.base}/build/${id}/events`, { headers: { Cookie: who.cookie }, signal: controller.signal })
+  assert.equal(response.status, 200)
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let text = ''
+  while (!text.includes('\n\n')) text += (await reader.read()).value
+  controller.abort()
+  const block = text.slice(0, text.indexOf('\n\n')).split('\n')
+  const field = name => block.find(line => line.startsWith(`${name}: `))?.slice(name.length + 2)
+  return { event: field('event'), data: JSON.parse(field('data')) }
+}
+
+test('an admin watches anyone\'s Build page, but can\'t talk to their agent: the agent would take it as the designer\'s', async () => {
+  const id = await saved(ada, 'Ada\'s to watch')
+  assert.deepEqual(await firstEvent(id, admin), { event: 'talk', data: { talk: false } })
+  assert.deepEqual(await firstEvent(id, ada), { event: 'talk', data: { talk: true } })
+
+  const said = await fetch(`${running.base}/build/${id}/messages`, {
+    method: 'POST',
+    headers: { Cookie: admin.cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'From the admin' }),
+  })
+  assert.equal(said.status, 404)
+  assert.deepEqual(await said.json(), { errors: ['There\'s no such prototype of yours'] })
+  // The agent hears nothing.
+  const heard = await (await fetch(`${running.base}/api/prototypes/${id}/messages`, { headers: { Authorization: `Bearer ${ada.token}` } })).json()
+  assert.deepEqual(heard.messages, [])
+
+  // On their own, an admin talks, as any designer does.
+  const own = await saved(admin, 'The admin\'s to talk on')
+  assert.equal((await fetch(`${running.base}/build/${own}/messages`, {
+    method: 'POST',
+    headers: { Cookie: admin.cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'From the admin' }),
+  })).status, 201)
+})
+
 test('an admin invites people to anyone\'s prototype, and withdraws invitations, as its designer would', async () => {
   const id = await saved(ada, 'Ada\'s to share')
   const made = await send(`/account/prototypes/${id}/invitations`, { label: 'From the admin' }, { cookie: admin.cookie })

@@ -78,7 +78,8 @@ function go(path, who) {
 }
 
 /**
- * Opens the stream of events for `prototype`, as `who`. Returns the
+ * Opens the stream of events for `prototype`, as `who`, the designer, and
+ * checks it says first that they may talk to their agent. Returns the
  * response, `next()`, the next event, as `{ event, data }`, or a comment, as
  * `{ comment }`, or, once it's ended, `{ ended }`, and `close()`. If it's
  * refused, returns the response and its `body`.
@@ -104,6 +105,7 @@ async function listen(who, prototype = id) {
       text += value
     }
   }
+  assert.deepEqual(await next(), { event: 'talk', data: { talk: true } })
   return { response, next, close: () => controller.abort() }
 }
 

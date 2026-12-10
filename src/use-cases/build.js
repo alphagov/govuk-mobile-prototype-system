@@ -16,6 +16,7 @@
  * as everywhere else.
  */
 import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversation.js'
+import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
 import { mayOpenPrototype } from './prototypes.js'
 
@@ -23,9 +24,10 @@ import { mayOpenPrototype } from './prototypes.js'
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
  * end }`, is told of each version saved, each thing shown, each message,
  * and whether their agent is listening, until `stop()`. Returns `{ latest,
- * messages, listening, stop }`: the latest version's number and when it
- * was saved, what's been said so far, and whether their agent is
- * listening now. Or `{ notFound }`.
+ * messages, listening, talk, stop }`: the latest version's number and when
+ * it was saved, what's been said so far, whether their agent is listening
+ * now, and whether they may talk to it: an admin only watches. Or
+ * `{ notFound }`.
  */
 export function watch(designer, id, watcher, { store, watching, conversations }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
@@ -34,6 +36,7 @@ export function watch(designer, id, watcher, { store, watching, conversations })
     latest: { version, savedAt },
     messages: conversations.messages(id),
     listening: conversations.listening(id),
+    talk: mayTalk(store.prototype(id), designer),
     stop: watching.add(id, watcher),
   }
 }
@@ -54,9 +57,11 @@ export function show(designer, id, asked, { store, watching }) {
 /**
  * The designer says something to their agent, from the Build page. Returns
  * `{ sent: { id } }`, or `{ errors }`, or `{ tooMany }`, a sentence saying
- * so, or `{ notFound }`.
+ * so, or `{ notFound }`. An admin may watch someone else's prototype, but
+ * not talk to its agent: to them it's `{ notFound }`.
  */
 export function say(designer, id, asked, ports) {
+  if (!mayTalk(ports.store.prototype(id), designer)) return { notFound: true }
   const result = send('designer', designer, id, asked, ports)
   return result.sent ? { sent: { id: result.sent.id } } : result
 }

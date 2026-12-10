@@ -11,10 +11,14 @@
  * link, or under /preview/ (src/adapters/viewer.js).
  *
  * What happens comes from the server as Server-Sent Events, from
- * /build/<id>/events (src/adapters/build.js), each named: `version`,
- * `show`, `message` and `listening`. Any other is ignored, so more can be
+ * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
+ * `version`, `show`, `message` and `listening`. Any other is ignored, so more can be
  * added. They're handled one at a time, in the order they came, so a
  * screen shown in a new version is shown once that version is.
+ *
+ * The box to talk to the agent shows only once `talk` says they may: an
+ * admin, on someone else's prototype, only watches, and reads what the
+ * designer and their agent say.
  *
  * What the designer says is sent to /build/<id>/messages, and appears once
  * the server sends it back, as every message does, so each page open shows
@@ -111,6 +115,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   log.tabIndex = 0
   const form = make('form', 'viewer-build__say')
   form.noValidate = true
+  form.hidden = true
   const label = make('label', 'viewer-build__label', 'Message')
   label.htmlFor = 'viewer-build-message'
   const box = make('textarea', 'viewer-build__box')
@@ -206,6 +211,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (isNew) fresh = setTimeout(() => version.classList.remove('viewer-build__version--new'), 5000)
   }
 
+  // Who's who in the conversation, as the person on the page reads it: the
+  // designer, or an admin watching.
+  let who = { designer: 'You', agent: 'Your agent' }
+
   // The messages shown, by their ids: a stream opened again sends them again.
   const said = new Set()
 
@@ -251,6 +260,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   })
 
   const handlers = {
+    /** Whether they may talk to the agent: the designer may; an admin only watches. */
+    talk({ talk }) {
+      form.hidden = !talk
+      who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
+      chatTitle.textContent = talk ? 'Talk to your agent' : 'The designer and their agent'
+    },
+
     /** A version has been saved, or the stream has just opened: fetched, and run if it isn't the one on show. */
     async version(latest) {
       const response = await fetch(`../prototypes/${id}.json`, { cache: 'no-store' })
@@ -273,7 +289,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (said.has(number)) return
       said.add(number)
       const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
-      item.append(make('span', 'viewer-build__who', from === 'designer' ? 'You' : 'Your agent'), make('p', 'viewer-build__text', text))
+      item.append(make('span', 'viewer-build__who', from === 'designer' ? who.designer : who.agent), make('p', 'viewer-build__text', text))
       log.append(item)
       log.scrollTop = log.scrollHeight
     },
@@ -281,8 +297,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     /** Whether their agent is listening for messages. */
     listening({ listening: now }) {
       listening.textContent = now
-        ? 'Your agent is listening.'
-        : 'Your agent is not listening at the moment. It will see your messages when it next looks.'
+        ? `${who.agent} is listening.`
+        : `${who.agent} is not listening at the moment. It will see ${who.designer === 'You' ? 'your' : 'their'} messages when it next looks.`
       listening.classList.toggle('viewer-build__listening--on', now)
     },
 

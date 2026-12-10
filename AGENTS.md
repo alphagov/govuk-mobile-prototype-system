@@ -240,9 +240,13 @@ way. Never put an address anywhere else in the repo.
   loads, and the Build page. They can invite people to it, withdraw its
   invitations, and delete it. `mayOpen` decides it, as it does for the
   designer.
-- **On the Build page, an admin can talk to the designer's agent,** as the
-  designer can, and the agent hears it as the designer's. Whether admins
-  should only watch is still to be decided.
+- **On the Build page, an admin only watches.** They see what's saved and
+  shown, and read what the designer and their agent say, but can't talk to
+  the agent, as it takes every message there as the designer's: an admin's
+  would be the designer's words when they aren't. `mayTalk`, in
+  `src/domain/prototype.js`, says only the designer may. A message from an
+  admin is answered with a 404, as a prototype not theirs is, and their
+  page has no box to write one in. David decided this on 10 December 2026.
 - **A deleted prototype is closed to admins too,** until one restores it,
   from all prototypes. Restoring makes it its designer's again, as it was:
   its invitations that hadn't ended or been withdrawn work again.
@@ -310,8 +314,9 @@ lists its addresses.
   viewer's service worker, as an invitation's isn't: once they sign out,
   nothing on the device opens it.
 - **What happens comes as Server-Sent Events**, from `/build/<id>/events`,
-  each named, with JSON: `version`, as soon as it opens and on each save,
-  `show`, `message` and `listening`. A page ignores any it doesn't know,
+  each named, with JSON: `talk`, first, whether the person on the page may
+  talk to the agent, which an admin may not; `version`, as soon as it
+  opens and on each save; `show`, `message` and `listening`. A page ignores any it doesn't know,
   so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -327,10 +332,11 @@ lists its addresses.
   until the next one, or the designer dismisses it. To find a component,
   the viewer marks each one it draws with where it's written,
   `data-viewer-at`, on the Build page alone.
-- **The designer and their agent talk in the panel.** The designer's
-  messages are sent with `fetch`, to `/build/<id>/messages`, which needs
-  an `Origin` equal to `ORIGIN`, checked first, and then their session, as
-  the account's forms do. `fetch` states the page's `Origin` whatever its
+- **The designer and their agent talk in the panel.** Its box to write in
+  shows only once `talk` says they may, so an admin never sees it. The
+  designer's messages are sent with `fetch`, to `/build/<id>/messages`,
+  which needs an `Origin` equal to `ORIGIN`, checked first, and then their
+  session, as the account's forms do. `fetch` states the page's `Origin` whatever its
   referrer policy, so the viewer's `no-referrer` stays. Messages are drawn
   as text, never HTML.
 - **A conversation is held in memory, and never kept.** The last 200

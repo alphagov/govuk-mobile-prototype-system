@@ -107,6 +107,15 @@ export function mayOpen(prototype, designer) {
   return prototype.designer === designer.id || isAdmin(designer)
 }
 
+/**
+ * Whether a designer may talk to a prototype's agent, on its Build page:
+ * it's theirs, and isn't deleted. An admin may open anyone's, but only
+ * watches, as the agent takes every message there as its designer's.
+ */
+export function mayTalk(prototype, designer) {
+  return mayOpen(prototype, designer) && prototype.designer === designer.id
+}
+
 /** Whether a designer, signed in, is an admin: only `admin: true` makes one. */
 export function isAdmin(designer) {
   return designer?.admin === true

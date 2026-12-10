@@ -1,7 +1,7 @@
 // What a saved prototype must be, before the schema's checker looks at it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_DEPTH, MAX_TITLE, MAX_VALUES, PROTOTYPE_ID, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../../src/domain/prototype.js'
+import { MAX_DEPTH, MAX_TITLE, MAX_VALUES, PROTOTYPE_ID, mayOpen, mayTalk, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../../src/domain/prototype.js'
 import { MAX_LABEL } from '../../src/domain/token.js'
 
 const nested = levels => `${'{"a":'.repeat(levels - 1)}{}${'}'.repeat(levels - 1)}`
@@ -98,4 +98,17 @@ test('starting a prototype takes one of the templates named, and a title, trimme
 test('a template, titled, is the same, with the title in its own place', () => {
   const text = titled('{"version":"0","id":"app","title":"The app","start":"home","screens":{}}', 'Mine')
   assert.equal(text, '{\n  "version": "0",\n  "id": "app",\n  "title": "Mine",\n  "start": "home",\n  "screens": {}\n}\n')
+})
+
+test('only a prototype\'s designer may talk to its agent: an admin only watches, and no one once it\'s deleted', () => {
+  const ada = { id: 1 }
+  const admin = { id: 3, admin: true }
+  const live = { designer: 1, deletedAt: null }
+  assert.equal(mayTalk(live, ada), true)
+  assert.equal(mayTalk(live, admin), false)
+  assert.equal(mayTalk({ designer: 3, deletedAt: null }, admin), true)
+  assert.equal(mayTalk(live, { id: 2 }), false)
+  assert.equal(mayTalk(live, undefined), false)
+  assert.equal(mayTalk({ designer: 1, deletedAt: '2026-12-10T00:00:00.000Z' }, ada), false)
+  assert.equal(mayTalk(undefined, ada), false)
 })

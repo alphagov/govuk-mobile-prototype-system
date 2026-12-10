@@ -121,6 +121,7 @@ export function build({ owns, watch, say, origin, repeat = every }) {
           end()
           return () => {}
         }
+        message('talk', { talk: watched.talk })
         message('version', watched.latest)
         message('listening', { listening: watched.listening })
         for (const said of watched.messages) message('message', said)

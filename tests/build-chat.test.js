@@ -73,6 +73,8 @@ async function listen(id) {
       text += value
     }
   }
+  // First, that the designer may talk to their agent.
+  assert.deepEqual(await next(), { event: 'talk', data: { talk: true } })
   return { next, close: () => controller.abort() }
 }
 
