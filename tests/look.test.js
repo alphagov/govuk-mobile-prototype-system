@@ -304,7 +304,18 @@ test('a custom component\'s frame is made grey in sketch, as no filter around it
 // Patrick Hand is drawn smaller than the app's font at the same size: its
 // small letters are 89% as tall. Its @font-face draws it bigger, so crayon's
 // text is the app's size. The height of an x, and of an H, in the postcode
-// screen's paragraph, in each.
+// screen's paragraph's font, measured at 100px, so a browser that rounds to
+// whole pixels can't hide the difference.
+//
+// The app's font is the phone's own, system-ui, which on Apple's devices is
+// San Francisco: these are its heights, measured in Chrome on a Mac on 10
+// December 2026. Where there's no San Francisco, as in CI, system-ui is
+// another font, of other heights, so crayon is held to San Francisco's, which
+// are what its size was set for, and Patrick Hand, the viewer's own font, is
+// drawn the same everywhere. On a Mac, the test also checks the heights are
+// still San Francisco's.
+const APPLE = { x: 50.8, H: 70.5 }
+
 test('in a browser, crayon\'s text is as big as the app\'s', needs('Chrome', CHROME), async () => {
   const { page, close } = await launch()
   try {
@@ -313,15 +324,18 @@ test('in a browser, crayon\'s text is as big as the app\'s', needs('Chrome', CHR
       return page.evaluate(`document.fonts.ready.then(() => {
         const paragraph = [...document.querySelectorAll('#app p')].find(p => p.textContent.includes('We only use'))
         const context = new OffscreenCanvas(1, 1).getContext('2d')
-        context.font = getComputedStyle(paragraph).font
+        context.font = '100px ' + getComputedStyle(paragraph).fontFamily
         return { x: context.measureText('x').actualBoundingBoxAscent, H: context.measureText('H').actualBoundingBoxAscent }
       })`)
     }
-    const app = await measure('')
+    if (process.platform === 'darwin') {
+      const app = await measure('')
+      assert.ok(Math.abs(app.x - APPLE.x) < 1 && Math.abs(app.H - APPLE.H) < 1, `the app's font, San Francisco, has an x ${app.x} and an H ${app.H} tall at 100px: change APPLE, and check crayon's size-adjust`)
+    }
     const crayon = await measure('crayon')
-    assert.ok(app.x > 8, `the app's x is only ${app.x}px tall`)
-    assert.ok(Math.abs(crayon.x - app.x) < 0.5, `crayon's x is ${crayon.x}px tall, against the app's ${app.x}px`)
-    assert.ok(Math.abs(crayon.H - app.H) < 1, `crayon's H is ${crayon.H}px tall, against the app's ${app.H}px`)
+    // Within half a pixel, and a pixel, at the paragraph's 17px.
+    assert.ok(Math.abs(crayon.x - APPLE.x) < 3, `crayon's x is ${crayon.x}px tall at 100px, against the app's ${APPLE.x}px`)
+    assert.ok(Math.abs(crayon.H - APPLE.H) < 6, `crayon's H is ${crayon.H}px tall at 100px, against the app's ${APPLE.H}px`)
   } finally {
     await close()
   }
