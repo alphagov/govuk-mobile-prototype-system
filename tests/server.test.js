@@ -26,6 +26,19 @@ test('listens only on this machine unless asked otherwise', () => {
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/)
 })
 
+test('without ORIGIN, as on this machine, serves any host, sending none elsewhere', async () => {
+  const { request } = await import('node:http')
+  const status = await new Promise((resolve, reject) => {
+    const asked = request(`${base}/`, { headers: { Host: 'somewhere-else.example.com' } }, response => {
+      response.resume()
+      resolve(response.statusCode)
+    })
+    asked.on('error', reject)
+    asked.end()
+  })
+  assert.equal(status, 200)
+})
+
 test('serves the home page', async () => {
   const response = await fetch(`${base}/`)
   assert.equal(response.status, 200)

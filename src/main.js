@@ -239,7 +239,14 @@ function linkSender() {
 
 const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')
 
-const listening = server(handle).listen(port, host, () => {
+// Hosted, the site is at ORIGIN alone: a request with another spelling of
+// its host goes there. Not /health, which the load balancer asks by the
+// task's own address. And not the address it listens on, which only this
+// machine can reach, unless HOST says otherwise, and the load balancer
+// never sends.
+const oneHost = process.env.ORIGIN ? () => ({ origin: origin(), hosts: [`${host}:${listening.address().port}`], anyHost: ['/health'] }) : undefined
+
+const listening = server(handle, { oneHost }).listen(port, host, () => {
   const { port } = listening.address()
   console.log(`Listening on http://${host}:${port}/`)
 })

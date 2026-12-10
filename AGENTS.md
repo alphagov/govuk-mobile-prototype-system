@@ -84,7 +84,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
 | `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
 | `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, seeing each one's versions, and deleting one; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
-| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
+| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, refuses any address not written the one plain way, and sends a request with another host to ORIGIN, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: starting one, each one's versions, inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
@@ -523,6 +523,15 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   slash, backslash, `.` or `..`. Otherwise another spelling of a path, such
   as `//viewer/preview/viewer/`, could pass the viewer's gate as one page and
   be served as another. Every address the site has is written that way.
+- **It's served at one host, ORIGIN's.** With `ORIGIN` set, a request with
+  any other host, such as one with a dot after gov.uk, is sent to the same
+  path and query on `ORIGIN`, with a `308`, before any handler runs. A
+  browser treats the dotted host as another site, so its forms were
+  refused, and signing in failed. The load balancer forwards that spelling,
+  as it matches its rule for the address. Two exceptions: `/health`, which
+  the load balancer asks by the task's own address, and the address the
+  server listens on, which only the machine it's on can reach, unless
+  `HOST` says otherwise.
 - **One task, so one server writes the store,** and holds who's watching each
   prototype on the Build page, and its conversation, in its memory. The old
   task stops before the new one starts, so each deploy is a short outage,
