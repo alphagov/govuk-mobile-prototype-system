@@ -374,10 +374,18 @@ lists its addresses.
 - **A change appears in place:** the engine's `load` runs it as like
   the journey so far as it can be, on the same screen, keeping what's
   typed. What's shown opens its screen, outlines its component, drawn by
-  the viewer over where it is, as the notes are, and says its caption,
-  until the next one, or the designer dismisses it. To find a component,
+  the viewer over where it is, as the notes are, until the next one, or
+  the designer dismisses it. Its caption goes in the conversation, and
+  stays there. To find a component,
   the viewer marks each one it draws with where it's written,
   `data-viewer-at`, on the Build page alone.
+- **The panel is mostly the conversation.** Above it, the prototype's
+  title and one line of what the agent is doing. In it, between the
+  messages, a short notice of each version saved, and what the agent
+  shows. Below it, a short line while the draft isn't the latest version,
+  and the box to write in. What's useful only now and then, such as when
+  the latest version was saved, is behind "About this page". David asked
+  for it lean on 10 December 2026: don't add explanations to it.
 - **The designer and their agent talk in the panel.** Its box to write in
   shows only once `talk` says they may, so an admin never sees it. The
   designer's messages are sent with `fetch`, to `/build/<id>/messages`,
@@ -400,11 +408,12 @@ lists its addresses.
   `agent` event, `{ listening, working, delivered }`, comes as the stream
   opens and whenever any of it changes:
   - **The designer can always send.** Each message of theirs says
-    "Waiting for your agent to read this" until an agent's request for
-    messages brings it back: then it's delivered, and says "Read".
-    `delivered` is the id of the last one read.
-  - **Dots bounce while the agent works**, as if it's typing, still for
-    anyone who prefers reduced motion, with words for a screen reader. It's
+    "Not read yet" until an agent's request for messages brings it back:
+    then it's delivered, and says "Read". Only their latest says either,
+    as in other chats. `delivered` is the id of the last one read.
+  - **"Your agent is working"**, under the title, with dots bouncing
+    beside it, as if it's typing, still for anyone who prefers reduced
+    motion. It's
     working when it reads the designer's messages, asks for messages
     without waiting, or sends anything else about the prototype to the API,
     such as a save or a show. Not when it waits for a message. It stops on
@@ -412,7 +421,7 @@ lists its addresses.
     `src/domain/conversation.js`. A check without a prototype's id, such as
     `/api/check`, can't count. Telling it better would need the agent to
     say so itself, which costs it a request each step.
-  - **"Your agent is listening."** while it waits for a message, and for 10
+  - **"Your agent is listening"** while it waits for a message, and for 10
     seconds after each, so the moment between one wait and the next
     doesn't count. Nothing when it isn't.
   Stopping the server answers every agent waiting, with nothing.

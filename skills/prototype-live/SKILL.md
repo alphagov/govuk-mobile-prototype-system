@@ -5,7 +5,7 @@ description: Runs a live session with a designer on their GOV.UK app prototype's
 
 # Build a prototype live, with the designer
 
-The designer has their prototype open on its Build page, on the prototype site: the viewer, with a panel beside the phone. Each change you make to the prototype's draft appears there, in place, as soon as it passes the checker. Under the panel's "Talk to your agent", they type to you, and what you send back appears beneath it.
+The designer has their prototype open on its Build page, on the prototype site: the viewer, with a panel beside the phone. Each change you make to the prototype's draft appears there, in place, as soon as it passes the checker. The panel is your conversation with them: they type to you in it, and what you send back appears there too.
 
 So in a live session you listen all the time, from the start: you hear what they say, change the draft, show them, answer, and keep listening, until they're done. They can type to you at any time, even while you're working, as in any chat.
 
@@ -57,7 +57,7 @@ Each answer costs you a little of your context, so keep them small:
 - **Keep the output short.** Print only the answer's body, with no headers or progress. If you have `jq`, `jq -c '{next, watching, said: [.messages[] | select(.from == "designer") | .text]}'` cuts it to what you need.
 - **If a command can't run for a minute**, as some tools stop one sooner, wait for less, such as `wait=25`, and give the request a time limit a few seconds longer than its wait.
 
-Their page shows what you're doing. Each message of theirs says "Waiting for your agent to read this" until one of your requests brings it back, then "Read". While you're working on the prototype, sending the site anything about it but a wait, it shows dots, as if you're typing, until you reply, or do nothing with it for a minute.
+Their page shows what you're doing. Their latest message says "Not read yet" until one of your requests brings it back, then "Read". While you're working on the prototype, sending the site anything about it but a wait, it says "Your agent is working", with dots, as if you're typing, until you reply, or do nothing with it for a minute. While you wait for a message, it says "Your agent is listening".
 
 ## 3. Do what they ask
 

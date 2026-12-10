@@ -267,8 +267,9 @@
     pointer-events: none;
   }
 
-  /* The Build page's panel: what the designer's agent is doing, and, at its
-     foot, their conversation. */
+  /* The Build page's panel: mostly the conversation with the designer's
+     agent, which fills what the title, above, and the box to write in,
+     below, leave, and scrolls. */
   .viewer-build {
     position: fixed;
     top: 0;
@@ -278,14 +279,19 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
     width: var(--viewer-build-width);
-    padding: 16px 20px 24px;
+    padding: 16px 16px 12px;
     overflow-y: auto;
     border-right: 1px solid var(--viewer-line);
     background: var(--viewer-paper);
     color: var(--viewer-ink);
     font: 16px / 24px system-ui, -apple-system, sans-serif;
+  }
+
+  .viewer-build__header {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--viewer-line);
   }
 
   .viewer-build__title {
@@ -294,91 +300,44 @@
     line-height: 28px;
   }
 
-  .viewer-build__name,
-  .viewer-build__connection,
-  .viewer-build__version,
-  .viewer-build__draft,
-  .viewer-build__caption {
-    margin: 0;
-  }
-
-  .viewer-build__name {
-    margin-top: -16px;
-    font-weight: 600;
-  }
-
-  .viewer-build__connection,
-  .viewer-build__draft {
-    color: var(--viewer-quiet);
-  }
-
-  .viewer-build__section {
-    display: grid;
-    gap: 8px;
-    padding-top: 16px;
-    border-top: 1px solid var(--viewer-line);
-  }
-
-  .viewer-build__heading {
-    margin: 0;
-    font-size: 16px;
-    line-height: 24px;
-  }
-
-  /* A version just saved, for a few seconds. */
-  .viewer-build__version--new {
-    padding: 4px 8px;
-    margin: -4px -8px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--viewer-mark) 35%, transparent);
-  }
-
-  .viewer-build__dismiss {
-    justify-self: start;
-    padding: 4px 12px;
-    border: 1px solid var(--viewer-line);
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 15px;
-    cursor: pointer;
-  }
-
-  /* The conversation fills what's left of the panel, and its messages
-     scroll inside it, newest at the bottom. */
-  /* A column, whose conversation takes what's left, whichever of its parts are hidden. */
-  .viewer-build__chat {
+  /* What the agent is doing: one line, kept even while it's empty, so the
+     conversation doesn't move. */
+  .viewer-build__status {
     display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    min-height: 320px;
-  }
-
-  .viewer-build__chat > .viewer-build__messages {
-    flex: 1 1 0;
-  }
-
-  .viewer-build__listening {
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
     margin: 0;
     color: var(--viewer-quiet);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 20px;
   }
 
-  .viewer-build__listening:empty {
+  .viewer-build__connection {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .viewer-build__connection:empty {
     display: none;
   }
 
   .viewer-build__messages {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
     gap: 8px;
-    min-height: 80px;
+    min-height: 160px;
     margin: 0;
     padding: 0;
     overflow-y: auto;
     list-style: none;
+  }
+
+  /* Newest at the bottom, so a short conversation sits by the box. */
+  .viewer-build__messages > :first-child {
+    margin-top: auto;
   }
 
   .viewer-build__messages:focus-visible {
@@ -397,54 +356,79 @@
     background: color-mix(in srgb, var(--viewer-mark) 30%, transparent);
   }
 
-  .viewer-build__who {
-    display: block;
-    color: var(--viewer-quiet);
-    font-size: 13px;
-    line-height: 18px;
-  }
-
   /* Its own line breaks, and long words broken, so nothing goes past it. */
-  .viewer-build__text {
+  .viewer-build__text,
+  .viewer-build__caption {
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
-  /* Whether the designer's message has been read. */
+  /* Whether the designer's message has been read: only on their latest,
+     as in other chats. */
   .viewer-build__state {
     display: block;
-    margin-top: 2px;
     color: var(--viewer-quiet);
     font-size: 13px;
     line-height: 18px;
     text-align: right;
   }
 
-  .viewer-build__state--waiting {
-    font-style: italic;
-  }
-
-  /* The agent working: three dots, bouncing in turn, in a bubble like its messages. */
-  .viewer-build__working {
-    align-self: flex-start;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--viewer-line) 35%, transparent);
-  }
-
-  .viewer-build__working[hidden] {
+  .viewer-build__message--designer:has(~ .viewer-build__message--designer) .viewer-build__state {
     display: none;
   }
 
+  /* A version saved: a quiet line between the messages. */
+  .viewer-build__notice {
+    align-self: center;
+    color: var(--viewer-quiet);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  /* What the agent shows: its caption, on its side of the conversation,
+     marked with the outline's colour. */
+  .viewer-build__shown {
+    align-self: flex-start;
+    max-width: 85%;
+    padding: 4px 0 4px 10px;
+    border-left: 3px solid var(--viewer-mark);
+  }
+
+  .viewer-build__shown .viewer-build__who {
+    display: block;
+    color: var(--viewer-quiet);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .viewer-build__dismiss {
+    margin-top: 4px;
+    padding: 0 10px;
+    border: 1px solid var(--viewer-line);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 24px;
+    cursor: pointer;
+  }
+
+  .viewer-build__dismiss:focus-visible {
+    outline: 3px solid var(--viewer-mark);
+    outline-offset: 2px;
+  }
+
+  /* The agent working: three dots, bouncing in turn, beside the words. */
   .viewer-build__dots {
     display: flex;
-    gap: 5px;
+    gap: 4px;
   }
 
   .viewer-build__dot {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--viewer-quiet);
     animation: viewer-build-bounce 1.2s ease-in-out infinite;
@@ -460,7 +444,7 @@
 
   @keyframes viewer-build-bounce {
     0%, 60%, 100% { transform: translateY(0); }
-    30% { transform: translateY(-5px); }
+    30% { transform: translateY(-4px); }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -478,19 +462,30 @@
     white-space: nowrap;
   }
 
-  .viewer-build__say {
-    display: grid;
-    gap: 4px;
-  }
-
-  .viewer-build__label {
-    font-weight: 600;
-  }
-
-  .viewer-build__hint {
+  /* Whether the agent has changed it since the latest version. */
+  .viewer-build__draft {
     margin: 0;
     color: var(--viewer-quiet);
     font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* The box, with Send beside it. */
+  .viewer-build__say {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    align-items: end;
+  }
+
+  .viewer-build__label,
+  .viewer-build__error {
+    grid-column: 1 / -1;
+  }
+
+  .viewer-build__label {
+    font-size: 14px;
+    font-weight: 600;
     line-height: 20px;
   }
 
@@ -503,8 +498,8 @@
   .viewer-build__box {
     box-sizing: border-box;
     width: 100%;
-    min-height: 72px;
-    padding: 8px;
+    min-height: 56px;
+    padding: 6px 8px;
     border: 2px solid var(--viewer-ink);
     border-radius: 0;
     background: var(--viewer-paper);
@@ -524,8 +519,6 @@
   }
 
   .viewer-build__send {
-    justify-self: start;
-    margin-top: 4px;
     padding: 8px 16px;
     border: 0;
     border-radius: 999px;
@@ -545,6 +538,34 @@
     outline-offset: 2px;
   }
 
+  .viewer-build__watching {
+    margin: 0;
+    color: var(--viewer-quiet);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* What's useful only now and then, folded away. */
+  .viewer-build__about {
+    color: var(--viewer-quiet);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .viewer-build__about > summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+
+  .viewer-build__about > summary:focus-visible {
+    outline: 3px solid var(--viewer-mark);
+    outline-offset: 2px;
+  }
+
+  .viewer-build__about > p {
+    margin: 8px 0 0;
+  }
+
   @media (prefers-color-scheme: dark) {
     .viewer-build__error {
       color: #f47738;
@@ -558,8 +579,9 @@
   .viewer-build[hidden],
   .viewer-build__error[hidden],
   .viewer-build__say[hidden],
-  .viewer-build__section[hidden],
-  .viewer-build__caption[hidden],
+  .viewer-build__draft[hidden],
+  .viewer-build__dots[hidden],
+  .viewer-build__watching[hidden],
   .viewer-build-outline[hidden],
   .viewer-notes-toggle[hidden],
   .viewer-notes[hidden],
