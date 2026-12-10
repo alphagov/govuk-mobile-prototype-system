@@ -14,26 +14,43 @@
  * only from this machine unless asked otherwise.
  * STORE is the name of the store's file in `data/`, system.db if not set.
  * ORIGIN is the address people reach the site at, such as
- * https://prototypes.example.gov.uk, which invitation links start with. If
- * it's not set, it's the address it listens on.
+ * https://prototypes.example.gov.uk, which invitation and sign-in links start
+ * with, and which a form's Origin must be. If it's not set, it's the address
+ * it listens on.
+ *
+ * Signing in sends a link by email, through GOV.UK Notify.
+ * NOTIFY_API_KEY is the API key, a secret. NOTIFY_TEMPLATE_ID is the email
+ * template, which puts ((link)) where the link goes: see
+ * docs/sign-in-email.md. NOTIFY_URL is Notify's API's address,
+ * https://api.notifications.service.gov.uk if not set.
+ * ALLOWED_EMAIL_DOMAINS are the domains people may sign in with an address
+ * at, comma separated, dsit.gov.uk if not set. Without a key, the link is
+ * printed here, on this machine; hosted, over HTTPS, signing in isn't
+ * available yet.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
+import { account } from './adapters/account.js'
 import { api } from './adapters/api.js'
 import { guests } from './adapters/guests.js'
 import { server } from './adapters/http.js'
-import { hash, newInvitationId, newInvitationKey, newPrototypeId, newToken } from './adapters/secrets.js'
+import { notify } from './adapters/notify.js'
+import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret, newToken } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { authenticate } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { checkWithoutSaving, createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
+import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY } from './domain/invitation.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
+
+const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || 'dsit.gov.uk').split(',').map(domain => domain.trim().toLowerCase()).filter(domain => domain !== '')
+const sendLink = linkSender()
 
 const store = openStore(storePath(process.env.STORE ?? 'system.db'))
 const now = () => new Date().toISOString()
@@ -49,7 +66,10 @@ const check = prototype => {
   return errors.length > 0 ? errors : checkTables(prototype, bank, validateTable)
 }
 
-const ports = { store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, hash, now }
+const ports = {
+  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, hash, now,
+  newLinkSecret, newSessionSecret, allowedDomains, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
+}
 
 const handleApi = api({
   authenticate: token => authenticate(token, ports),
@@ -62,6 +82,17 @@ const handleApi = api({
   listInvitations: (designer, id) => listInvitations(designer, id, ports),
   withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
   invitationUrl: key => `${origin()}/viewer/?prototype=${key}`,
+})
+const handleAccount = account({
+  shell: readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8'),
+  origin: () => origin(),
+  available: sendLink !== undefined,
+  allowedDomains,
+  askForLink: email => askForLink(email, ports),
+  findLink: secret => findLink(secret, ports),
+  signIn: secret => signIn(secret, ports),
+  designerForSession: secret => designerForSession(secret, ports),
+  signOut: secret => signOut(secret, ports),
 })
 const handleGuests = guests({ prototypeForKey: key => prototypeForKey(key, ports) })
 const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))
@@ -111,12 +142,31 @@ const handle = request => {
     return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
   }
   if (pathname.split('/')[1] === 'api') return handleApi(request)
+  if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
   // The viewer again, for previewing any template, under /preview/.
   if (pathname === '/preview' || pathname.startsWith('/preview/')) {
     const inner = { method: request.method, headers: request.headers, url: `${pathname.slice('/preview'.length) || '/'}${search}` }
     return route(inner, { preview: true }) ?? site({ method: request.method, url: '/no-such-page' })
   }
   return route(request) ?? site(request)
+}
+
+/**
+ * How a sign-in link is sent: through GOV.UK Notify, if there's a key; if
+ * not, printed here, on this machine; and hosted, over HTTPS, not at all,
+ * so signing in isn't available until Notify is set up.
+ */
+function linkSender() {
+  const apiKey = process.env.NOTIFY_API_KEY
+  if (apiKey) {
+    const templateId = process.env.NOTIFY_TEMPLATE_ID
+    if (!templateId) throw new Error('NOTIFY_API_KEY is set, so NOTIFY_TEMPLATE_ID must be too: the id of the sign-in email\'s template in GOV.UK Notify')
+    return notify({ apiKey, templateId, url: process.env.NOTIFY_URL || 'https://api.notifications.service.gov.uk' })
+  }
+  if (process.env.ORIGIN?.startsWith('https:')) return undefined
+  return async ({ link }) => {
+    console.log(`GOV.UK Notify isn't set up, so here's the link to sign in, rather than sending it by email:\n${link}`)
+  }
 }
 
 const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')

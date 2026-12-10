@@ -46,3 +46,21 @@ variable "log_retention_days" {
   type    = number
   default = 30
 }
+
+variable "allowed_email_domains" {
+  description = "The domains people may sign in with an email address at, comma separated. Matched exactly, so not their subdomains."
+  type        = string
+  default     = "dsit.gov.uk"
+}
+
+variable "notify_template_id" {
+  description = "The id of the sign-in email's template in GOV.UK Notify. Until it's set, signing in isn't available. Set it only once the API key is in Parameter Store, at notify_api_key_parameter, and bootstrap/ has been applied: see AGENTS.md."
+  type        = string
+  default     = null
+}
+
+variable "notify_api_key_parameter" {
+  description = "The name of the SecureString in SSM Parameter Store that holds the GOV.UK Notify API key. It's made by hand, and Terraform never reads its value. bootstrap/ allows the server's roles to read this one parameter."
+  type        = string
+  default     = "/govuk-mobile-prototype-system/notify-api-key"
+}

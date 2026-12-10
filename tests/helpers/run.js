@@ -42,6 +42,8 @@ export async function startServer(env) {
   const exited = once(running, 'exit').then(([code, signal]) => ({ code, signal, output }))
   return {
     base,
+    /** What it's printed so far, to its output and its errors. */
+    output: () => output,
     stop: () => process.kill(-running.pid),
     /** Sends a signal to npm and the server alike, as a host stopping it does. */
     signal: name => process.kill(-running.pid, name),

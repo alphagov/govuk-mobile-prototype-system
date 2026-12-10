@@ -39,7 +39,7 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
-# Used by ECS to pull the image and write logs.
+# Used by ECS to pull the image, write logs, and read the Notify API key.
 resource "aws_iam_role" "execution" {
   name                 = "${var.project_name}-execution"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -49,6 +49,29 @@ resource "aws_iam_role" "execution" {
 resource "aws_iam_role_policy_attachment" "execution" {
   role       = aws_iam_role.execution.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+# The GOV.UK Notify API key, which ECS reads from Parameter Store and gives
+# the server as a secret. Terraform only names it: its value is never in
+# Terraform or its state. It's encrypted with the account's default key for
+# Parameter Store, which ECS may use without a permission of its own: only a
+# key the account made would need kms:Decrypt.
+locals {
+  notify             = var.notify_template_id != null
+  notify_api_key_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${var.notify_api_key_parameter}"
+}
+
+data "aws_iam_policy_document" "execution" {
+  statement {
+    actions   = ["ssm:GetParameters"]
+    resources = [local.notify_api_key_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "execution" {
+  name   = "notify-api-key"
+  role   = aws_iam_role.execution.id
+  policy = data.aws_iam_policy_document.execution.json
 }
 
 # Used by the running server: its EFS volume, and ECS Exec.
@@ -130,9 +153,17 @@ resource "aws_ecs_task_definition" "app" {
       protocol      = "tcp"
     }]
 
-    environment = [
-      { name = "ORIGIN", value = "https://${var.domain_name}" },
-    ]
+    environment = concat(
+      [
+        { name = "ORIGIN", value = "https://${var.domain_name}" },
+        { name = "ALLOWED_EMAIL_DOMAINS", value = var.allowed_email_domains },
+      ],
+      local.notify ? [{ name = "NOTIFY_TEMPLATE_ID", value = var.notify_template_id }] : [],
+    )
+
+    # Until there's a template, there's no key to give it: signing in says
+    # it isn't available yet.
+    secrets = local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : []
 
     mountPoints = [{
       sourceVolume  = "data"

@@ -171,7 +171,10 @@ Each step is one pull request, reviewed before the next.
 3. Saving: the API, versions, SQLite, and checking with the schema's own
    checks. Done. Tokens are made by `npm run token` until designers can
    sign in.
-4. Designers signing in, and private prototypes.
+4. Designers signing in, and private prototypes. Under way: designers sign
+   in with a link by email. Next, in their account, they make and withdraw
+   their own tokens, and see and manage their prototypes and invitations.
+   Then admins see everyone's.
 5. Invitations: making, opening and withdrawing them. Done, through the API,
    until designers can sign in to the site.
 6. The site: getting started, building, templates. Done, with templates of
@@ -185,9 +188,10 @@ Each step is one pull request, reviewed before the next.
 
 ## Open questions
 
-- [ ] **How do designers sign in?** The recommendation is a one-time link by
-      email, through GOV.UK Notify, for allowed domains only. The other
-      option is Google sign-in.
+- [x] **How do designers sign in?** With a link by email, through GOV.UK
+      Notify, which works once, for 15 minutes. Anyone with an address at
+      dsit.gov.uk can, and no one else. No passwords. Decided 10 December
+      2026.
 - [ ] **How does an agent publish as its designer?** For the MVP, the
       designer makes a token on the site and gives it to the agent. Later,
       the agent could ask the designer to approve it in the browser, as
