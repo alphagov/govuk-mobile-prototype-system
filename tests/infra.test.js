@@ -54,10 +54,13 @@ test('gives the server the Notify API key as a secret, from Parameter Store, by 
   assert.match(ecs, /notify_api_key_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.notify_api_key_parameter\}"/)
 })
 
-test('gives the template\'s id, and the key, only once there\'s a template, so it deploys before Notify is set up', () => {
+test('gives the template\'s id, and the key, only once there\'s a template, so it could deploy before Notify was set up', () => {
   assert.match(ecs, /notify\s+= var\.notify_template_id != null/)
   assert.match(ecs, /local\.notify \? \[{ name = "NOTIFY_TEMPLATE_ID", value = var\.notify_template_id }\] : \[\]/)
-  assert.match(variables, /variable "notify_template_id" {[^}]*default\s*=\s*null/)
+})
+
+test('signing in is switched on: the template\'s id is a Notify template\'s', () => {
+  assert.match(defaultOf('notify_template_id'), /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 })
 
 test('lets ECS read that one parameter, and the boundary allows it, by the same name', () => {

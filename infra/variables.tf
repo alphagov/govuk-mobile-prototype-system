@@ -56,7 +56,7 @@ variable "allowed_email_domains" {
 variable "notify_template_id" {
   description = "The id of the sign-in email's template in GOV.UK Notify. Until it's set, signing in isn't available. Set it only once the API key is in Parameter Store, at notify_api_key_parameter, and bootstrap/ has been applied: see AGENTS.md."
   type        = string
-  default     = null
+  default     = "8a4b8571-636b-4b5a-aa98-cb76a1ccff5b"
 }
 
 variable "notify_api_key_parameter" {
