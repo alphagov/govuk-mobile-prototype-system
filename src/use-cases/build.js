@@ -11,7 +11,7 @@
  * as everywhere else.
  */
 import { readShow } from '../domain/show.js'
-import { isTheirs } from './prototypes.js'
+import { mayOpenPrototype } from './prototypes.js'
 
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
@@ -20,7 +20,7 @@ import { isTheirs } from './prototypes.js'
  * and when it was saved, or `{ notFound }`.
  */
 export function watch(designer, id, watcher, { store, watching }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
   return { latest: { version, savedAt }, stop: watching.add(id, watcher) }
 }
@@ -32,7 +32,7 @@ export function watch(designer, id, watcher, { store, watching }) {
  * `{ notFound }`.
  */
 export function show(designer, id, asked, { store, watching }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const read = readShow(asked, JSON.parse(store.latestVersion(id).body))
   if (read.errors) return read
   return { watching: watching.tell(id, 'show', read.show) }

@@ -157,6 +157,7 @@ resource "aws_ecs_task_definition" "app" {
       [
         { name = "ORIGIN", value = "https://${var.domain_name}" },
         { name = "ALLOWED_EMAIL_DOMAINS", value = var.allowed_email_domains },
+        { name = "ADMINS", value = join(",", var.admins) },
       ],
       local.notify ? [{ name = "NOTIFY_TEMPLATE_ID", value = var.notify_template_id }] : [],
     )

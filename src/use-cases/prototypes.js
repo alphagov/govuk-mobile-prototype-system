@@ -17,7 +17,7 @@
  * A prototype that's someone else's is answered as one that doesn't exist, so
  * nobody can find out which ids are in use. So is one that's been deleted.
  */
-import { belongsTo, readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
+import { isAdmin, mayOpen, readPrototype, schemaVersionOf, titleOf } from '../domain/prototype.js'
 
 /**
  * What's wrong with a prototype, exactly as saving it would say, without
@@ -43,7 +43,7 @@ export function createPrototype(designer, text, { store, check, newId, now }) {
  * Build pages open on it.
  */
 export function savePrototype(designer, id, text, { store, check, now, watching }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const read = checked(text, check)
   if (read.errors) return read
   const savedAt = now()
@@ -54,19 +54,20 @@ export function savePrototype(designer, id, text, { store, check, now, watching 
 
 /** The latest version of one of the designer's prototypes, as it was saved. */
 export function getPrototype(designer, id, { store }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   return { found: store.latestVersion(id) }
 }
 
 /**
- * One of the designer's prototypes, for its page in their account: its id,
- * its latest title, and its versions, newest first, each
- * `{ version, title, savedAt }`.
+ * A prototype the designer may open, for its page in their account: its id,
+ * its latest title, its designer's address, `madeBy`, and its versions,
+ * newest first, each `{ version, title, savedAt }`.
  */
 export function prototypeVersions(designer, id, { store }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  const prototype = store.prototype(id)
+  if (!mayOpen(prototype, designer)) return { notFound: true }
   const versions = store.versionsOf(id)
-  return { found: { id, title: versions[0].title, versions } }
+  return { found: { id, title: versions[0].title, madeBy: prototype.email, versions } }
 }
 
 /**
@@ -77,7 +78,7 @@ export function prototypeVersions(designer, id, { store }) {
  * it can be restored. Returns `{ deleted }`, its id.
  */
 export function deletePrototype(designer, id, { store, now, watching }) {
-  if (!isTheirs(designer, id, store)) return { notFound: true }
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   store.deletePrototype(id, now())
   watching.end(id)
   return { deleted: id }
@@ -88,6 +89,26 @@ export function deletedTitle(designer, id, { store }) {
   const prototype = store.prototype(id)
   if (prototype?.designer !== designer.id || !prototype.deletedAt) return undefined
   return store.latestVersion(id).title
+}
+
+/**
+ * Every designer's prototypes, deleted ones too, most recently saved first,
+ * each with its designer's address, `email`, and when it was deleted,
+ * `deletedAt`, if it was: for an admin alone.
+ */
+export function allPrototypes(designer, { store }) {
+  if (!isAdmin(designer)) return { notFound: true }
+  return { found: store.allPrototypes() }
+}
+
+/**
+ * Restores a deleted prototype, for an admin alone: it's its designer's
+ * again, as it was, and its invitations that haven't ended or been
+ * withdrawn work again. Returns `{ restored }`, its id.
+ */
+export function restorePrototype(designer, id, { store }) {
+  if (!isAdmin(designer) || !store.restorePrototype(id)) return { notFound: true }
+  return { restored: id }
 }
 
 /** The designer's prototypes, most recently saved first. */
@@ -107,11 +128,13 @@ function details(text, prototype) {
 }
 
 /**
- * Whether the prototype `id` is the designer's own, so they can see it and
- * change it: every use case asks this, and the viewer's gate, the prototype
- * it loads and the Build page do too. A deleted one is no one's, by
- * `belongsTo`, so deleting closes everything at once.
+ * Whether the designer may open the prototype `id`, to see it and change
+ * it: it's theirs, or they're an admin, signed in. Every use case asks
+ * this, and the viewer's gate, the prototype it loads and the Build page do
+ * too. A deleted one is no one's, by `mayOpen`, so deleting closes
+ * everything at once. A token never makes an admin, so the API stays each
+ * designer's own.
  */
-export function isTheirs(designer, id, store) {
-  return belongsTo(store.prototype(id), designer)
+export function mayOpenPrototype(designer, id, store) {
+  return mayOpen(store.prototype(id), designer)
 }

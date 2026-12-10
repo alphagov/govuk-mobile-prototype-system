@@ -53,6 +53,12 @@ variable "allowed_email_domains" {
   default     = "dsit.gov.uk"
 }
 
+variable "admins" {
+  description = "The addresses of the admins, who, signed in, may see and change every designer's prototypes, and restore deleted ones. Only a session makes an admin: their agents' tokens reach only their own prototypes."
+  type        = list(string)
+  default     = []
+}
+
 variable "notify_template_id" {
   description = "The id of the sign-in email's template in GOV.UK Notify. Until it's set, signing in isn't available. Set it only once the API key is in Parameter Store, at notify_api_key_parameter, and bootstrap/ has been applied: see AGENTS.md."
   type        = string

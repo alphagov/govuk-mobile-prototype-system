@@ -82,11 +82,11 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, and whose it is; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether one is theirs, seeing each one's versions, and deleting one; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, and showing the designer something on it |
+| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page. Pure |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes, whether they may open one, seeing each one's versions, and deleting one; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, and showing the designer something on it |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
-| `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
-| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: each one's versions, inviting people and withdrawing invitations, and deleting it |
+| `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
+| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: each one's versions, inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
@@ -204,14 +204,40 @@ to open it on its Build page, at `/build/<id>`.
   and keeps it: `prototypes.deleted_at` marks it. A deleted prototype leaves
   every list, its invitations stop working at once, and the API and the
   site answer it as one that doesn't exist. Nothing of it is removed, so it
-  can be restored. Whose a prototype is, and whether it's deleted, is one
-  rule, `belongsTo` in `src/domain/prototype.js`, which `isTheirs` in
-  `src/use-cases/prototypes.js` asks, for every use case, the viewer's gate
-  and the Build page. So deleting one closes the viewer, the prototype it
-  loads and the Build page to its designer too, and ends any Build page's
-  stream of events open on it at once.
+  can be restored, by an admin. Who may open a prototype, and whether it's
+  deleted, is one rule, `mayOpen` in `src/domain/prototype.js`, which
+  `mayOpenPrototype` in `src/use-cases/prototypes.js` asks, for every use
+  case, the viewer's gate and the Build page. So deleting one closes the
+  viewer, the prototype it loads and the Build page to its designer too,
+  and ends any Build page's stream of events open on it at once.
 - **Someone else's prototype is answered as one that doesn't exist**, on
-  every page, as in the API.
+  every page, as in the API, unless they're an admin.
+
+## Admins
+
+Admins see and change every designer's prototypes, signed in. They're the
+addresses in `ADMINS`, which `src/main.js` reads, set by the Terraform
+variable `admins`, in `infra/variables.tf`. It's empty unless someone is
+added: who is David's decision. `src/adapters/account.js` and
+`src/adapters/prototype-pages.js` list their addresses.
+
+- **An admin sees all prototypes**, at `/account/all-prototypes/`, linked
+  from their account: every designer's, newest first, with whose each is,
+  deleted ones marked.
+- **An admin may open any prototype that isn't deleted**, as its designer
+  would: its page, which says who made it, the viewer, the prototype it
+  loads, and the Build page. They can invite people to it, withdraw its
+  invitations, and delete it. `mayOpen` decides it, as it does for the
+  designer.
+- **A deleted prototype is closed to admins too,** until one restores it,
+  from all prototypes. Restoring makes it its designer's again, as it was:
+  its invitations that hadn't ended or been withdrawn work again.
+- **Only a session makes an admin, never a token.** `designerForSession`
+  says whether someone is one; a token's designer never is. So the API
+  stays each designer's own: an admin's agent reaches only the admin's own
+  prototypes.
+- **To anyone else, signed in or not, every admin address is a page that
+  doesn't exist**, as an address not in use is.
 
 ## Agents' links
 
@@ -247,12 +273,12 @@ lists its addresses.
   page, in a `<meta>`, only when the server opened it as the designer's
   own: never on an invitation's link, or under `/preview/`, whatever the
   address says. Without it, nothing of the Build page runs.
-- **It's for the prototype's designer alone,** signed in, by their session.
-  The page, the prototype and the events each ask one function, `owns` in
-  `src/main.js`, given to the viewer's gate as its `ownsPrototype` port. It
-  asks `isTheirs`, in `src/use-cases/prototypes.js`, which the API asks
-  too. So who else may open one, such as an admin, and a deleted prototype
-  being no one's, are decided in one place. To anyone else, each is what an
+- **It's for the prototype's designer alone, and admins,** signed in, by
+  their session. The page, the prototype and the events each ask one
+  function, `owns` in `src/main.js`, given to the viewer's gate as its
+  `ownsPrototype` port. It asks `mayOpenPrototype`, in
+  `src/use-cases/prototypes.js`, which the API asks too. So admins opening
+  any, and a deleted prototype being no one's, are decided in one place. To anyone else, each is what an
   id not in use gets.
 - **A designer's own prototype is never kept**, by the browser or the
   viewer's service worker, as an invitation's isn't: once they sign out,
@@ -402,6 +428,9 @@ unless it says otherwise. `ALLOWED_EMAIL_DOMAINS` are the domains people may
 sign in at, comma separated, `dsit.gov.uk` unless it says otherwise. With
 none of them set, `npm start` prints each sign-in link, to sign in locally.
 
+`ADMINS` are the addresses of the admins, comma separated, none unless it
+says otherwise.
+
 ## Hosting
 
 The `Dockerfile` makes an image of the server. Whatever runs it needs to:
@@ -457,6 +486,9 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   is `notify_template_id` in `infra/variables.tf`: without it, the key
   isn't given, and signing in says it isn't available yet. It's been set,
   and signing in on, since 10 December.
+- **The admins are `admins` in `infra/variables.tf`**, a list of
+  addresses, given to the server as `ADMINS`. It's empty until someone is
+  added, in a pull request.
 - **Tagged as the account's other resources are**: `Product`, `Service`,
   `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
@@ -538,6 +570,11 @@ the backup, against the server as `npm run serve` runs it.
 - **A session is in a cookie only browsers on this site send**:
   `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`. The API never
   reads it. Every account page is `Cache-Control: no-store`.
+- **Admins are named in one place**, the Terraform variable `admins`,
+  which the server is given as `ADMINS`, and reads only in `src/main.js`.
+  Their power comes only with a session, never a token, and is decided by
+  one rule, `mayOpen`. Their addresses are pages that don't exist to anyone
+  else. A deleted prototype stays closed to them until they restore it.
 - **A form is taken only from this site.** Every `POST` to a page needs an
   `Origin` equal to `ORIGIN`, or it's refused with a 403, before anything is
   done. For browsers to send it, the account pages are sent

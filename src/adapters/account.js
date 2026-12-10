@@ -13,6 +13,7 @@
  *                                     withdraws one, then goes to your account
  *   POST /sign-out                    signs out, then goes to the home page
  *   /account/prototypes/...           their prototypes: see prototype-pages.js
+ *   /account/all-prototypes/...       every designer's, for an admin: see prototype-pages.js
  *
  * A link for an agent is the instructions for agents with a token after
  * `#token=`, as `npm run token` makes. It's shown once, in the answer to the
@@ -119,6 +120,10 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
           </form>
           <h2 class="govuk-heading-m">Your prototypes</h2>
           <p class="govuk-body"><a class="govuk-link" href="/account/prototypes/">See your prototypes</a>, and invite people to see them.</p>
+          ${designer.admin ? html`
+          <h2 class="govuk-heading-m">Every designer's prototypes</h2>
+          <p class="govuk-body">You are an admin, so you can open every designer's prototypes, invite people to see them, delete them, and restore any that have been deleted.</p>
+          <p class="govuk-body"><a class="govuk-link" href="/account/all-prototypes/">See all prototypes</a></p>` : ''}
           <h2 class="govuk-heading-m">Links for your agents</h2>
           <p class="govuk-body">Your agent needs a link to save prototypes as you. Make one for each agent you use, and withdraw any you no longer need, or that someone else may have.</p>
           ${tokens.length === 0 ? html`<p class="govuk-body">You have not made any links yet.</p>` : ''}
@@ -240,6 +245,17 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
       request.resume()
       signOut(cookie(request, SESSION_COOKIE))
       return goTo('/', { 'Set-Cookie': `${SESSION_COOKIE}=; ${COOKIE}; Max-Age=0` })
+    }
+
+    // An admin's. To anyone else, signed in or not, a page that doesn't exist.
+    if (pathname === '/account/all-prototypes' || pathname.startsWith('/account/all-prototypes/')) {
+      const designer = designerForSession(cookie(request, SESSION_COOKIE))
+      if (!designer?.admin) {
+        request.resume()
+        return notFound()
+      }
+      if (pathname === '/account/all-prototypes') return moved('/account/all-prototypes/')
+      return prototypePages(request, designer)
     }
 
     // Everything else here is a signed-in designer's.

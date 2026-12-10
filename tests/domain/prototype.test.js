@@ -1,7 +1,7 @@
 // What a saved prototype must be, before the schema's checker looks at it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, belongsTo, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
+import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, mayOpen, readPrototype, schemaVersionOf, titleOf } from '../../src/domain/prototype.js'
 
 const nested = levels => `${'{"a":'.repeat(levels - 1)}{}${'}'.repeat(levels - 1)}`
 
@@ -67,11 +67,17 @@ test('an id is one the viewer will load', () => {
   for (const id of ['pABCDEFGHIJKLMNOPQRST', 'p0bcdefghijklmnopqrst', 'qabcdefghijklmnopqrst', 'pabc', 'pabcdefghijklmnopqrstu']) assert.doesNotMatch(id, PROTOTYPE_ID, id)
 })
 
-test('a prototype belongs to a designer, to see and change, if it\'s theirs, and not deleted', () => {
+test('a prototype may be opened by its designer, or an admin, signed in, and by no one once it\'s deleted', () => {
   const ada = { id: 1 }
-  assert.equal(belongsTo({ designer: 1, deletedAt: null }, ada), true)
-  assert.equal(belongsTo({ designer: 2, deletedAt: null }, ada), false)
-  assert.equal(belongsTo({ designer: 1, deletedAt: '2026-12-10T00:00:00.000Z' }, ada), false)
-  assert.equal(belongsTo(undefined, ada), false)
-  assert.equal(belongsTo({ designer: 1, deletedAt: null }, undefined), false)
+  const admin = { id: 3, admin: true }
+  const live = { designer: 1, deletedAt: null }
+  const deleted = { designer: 1, deletedAt: '2026-12-10T00:00:00.000Z' }
+  assert.equal(mayOpen(live, ada), true)
+  assert.equal(mayOpen(live, admin), true)
+  assert.equal(mayOpen(live, { id: 2 }), false)
+  assert.equal(mayOpen(live, { id: 2, admin: 'yes' }), false)
+  assert.equal(mayOpen(live, undefined), false)
+  assert.equal(mayOpen(deleted, ada), false)
+  assert.equal(mayOpen(deleted, admin), false)
+  assert.equal(mayOpen(undefined, admin), false)
 })

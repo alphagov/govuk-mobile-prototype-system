@@ -93,11 +93,19 @@ function measure(value) {
 }
 
 /**
- * Whether a prototype, as it's kept, belongs to a designer, to see and
- * change: it's theirs, and they haven't deleted it. A deleted prototype is
- * kept, marked, and answered everywhere as one that doesn't exist. No one
- * signed in, `undefined`, has none.
+ * Whether a designer may open a prototype, as it's kept, to see and change
+ * it: it's theirs, or they're an admin, and it isn't deleted. A deleted
+ * prototype is kept, marked, and answered everywhere as one that doesn't
+ * exist, to admins too, until one restores it. No one signed in,
+ * `undefined`, may open any. Only `admin: true` makes an admin, and only a
+ * session gives it, never a token.
  */
-export function belongsTo(prototype, designer) {
-  return prototype !== undefined && designer !== undefined && prototype.designer === designer.id && !prototype.deletedAt
+export function mayOpen(prototype, designer) {
+  if (prototype === undefined || designer === undefined || prototype.deletedAt) return false
+  return prototype.designer === designer.id || isAdmin(designer)
+}
+
+/** Whether a designer, signed in, is an admin: only `admin: true` makes one. */
+export function isAdmin(designer) {
+  return designer?.admin === true
 }
