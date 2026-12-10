@@ -1,6 +1,6 @@
 // The Build page in a browser, Chrome and Firefox, as a designer uses it:
 // signed in, with their prototype open, while their agent saves a new
-// version and shows them something on it.
+// version and shows them something on it, and they talk.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHROME, launch as chrome } from '../tools/chrome.js'
@@ -114,6 +114,35 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // Dismissed, the caption and the outline go.
       await page.evaluate(`document.querySelector('.viewer-build__dismiss').click()`)
       await until(page, `document.querySelector('.viewer-build-outline').hidden && document.querySelector('.viewer-build__shown').hidden`, 'dismissing')
+
+      // The agent waits for a message, and the page says it's listening.
+      const heard = fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } }).then(response => response.json())
+      await until(page, `document.querySelector('.viewer-build__listening').textContent === 'Your agent is listening.'`, 'the page saying the agent is listening')
+      // The designer writes, on two lines, and presses Enter. The browser
+      // says it comes from this site, or the server would refuse it.
+      await page.evaluate(`(() => {
+        const box = document.querySelector('.viewer-build__box')
+        box.value = 'Make the heading shorter\\nPlease'
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      })()`)
+      const { messages, next } = await heard
+      assert.deepEqual(messages.map(({ from, text }) => [from, text]), [['designer', 'Make the heading shorter\nPlease']])
+      await until(page, `document.querySelector('.viewer-build__box').value === ''`, 'the box being emptied')
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => [item.className, item.querySelector('.viewer-build__text').textContent])`), [
+        ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease'],
+      ])
+      // The agent's reply appears beneath it, as text, whatever it says.
+      assert.equal((await api('POST', `/${id}/messages`, { text: 'Done. <b>Have a look</b>' })).status, 201)
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 2`, 'the reply')
+      assert.deepEqual(await page.evaluate(`(() => {
+        const item = document.querySelectorAll('.viewer-build__message')[1]
+        return [item.className, item.querySelector('.viewer-build__who').textContent, item.querySelector('.viewer-build__text').textContent, item.querySelector('b') === null]
+      })()`), ['viewer-build__message viewer-build__message--agent', 'Your agent', 'Done. <b>Have a look</b>', true])
+      assert.ok(next > 0)
+
+      // An empty message isn't sent: the page says so.
+      await page.evaluate(`document.querySelector('.viewer-build__send').click()`)
+      await until(page, `document.querySelector('.viewer-build__error').textContent === 'Write a message' && document.querySelector('.viewer-build__box').getAttribute('aria-invalid') === 'true'`, 'the error for an empty message')
     } finally {
       await close()
     }
