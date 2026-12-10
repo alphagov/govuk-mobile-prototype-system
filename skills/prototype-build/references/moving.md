@@ -32,8 +32,9 @@ A screen pushed on top of another has a back button: `"back": true` on its navig
 
 - `push`, the default: the person can go back.
 - `present`: shows the screen in a sheet over the one it came from, for a task to finish or cancel. Screens it goes on to are in the sheet too.
+- `cover`: shows the screen in a full-screen cover, as the app does for a journey that takes it over until it's finished or closed, such as adding a driver and vehicles account. It works as `present` does: screens it goes on to are in the cover too, `"back"` from its first screen closes it, and `"dismiss"` closes it from any of them. Use a sheet for anything else.
 - `replace`: swaps the current screen out, so they can't go back to it.
-- `reset`: leaves nothing to go back to, in any tab, and closes any sheet, as signing out does. Use it to end a journey back where it started.
+- `reset`: leaves nothing to go back to, in any tab, and closes any sheet or cover, as signing out does. Use it to end a journey back where it started.
 
 ## A sheet
 
@@ -66,7 +67,38 @@ The sheet's first screen is white, with no back button, and a way to close it:
 
 - Later screens in the sheet are reached with a plain `go`, have `"back": true`, and keep the close item, with `"dismiss"`, which closes the sheet from anywhere in it.
 - The task's last screen ends with Done, `"dismiss"`, back to the screen the sheet was opened from.
-- Don't write a `sheet` component yourself: `present` draws it.
+- Never write a `screen`, `sheet` or `full-screen-cover` component: the checker rejects all three. `present` draws a sheet, and `cover` a full-screen cover, around the screen it goes to.
+
+## A full-screen cover
+
+A journey that takes over the app until it's finished or closed, such as adding a driver and vehicles account, is shown in a full-screen cover. The button that starts it says so:
+
+```json fragment
+{ "type": "button", "text": "Add account", "action": { "go": "add-account", "history": "cover" } }
+```
+
+The cover's first screen, in the app's green, with its way out:
+
+```json fragment
+"add-account": {
+  "attributes": { "background": "green" },
+  "components": [
+    { "type": "nav-bar", "children": [{ "type": "nav-bar-item", "slot": "leading", "attributes": { "icon": "close" }, "text": "Close", "action": "dismiss" }] },
+    { "type": "heading", "attributes": { "level": "1", "size": "title-1" }, "text": "Add your driver and vehicles account" },
+    {
+      "type": "button-stack",
+      "slot": "footer",
+      "children": [
+        { "type": "button", "attributes": { "variant": "black" }, "text": "Continue", "action": { "go": "account-email" } }
+      ]
+    }
+  ]
+}
+```
+
+- A cover can't be pulled down to close, so its first screen needs a way out: a close item on the left of its navigation bar, `"slot": "leading"`, with `"dismiss"`.
+- For the app's green screens, give the screen `"background": "green"`, its heading `"size": "title-1"`, and its button `"variant": "black"`.
+- Later screens in the cover are reached with a plain `go`, as in a sheet.
 
 ## Tabs
 
