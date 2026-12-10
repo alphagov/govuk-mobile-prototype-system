@@ -81,19 +81,19 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live. Pure |
-| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes; making tokens and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts |
+| `src/domain/` | What a prototype must be to be kept, and what its id is; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded. Pure |
+| `src/use-cases/` | Checking a prototype without saving it; saving, reading and listing a designer's prototypes; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
-| `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Made by the server, in the site's shell, with every value escaped. Refuses a form from anywhere but the site |
+| `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Made by the server, in the site's shell, with every value escaped. Refuses a form from anywhere but the site |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents save prototypes through, under `/api/` |
 | `src/adapters/guests.js` | What people invited reach without an account: the prototype an invitation's key opens, for the viewer |
 | `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, every version, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
-| `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
+| `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, only for a live invitation's key. Under `/preview/` it opens for any template. No other page it serves can be gone to |
 | `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker. ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
-| `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, until designers can sign in and do it themselves |
+| `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
 | `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
@@ -103,6 +103,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
 | `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
 | `site/account/shell.njk` | The shell the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, and never served itself |
+| `site/assets/copy-link.js` | The button that copies a new link for an agent, on the page that shows it: a file, as no script may be inline |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
 | `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Copies of the schema repo's |
@@ -174,8 +175,30 @@ subdomains. `src/adapters/account.js` lists its addresses.
   place. No templating package: `html` in `account.js` escapes every value
   it puts in a page.
 
-Later, a signed-in designer will make and withdraw their own tokens, and see
-their prototypes and invitations, in their account.
+Later, a signed-in designer will see their prototypes and invitations, in
+their account.
+
+## Agents' links
+
+A signed-in designer makes and withdraws the links they give their agents,
+in their account, at `/account/`. Each is the instructions for agents with a
+token after `#token=`, made by the same use case and `linkFor` as
+`npm run token`, which stays, for whoever runs the site.
+
+- **A link is shown once**, on the page the form that makes it answers with,
+  never cached, as only its token's hash is kept. A button copies it, made
+  by `/assets/copy-link.js`, as no script may be inline. Without the script,
+  the link is there to select and copy.
+- **A token has an id**, `t` and 20 hexadecimal digits, which isn't secret
+  and isn't its hash, by which its designer names it in a form, to withdraw
+  it. Someone else's is answered as one that doesn't exist. Tokens made
+  before ids were given one each, at random, by the migration that added
+  them.
+- **Withdrawing one stops it at once.** It's kept, marked, and listed after
+  the live ones.
+- **The API records when each token was last used**, at most once a minute,
+  so it doesn't write on every request. The account shows it, so a designer
+  can see a link used when it shouldn't be, or one they've forgotten.
 
 ## The viewer
 
@@ -395,8 +418,9 @@ can't make one more powerful than the service needs. Both are in
 5. Set `notify_template_id`'s default, in `infra/variables.tf`, to the
    template's id, in a pull request, and merge it.
 
-To make a token, run `npm run token` inside the task, with ECS Exec. You need
-the Session Manager plugin for the AWS CLI:
+Designers make their own agents' links, in their account. To make one for
+someone, run `npm run token` inside the task, with ECS Exec. You need the
+Session Manager plugin for the AWS CLI:
 
 ```
 gds aws once-training-sandbox-admin -- aws ecs execute-command \

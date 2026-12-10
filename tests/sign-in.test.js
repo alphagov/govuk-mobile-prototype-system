@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { ACCOUNT_REFERRER_POLICY, SECURITY_HEADERS } from '../src/adapters/http.js'
 import { storePath } from '../src/adapters/sqlite.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
+import { assertGovukPage, browser } from './helpers/browser.js'
 import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -31,38 +32,8 @@ after(() => {
   removeStore(store)
 })
 
-/** Sends a form, as a browser on the site does, with its Origin. */
-const send = (path, fields = {}, { cookie, origin = ORIGIN } = {}) => fetch(`${base}${path}`, {
-  method: 'POST',
-  redirect: 'manual',
-  headers: { ...(origin ? { Origin: origin } : {}), ...(cookie ? { Cookie: cookie } : {}) },
-  body: new URLSearchParams(fields),
-})
-const get = (path, { cookie } = {}) => fetch(`${base}${path}`, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} })
-/** The path of a link in an email: the server listens at another address from the one in it. */
-const pathOf = link => link.slice(ORIGIN.length)
+const { send, get, askForLink, signInWith, signIn } = browser({ origin: ORIGIN, base: () => base, notify: () => notify })
 const db = () => new DatabaseSync(storePath(store))
-
-/** Asks for a link for this address, and returns the path in the email that comes. */
-async function askForLink(email) {
-  const response = await send('/sign-in/', { email })
-  assert.equal(response.status, 303, await response.text())
-  const link = notify.linkFor(email.trim().toLowerCase())
-  assert.ok(link, `no email came for ${email}`)
-  return pathOf(link)
-}
-
-/** Signs in with a link's path. Returns the session's cookie, as a browser sends it back. */
-async function signInWith(path) {
-  const response = await send(path)
-  assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), '/account/')
-  const cookie = response.headers.getSetCookie().find(header => header.startsWith('__Host-session='))
-  assert.ok(cookie, 'no session cookie')
-  return cookie.split(';')[0]
-}
-
-const signIn = async email => signInWith(await askForLink(email))
 
 /** A new address, for a test of its own, so none asks for more than 5 links an hour. */
 let people = 0
@@ -365,21 +336,7 @@ test('account pages are GOV.UK pages: one main heading, no script but GOV.UK Fro
     await get('/account/', { cookie }),
     await send('/sign-in/', {}, { origin: 'https://evil.example.com' }),
   ]
-  for (const response of pages) {
-    const html = await response.text()
-    assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8')
-    assert.equal(response.headers.get('content-security-policy'), SECURITY_HEADERS['Content-Security-Policy'])
-    assert.equal(html.match(/<h1[\s>]/g)?.length, 1)
-    assert.match(html, /<header class="govuk-template__header">/)
-    assert.match(html, /<footer class="govuk-template__footer">/)
-    assert.match(html, /href="\/account\/"[^>]*>\s*(<strong[^>]*>)?Your account/)
-    assert.doesNotMatch(html, /<style[\s>]|\sstyle="|\son[a-z]+="/)
-    for (const [, script] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
-      const hash = `sha256-${createHash('sha256').update(script).digest('base64')}`
-      assert.ok(SECURITY_HEADERS['Content-Security-Policy'].includes(hash))
-    }
-    assert.doesNotMatch(html, /ACCOUNT_PAGE|<!-- content -->/, 'a marker was left in')
-  }
+  for (const response of pages) await assertGovukPage(response)
 })
 
 test('logs no address, link or session, all the while', () => {

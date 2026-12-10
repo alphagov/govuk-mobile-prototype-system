@@ -29,7 +29,7 @@ To sign in, go to http://127.0.0.1:8002/sign-in/ and give an address at
 dsit.gov.uk. Without GOV.UK Notify set up, the link is printed where
 `npm start` is running, rather than sent.
 
-To save a prototype, make a link for yourself, and send the token in it, after `#token=`, with the prototype:
+To save a prototype, make a link for your agent, in your account, at http://127.0.0.1:8002/account/, or with `npm run token`, and send the token in it, after `#token=`, with the prototype:
 
 ```sh
 npm run token -- you@example.gov.uk

@@ -79,6 +79,12 @@ const MIGRATIONS = [
     expires_at TEXT NOT NULL,
     ended_at TEXT
   );`,
+  // Tokens get ids, which aren't their hashes, so a designer can name one in
+  // a form to withdraw it. Those there already get one each, at random.
+  `ALTER TABLE tokens ADD COLUMN id TEXT;
+  UPDATE tokens SET id = 't' || lower(hex(randomblob(10)));
+  CREATE UNIQUE INDEX tokens_by_id ON tokens (id);`,
+  'ALTER TABLE tokens ADD COLUMN last_used_at TEXT;',
 ]
 
 /** An invitation's columns, as the use cases name them. Never its hash. */
@@ -99,8 +105,16 @@ export function openStore(path) {
   const statements = {
     designerByEmail: db.prepare('SELECT id, email FROM designers WHERE email = ?'),
     addDesigner: db.prepare('INSERT INTO designers (email, created_at) VALUES (?, ?) RETURNING id, email'),
-    addToken: db.prepare('INSERT INTO tokens (hash, designer, label, created_at) VALUES (?, ?, ?, ?)'),
-    designerForToken: db.prepare('SELECT designers.id, designers.email FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ? AND tokens.withdrawn_at IS NULL'),
+    addToken: db.prepare('INSERT INTO tokens (id, hash, designer, label, created_at) VALUES (?, ?, ?, ?, ?)'),
+    designerForToken: db.prepare(`
+      SELECT designers.id, designers.email, tokens.id AS token, tokens.last_used_at AS lastUsedAt
+      FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ? AND tokens.withdrawn_at IS NULL`),
+    tokenUsed: db.prepare('UPDATE tokens SET last_used_at = ? WHERE id = ?'),
+    tokensOf: db.prepare(`
+      SELECT id, label, created_at AS createdAt, last_used_at AS lastUsedAt, withdrawn_at AS withdrawnAt
+      FROM tokens WHERE designer = ? ORDER BY withdrawn_at IS NOT NULL, created_at DESC, id`),
+    tokenById: db.prepare('SELECT id, designer, label, created_at AS createdAt, last_used_at AS lastUsedAt, withdrawn_at AS withdrawnAt FROM tokens WHERE id = ?'),
+    withdrawTokenById: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE id = ? AND withdrawn_at IS NULL'),
     token: db.prepare('SELECT designers.email, tokens.label, tokens.created_at AS createdAt, tokens.withdrawn_at AS withdrawnAt FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ?'),
     withdrawToken: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE hash = ? AND withdrawn_at IS NULL'),
     withdrawTokensOf: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE designer = ? AND withdrawn_at IS NULL'),
@@ -140,8 +154,14 @@ export function openStore(path) {
   return {
     designerByEmail: email => row(statements.designerByEmail.get(email)),
     addDesigner: ({ email, createdAt }) => row(statements.addDesigner.get(email, createdAt)),
-    addToken: ({ hash, designer, label, createdAt }) => { statements.addToken.run(hash, designer, label ?? null, createdAt) },
+    addToken: ({ id, hash, designer, label, createdAt }) => { statements.addToken.run(id, hash, designer, label ?? null, createdAt) },
+    /** The designer a live token is for, `{ id, email }`, with the token's id, `token`, and when it was last used. */
     designerForToken: hash => row(statements.designerForToken.get(hash)),
+    tokenUsed: (id, at) => { statements.tokenUsed.run(at, id) },
+    /** A designer's tokens, live ones first, then newest first. Never their hashes. */
+    tokensOf: designer => statements.tokensOf.all(designer).map(row),
+    tokenById: id => row(statements.tokenById.get(id)),
+    withdrawTokenById: (id, at) => { statements.withdrawTokenById.run(at, id) },
     token: hash => row(statements.token.get(hash)),
     withdrawToken: (hash, at) => { statements.withdrawToken.run(at, hash) },
     /** Withdraws every live token of the designer. Returns how many. */

@@ -177,11 +177,12 @@ Each step is one pull request, reviewed before the next.
    Done, with the schema's v0.1.0 pinned. Its app moved here from v0.5.4,
    leaving the engine in the package.
 3. Saving: the API, versions, SQLite, and checking with the schema's own
-   checks. Done. Tokens are made by `npm run token` until designers can
-   sign in.
+   checks. Done. Designers make their own tokens, in their account, and
+   `npm run token` stays, for whoever runs the site.
 4. Designers signing in, and private prototypes. Under way: designers sign
-   in with a link by email. Next, in their account, they make and withdraw
-   their own tokens, and see and manage their prototypes and invitations.
+   in with a link by email, and make and withdraw their agents' links in
+   their account. Next, they see and manage their prototypes and
+   invitations there.
    Then admins see everyone's.
 5. Invitations: making, opening and withdrawing them. Done, through the API,
    until designers can sign in to the site.

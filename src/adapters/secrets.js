@@ -19,6 +19,11 @@ export function hash(token) {
   return createHash('sha256').update(token).digest('hex')
 }
 
+/** A new token's id, by which its designer withdraws it: `t` and 20 hexadecimal digits, 80 random bits. */
+export function newTokenId() {
+  return 't' + randomBytes(10).toString('hex')
+}
+
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
 /** A new prototype's id: `p` and 20 characters of base 32, 100 random bits. */

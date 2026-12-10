@@ -36,11 +36,11 @@ import { api } from './adapters/api.js'
 import { guests } from './adapters/guests.js'
 import { server } from './adapters/http.js'
 import { notify } from './adapters/notify.js'
-import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret, newToken } from './adapters/secrets.js'
+import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret, newToken, newTokenId } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
-import { authenticate } from './use-cases/designers.js'
+import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { checkWithoutSaving, createPrototype, getPrototype, listPrototypes, savePrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
@@ -67,7 +67,7 @@ const check = prototype => {
 }
 
 const ports = {
-  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, hash, now,
+  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, newTokenId, hash, now,
   newLinkSecret, newSessionSecret, allowedDomains, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
 }
 
@@ -88,11 +88,15 @@ const handleAccount = account({
   origin: () => origin(),
   available: sendLink !== undefined,
   allowedDomains,
+  agentLink: token => linkFor(token, origin()),
   askForLink: email => askForLink(email, ports),
   findLink: secret => findLink(secret, ports),
   signIn: secret => signIn(secret, ports),
   designerForSession: secret => designerForSession(secret, ports),
   signOut: secret => signOut(secret, ports),
+  makeToken: (designer, label) => makeToken(designer.email, label, ports),
+  tokensOf: designer => tokensOf(designer, ports),
+  withdrawToken: (designer, id) => withdrawOwnToken(designer, id, ports),
 })
 const handleGuests = guests({ prototypeForKey: key => prototypeForKey(key, ports) })
 const site = await staticFiles(fileURLToPath(new URL('../_site', import.meta.url)))

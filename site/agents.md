@@ -20,7 +20,7 @@ The designer's token. It's in the link the designer gave you to these instructio
 https://<this site>/agents.md#token=<token>
 ```
 
-If they gave you this site's address without one, ask them for the link they were given. They get it from whoever runs this site. A new session needs the link again: don't write it down anywhere to remember it.
+If they gave you this site's address without one, ask them for their link. They make one in their account on this site, at `/account/`. A new session needs the link again: don't write it down anywhere to remember it.
 
 Send the token with every request to `/api/`:
 
@@ -209,7 +209,7 @@ Every error comes with `{ "errors": [...] }`, saying what to do.
 
 | Status | What it means |
 |---|---|
-| `401` | No token, or one this site didn't make. Ask the designer for theirs |
+| `401` | No token, one this site didn't make, or one the designer has withdrawn. Ask the designer for their link: they make a new one in their account, at `/account/` |
 | `404` | No such prototype or invitation of the designer's. Check the id |
 | `405` | That address doesn't take that method. The `Allow` header lists what it does |
 | `413` | Too big. A prototype may be at most 5MB, mostly its custom components' images |
