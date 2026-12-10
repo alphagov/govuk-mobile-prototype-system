@@ -1,14 +1,21 @@
 /**
  * The Build page: the viewer, on a designer's own prototype, as their agent
- * works on it. A panel beside the phone says what the agent is doing: the
- * latest version, and whether one has just been saved, whether the agent is
- * changing it, and what the agent is showing them. At its foot, the
- * designer and their agent talk. The phone runs the prototype's draft, as
- * the agent edits it: each change that passes the checks appears in place,
- * on the same screen, keeping what's been typed. One that doesn't is the
- * agent part-way through a change, and the phone keeps the last that did.
- * The agent can open a screen, outline a component on it, and say something
- * about it, in a caption.
+ * works on it. A panel beside the phone is mostly their conversation with
+ * the agent. Above it, the prototype's title, and one line saying what the
+ * agent is doing: listening for a message, or working, with dots, as in any
+ * chat. In it, between the messages, a short notice of each version saved,
+ * and what the agent shows them: its caption, with a button to stop
+ * outlining it. Below it, whether the agent has changed the prototype since
+ * the latest version, and the box to write to the agent in. What's useful
+ * only now and then, such as when the latest version was saved, is behind
+ * "About this page".
+ *
+ * The phone runs the prototype's draft, as the agent edits it: each change
+ * that passes the checks appears in place, on the same screen, keeping
+ * what's been typed. One that doesn't is the agent part-way through a
+ * change, and the phone keeps the last that did. The agent can open a
+ * screen, outline a component on it, and say something about it, in a
+ * caption.
  *
  * It's on only when the server says so, in the page, which it does only to
  * the designer whose prototype it is, signed in: never on an invitation's
@@ -17,9 +24,8 @@
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
  * `version`, `draft`, `show`, `message` and `agent`. Any other is ignored,
- * so more can be
- * added. They're handled one at a time, in the order they came, so a
- * screen shown in a new draft is shown once that draft is.
+ * so more can be added. They're handled one at a time, in the order they
+ * came, so a screen shown in a new draft is shown once that draft is.
  *
  * The box to talk to the agent shows only once `talk` says they may: an
  * admin, on someone else's prototype, only watches, and reads what the
@@ -28,9 +34,7 @@
  * What the designer says is sent to /build/<id>/messages, and appears once
  * the server sends it back, as every message does, so each page open shows
  * the same conversation. They can always send one. Until an agent reads
- * it, it says it's waiting to be read; then that it's been read. While the
- * agent works on the prototype, dots under the conversation say so, as in
- * any chat, until it replies, or goes quiet.
+ * it, it says it's not read yet; then that it's been read.
  *
  * Everything here is the viewer's own, outside <govuk-app>: the outline is
  * on top of the phone, where the component is drawn, as the notes' are, so
@@ -83,71 +87,51 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   }
 
   const panel = make('aside', 'viewer-build')
-  panel.setAttribute('aria-labelledby', 'viewer-build-title')
-  const title = make('h2', 'viewer-build__title', 'Building')
-  title.id = 'viewer-build-title'
-  const name = make('p', 'viewer-build__name', prototype.title)
+  panel.setAttribute('aria-label', 'Build page')
+
+  // At its top: the prototype's title, and one line saying what the agent
+  // is doing. Dots bounce while it works: for sight, as its words say it.
+  const header = make('div', 'viewer-build__header')
+  const name = make('h2', 'viewer-build__title', prototype.title)
+  const status = make('p', 'viewer-build__status')
+  status.setAttribute('role', 'status')
+  const dots = make('span', 'viewer-build__dots')
+  dots.setAttribute('aria-hidden', 'true')
+  dots.hidden = true
+  dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
+  const doing = make('span', 'viewer-build__doing')
+  status.append(dots, doing)
+  // Only when something's wrong with the connection.
   const connection = make('p', 'viewer-build__connection', 'Connecting…')
   connection.setAttribute('role', 'status')
+  header.append(name, status, connection)
 
-  const saved = make('section', 'viewer-build__section')
-  saved.setAttribute('aria-labelledby', 'viewer-build-saved')
-  const savedTitle = make('h3', 'viewer-build__heading', 'Latest version')
-  savedTitle.id = 'viewer-build-saved'
-  const version = make('p', 'viewer-build__version')
-  version.setAttribute('role', 'status')
-  // Whether the agent has changed it since, and whether what's on show is
-  // the latest change.
-  const changing = make('p', 'viewer-build__draft')
-  changing.setAttribute('role', 'status')
-  changing.hidden = true
-  saved.append(savedTitle, version, changing)
-
-  const shown = make('section', 'viewer-build__section viewer-build__shown')
-  shown.setAttribute('aria-labelledby', 'viewer-build-shown')
-  shown.hidden = true
-  const shownTitle = make('h3', 'viewer-build__heading', 'Your agent is showing you')
-  shownTitle.id = 'viewer-build-shown'
-  const caption = make('p', 'viewer-build__caption')
-  caption.setAttribute('role', 'status')
-  const dismiss = make('button', 'viewer-build__dismiss', 'Dismiss')
-  dismiss.type = 'button'
-  shown.append(shownTitle, caption, dismiss)
-
-  // The conversation with their agent, at the panel's foot, filling what's
-  // left of it.
-  const chat = make('section', 'viewer-build__section viewer-build__chat')
-  chat.setAttribute('aria-labelledby', 'viewer-build-chat')
-  const chatTitle = make('h3', 'viewer-build__heading', 'Talk to your agent')
+  // The conversation fills the rest, with what's happened to the prototype
+  // between its messages: each version saved, and what the agent shows.
+  const chatTitle = make('h3', 'viewer-build__hidden', 'Your conversation with your agent')
   chatTitle.id = 'viewer-build-chat'
-  const listening = make('p', 'viewer-build__listening')
-  listening.setAttribute('role', 'status')
   const log = make('ol', 'viewer-build__messages')
   log.setAttribute('role', 'log')
   log.setAttribute('aria-labelledby', 'viewer-build-chat')
   log.tabIndex = 0
-  // The dots while the agent works: for sight. Its words say it to anyone.
-  const working = make('div', 'viewer-build__working')
-  working.hidden = true
-  const dots = make('span', 'viewer-build__dots')
-  dots.setAttribute('aria-hidden', 'true')
-  dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
-  const workingWords = make('span', 'viewer-build__hidden')
-  const workingStatus = make('div')
-  workingStatus.setAttribute('role', 'status')
-  workingStatus.append(workingWords)
-  working.append(dots)
+
+  // Whether the agent has changed it since the latest version, and whether
+  // what's on show is the latest change.
+  const changing = make('p', 'viewer-build__draft')
+  changing.setAttribute('role', 'status')
+  changing.hidden = true
+
   const form = make('form', 'viewer-build__say')
   form.noValidate = true
   form.hidden = true
-  const label = make('label', 'viewer-build__label', 'Message')
+  const label = make('label', 'viewer-build__label', 'Message your agent')
   label.htmlFor = 'viewer-build-message'
   const box = make('textarea', 'viewer-build__box')
   box.id = 'viewer-build-message'
   box.name = 'text'
-  box.rows = 3
+  box.rows = 2
   box.setAttribute('aria-describedby', 'viewer-build-hint')
-  const hint = make('p', 'viewer-build__hint', 'Enter sends it. Shift and Enter starts a new line.')
+  const hint = make('span', 'viewer-build__hidden', 'Enter sends it. Shift and Enter starts a new line.')
   hint.id = 'viewer-build-hint'
   const problem = make('p', 'viewer-build__error')
   problem.id = 'viewer-build-error'
@@ -155,9 +139,19 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const send = make('button', 'viewer-build__send', 'Send')
   send.type = 'submit'
   form.append(label, hint, problem, box, send)
-  chat.append(chatTitle, listening, log, working, workingStatus, form)
+  // For an admin, in the box's place.
+  const watching = make('p', 'viewer-build__watching', 'Only the designer can talk to their agent.')
+  watching.hidden = true
 
-  panel.append(title, name, connection, saved, shown, chat)
+  // What's useful only now and then.
+  const about = make('details', 'viewer-build__about')
+  const aboutSummary = make('summary', '', 'About this page')
+  const version = make('p', 'viewer-build__version')
+  about.append(aboutSummary, version,
+    make('p', '', 'Each change the agent makes appears on the phone as it makes it. The agent saves a version when a piece of work is done.'),
+    make('p', '', 'Enter sends a message. Shift and Enter starts a new line.'))
+
+  panel.append(header, chatTitle, log, changing, form, watching, about)
 
   // The outline of what the agent is showing, over the phone. Only for
   // sight: the caption says what it is.
@@ -174,8 +168,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   let latestVersion
   // Where the component being shown is written, while it's shown.
   let pointed
-  // A new version's mark, until it's no longer new.
-  let fresh
+  // The button that stops showing it, while it's shown.
+  let dismiss
 
   /** The elements drawn for the component written at `pointer`: its own, or, for a group, which is drawn as nothing of its own, those inside it. */
   function drawn(pointer) {
@@ -221,20 +215,17 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (!following) follow()
   }
 
-  function clear() {
-    shown.hidden = true
-    caption.textContent = ''
-    point(undefined)
+  /** Adds `item` to the conversation, and scrolls to it. */
+  function add(item) {
+    log.append(item)
+    log.scrollTop = log.scrollHeight
   }
-  dismiss.addEventListener('click', clear)
 
-  /** Says which version is on show, and when it was saved, marked as new if it's just been. */
-  function says({ version: number, savedAt }, isNew) {
-    const at = new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    version.textContent = isNew ? `Version ${number}, saved at ${at}. It's on show now.` : `Version ${number}, saved at ${at}`
-    clearTimeout(fresh)
-    version.classList.toggle('viewer-build__version--new', isNew)
-    if (isNew) fresh = setTimeout(() => version.classList.remove('viewer-build__version--new'), 5000)
+  /** Stops showing what the agent showed: its outline goes, and its caption stays in the conversation. */
+  function stopShowing() {
+    point(undefined)
+    dismiss?.remove()
+    dismiss = undefined
   }
 
   // Who's who in the conversation, as the person on the page reads it: the
@@ -250,7 +241,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   /** Says whether the designer's message `number` has been read. */
   function mark(number, state) {
     const read = number <= delivered
-    state.textContent = read ? 'Read' : `Waiting for ${who.agent === 'Your agent' ? 'your' : 'their'} agent to read this`
+    state.textContent = read ? 'Read' : 'Not read yet'
     state.classList.toggle('viewer-build__state--waiting', !read)
   }
 
@@ -299,19 +290,22 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     /** Whether they may talk to the agent: the designer may; an admin only watches. */
     talk({ talk }) {
       form.hidden = !talk
+      watching.hidden = talk
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
-      chatTitle.textContent = talk ? 'Talk to your agent' : 'The designer and their agent'
+      chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
     },
 
     /**
      * A version has been saved, or the stream has just opened. Saving one
      * starts the draft again from it, so a draft event follows, which runs
-     * it.
+     * it. A new one is said in the conversation.
      */
-    version(latest) {
-      const isNew = latestVersion !== undefined && latest.version !== latestVersion
-      latestVersion = latest.version
-      says(latest, isNew)
+    version({ version: number, savedAt }) {
+      const isNew = latestVersion !== undefined && number !== latestVersion
+      latestVersion = number
+      const at = new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      version.textContent = `Latest version: ${number}, saved at ${at}.`
+      if (isNew) add(make('li', 'viewer-build__notice', `Saved as version ${number}`))
     },
 
     /**
@@ -322,9 +316,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
      */
     async draft({ saved: isSaved, passes }) {
       changing.hidden = isSaved
-      changing.textContent = isSaved ? ''
-        : passes ? `${who.agent} is changing it. What's on show isn't saved as a version yet.`
-          : `${who.agent} is part-way through a change. What's on show is the last change that worked.`
+      changing.textContent = isSaved ? '' : passes ? 'Not saved as a version yet' : 'Part-way through a change'
       if (!passes) return
       const response = await fetch(`/build/${id}/draft`, { cache: 'no-store' })
       if (!response.ok) {
@@ -338,40 +330,60 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       name.textContent = next.title
     },
 
-    /** The designer or their agent said something. */
+    /**
+     * The designer or their agent said something. Who said it is for
+     * screen readers: where it is, and its colour, say it for sight.
+     */
     message({ id: number, from, text }) {
       if (said.has(number)) return
       said.add(number)
       const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
-      item.append(make('span', 'viewer-build__who', from === 'designer' ? who.designer : who.agent), make('p', 'viewer-build__text', text))
+      item.append(make('span', 'viewer-build__who viewer-build__hidden', from === 'designer' ? who.designer : who.agent), make('p', 'viewer-build__text', text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
         theirs.set(number, state)
         mark(number, state)
       }
-      log.append(item)
-      log.scrollTop = log.scrollHeight
+      add(item)
     },
 
     /** What their agent is doing: listening for a message, working on the prototype, and the last of the designer's messages it's read. */
     agent({ listening: now, working: busy, delivered: upTo }) {
-      listening.textContent = now ? `${who.agent} is listening.` : ''
+      dots.hidden = !busy
+      doing.textContent = busy ? `${who.agent} is working` : now ? `${who.agent} is listening` : ''
       delivered = Math.max(delivered, upTo)
       for (const [number, state] of theirs) mark(number, state)
-      working.hidden = !busy
-      workingWords.textContent = busy ? `${who.agent} is working on it` : ''
-      if (busy) log.scrollTop = log.scrollHeight
     },
 
-    /** The agent is showing the designer something. */
+    /**
+     * The agent is showing the designer something: its caption goes in the
+     * conversation, with a button to stop outlining it, while it's the one
+     * outlined.
+     */
     show({ screen, component, caption: words }) {
       const { screens } = JSON.parse(running)
       if (screen !== undefined && Object.hasOwn(screens, screen)) open(screen)
+      stopShowing()
       point(component)
-      caption.textContent = words ?? ''
-      caption.hidden = words === undefined
-      shown.hidden = words === undefined && component === undefined
+      if (words === undefined && component === undefined) return
+      const item = make('li', 'viewer-build__shown')
+      item.append(
+        make('span', 'viewer-build__who', `${who.agent} is showing ${who.designer === 'You' ? 'you' : 'them'}:`),
+        make('p', 'viewer-build__caption', words ?? 'This, outlined on the screen'),
+      )
+      if (component !== undefined) {
+        dismiss = make('button', 'viewer-build__dismiss', 'Dismiss')
+        dismiss.type = 'button'
+        dismiss.addEventListener('click', () => {
+          stopShowing()
+          // Its button has gone, so focus goes where they'd go next.
+          if (form.hidden) log.focus()
+          else box.focus()
+        })
+        item.append(dismiss)
+      }
+      add(item)
     },
   }
 
@@ -383,7 +395,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     })
   }
   events.addEventListener('open', () => {
-    connection.textContent = 'Each change your agent makes appears here as it makes it.'
+    connection.textContent = ''
   })
   events.addEventListener('error', () => {
     connection.textContent = events.readyState === events.CLOSED

@@ -71,8 +71,17 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await page.open(await askForLink(running, 'ada@dsit.gov.uk'))
       assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
       await shown(page, `${running.base}/build/${id}`)
-      await until(page, `document.querySelector('.viewer-build__version')?.textContent.startsWith('Version 1,')`, 'the panel saying version 1')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__name').textContent`), 'Your details')
+      await until(page, `document.querySelector('.viewer-build__version')?.textContent.startsWith('Latest version: 1, saved at ')`, 'the panel knowing version 1')
+      assert.equal(await page.evaluate(`document.querySelector('h2.viewer-build__title').textContent`), 'Your details')
+
+      // The panel is mostly the conversation: the title and what the agent
+      // is doing above it, and the box to write in below.
+      const { conversation, panel } = await page.evaluate(`({
+        conversation: document.querySelector('.viewer-build__messages').getBoundingClientRect().height,
+        panel: document.querySelector('.viewer-build').getBoundingClientRect().height,
+      })`)
+      assert.ok(conversation > panel * 0.7, `the conversation is ${conversation}px of the panel's ${panel}px`)
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__about').open`), false, 'what\'s useful only now and then folded away')
 
       // The designer goes to a screen, and types.
       await press(page, 'Your details')
@@ -89,23 +98,24 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await edit('"level":"1"},"text":"Your details"', '"level":"1"},"text":"Tell us who you are"')
       await until(page, `document.getElementById('app').textContent.includes('Tell us who you are')`, 'the change being drawn')
       assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'Ada Lovelace')
-      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Your agent is changing it. What\\'s on show isn\\'t saved as a version yet.'`, 'the panel saying it isn\'t saved')
-      assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Version 1, saved at /)
+      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Not saved as a version yet'`, 'the panel saying it isn\'t saved')
+      assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Latest version: 1, saved at /)
 
       // Part-way through a change, the draft doesn't pass the checks: the
       // panel says so, and the phone keeps the last change that did.
       await edit('"name":"name"}', '"name":"name"},{"type":"txet","text":"We use your name on your licence"}')
-      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Your agent is part-way through a change. What\\'s on show is the last change that worked.'`, 'the panel saying the agent is part-way through')
+      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Part-way through a change'`, 'the panel saying the agent is part-way through')
       assert.ok(await page.evaluate(`document.getElementById('app').textContent.includes('Tell us who you are') && !document.getElementById('app').textContent.includes('licence')`))
       assert.equal(await page.evaluate(`document.getElementById('notice').hidden`), true, 'no notice that it can\'t be shown')
       await edit('"type":"txet"', '"type":"text"')
       await until(page, `document.getElementById('app').textContent.includes('We use your name on your licence')`, 'the finished change being drawn')
       assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'Ada Lovelace')
 
-      // Saved, it's a new version, and the panel says so.
+      // Saved, it's a new version, and the conversation says so.
       assert.equal((await api('POST', `/${id}/draft/save`)).status, 200)
       await until(page, `document.querySelector('.viewer-build__draft').hidden`, 'the panel no longer saying it isn\'t saved')
-      assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Version 2, saved at .+\. It's on show now\.$/)
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__notice')].map(notice => notice.textContent)`), ['Saved as version 2'])
+      assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Latest version: 2, saved at .+\.$/)
 
       // The agent shows the new sentence, from the home screen.
       await page.evaluate(`document.querySelector('#app govuk-app-nav-bar button[name="back"]').click()`)
@@ -126,16 +136,18 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         assert.ok(Math.abs(outline[side] - component[side]) < 1, `the outline's ${side} is ${outline[side]}, the component's ${component[side]}`)
       }
 
-      // Dismissed, the caption and the outline go.
+      // Dismissed, the outline and its button go, and the caption stays in the conversation.
       await page.evaluate(`document.querySelector('.viewer-build__dismiss').click()`)
-      await until(page, `document.querySelector('.viewer-build-outline').hidden && document.querySelector('.viewer-build__shown').hidden`, 'dismissing')
+      await until(page, `document.querySelector('.viewer-build-outline').hidden && !document.querySelector('.viewer-build__dismiss')`, 'dismissing')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__shown .viewer-build__caption').textContent`), 'I added this line')
 
-      // The agent has been working, saving and showing: dots say so, until it replies.
-      await until(page, `!document.querySelector('.viewer-build__working').hidden`, 'the dots while the agent works')
+      // The agent has been working, saving and showing: the line under the
+      // title says so, with dots, until it replies.
+      await until(page, `!document.querySelector('.viewer-build__dots').hidden`, 'the dots while the agent works')
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__dots').getAttribute('aria-hidden')`), 'true')
-      assert.equal(await page.evaluate(`document.querySelector('[role=status] .viewer-build__hidden').textContent`), 'Your agent is working on it')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status[role=status]').textContent`), 'Your agent is working')
       assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
-      await until(page, `document.querySelector('.viewer-build__working').hidden`, 'the dots stopping when it replies')
+      await until(page, `document.querySelector('.viewer-build__dots').hidden`, 'the dots stopping when it replies')
       assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
 
       // The designer writes, on two lines, and presses Enter, with no agent
@@ -149,17 +161,17 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `document.querySelector('.viewer-build__box').value === '' && document.querySelectorAll('.viewer-build__message').length === 2`, 'the message appearing')
       assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => [item.className, item.querySelector('.viewer-build__text').textContent, item.querySelector('.viewer-build__state')?.textContent ?? 'none'])`), [
         ['viewer-build__message viewer-build__message--agent', 'I made the details screen', 'none'],
-        ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease', 'Waiting for your agent to read this'],
+        ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease', 'Not read yet'],
       ])
 
       // The agent reads it: it's read, and the agent is working on it.
       const { messages, next } = await (await fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } })).json()
       assert.deepEqual(messages.filter(({ from }) => from === 'designer').map(({ text }) => text), ['Make the heading shorter\nPlease'])
-      await until(page, `document.querySelector('.viewer-build__message--designer .viewer-build__state').textContent === 'Read' && !document.querySelector('.viewer-build__working').hidden`, 'the message read, and the agent working')
+      await until(page, `document.querySelector('.viewer-build__message--designer .viewer-build__state').textContent === 'Read' && !document.querySelector('.viewer-build__dots').hidden`, 'the message read, and the agent working')
 
       // The agent's reply appears beneath it, as text, whatever it says, and the dots stop.
       assert.equal((await api('POST', `/${id}/messages`, { text: 'Done. <b>Have a look</b>' })).status, 201)
-      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3 && document.querySelector('.viewer-build__working').hidden`, 'the reply')
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3 && document.querySelector('.viewer-build__dots').hidden`, 'the reply')
       assert.deepEqual(await page.evaluate(`(() => {
         const item = document.querySelectorAll('.viewer-build__message')[2]
         return [item.className, item.querySelector('.viewer-build__who').textContent, item.querySelector('.viewer-build__text').textContent, item.querySelector('b') === null]
@@ -168,7 +180,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
       // Waiting for the next message, it's listening, and not working.
       const waiting = fetch(`${running.base}/api/prototypes/${id}/messages?after=${next}&wait=2`, { headers: { Authorization: `Bearer ${token}` } })
-      await until(page, `document.querySelector('.viewer-build__listening').textContent === 'Your agent is listening.' && document.querySelector('.viewer-build__working').hidden`, 'the page saying the agent is listening')
+      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is listening' && document.querySelector('.viewer-build__dots').hidden`, 'the page saying the agent is listening')
       await waiting
 
       // An empty message isn't sent: the page says so.
@@ -190,9 +202,10 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `document.querySelectorAll('.viewer-build__message').length === 1`, 'the agent\'s message')
       assert.deepEqual(await page.evaluate(`[
         getComputedStyle(document.querySelector('.viewer-build__say')).display,
-        document.querySelector('.viewer-build__chat h3').textContent,
+        document.getElementById('viewer-build-chat').textContent,
         document.querySelector('.viewer-build__who').textContent,
-      ]`), ['none', 'The designer and their agent', 'Their agent'])
+        getComputedStyle(document.querySelector('.viewer-build__watching')).display,
+      ]`), ['none', 'The designer and their agent', 'Their agent', 'block'])
     } finally {
       await close()
     }
