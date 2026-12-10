@@ -10,7 +10,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { LOOKS, createLook, frameStyles, lookNamed } from '../viewer/look.js'
 import { CHROME, launch } from '../tools/chrome.js'
 import { FIREFOX, launch as launchFirefox } from '../tools/firefox.js'
-import { needs } from './helpers/browsers.js'
+import { needs, shown } from './helpers/browsers.js'
 import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
@@ -97,13 +97,13 @@ test('in a browser, each look is drawn only when asked for, and pressing, typing
   try {
     for (const [look, drawn] of [['', /^none \/ none \/ none$/], ['sepia', /^none \/ none \/ none$/], ['grayscale', /^grayscale\(1\) \/ none \/ none$/], ['crayon', /^none \/ saturate\(0\.8\) url\("?#viewer-crayon"?\) \/ none$/], ['sketch', /^none \/ grayscale\(1\) url\("?#viewer-crayon"?\) \/ none$/]]) {
       // A press goes to its screen.
-      await page.open(`${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
+      await shown(page, `${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
       assert.match(await filter(), drawn, look)
       await page.tap('Settings')
       assert.ok(await shows('Face ID'), `${look}: pressing Settings went nowhere`)
 
       // A field takes what's typed, and its screen's submit button goes on with it.
-      await page.open(`${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
       await page.evaluate(`document.querySelector('#app input').focus()`)
       await page.send('Input.insertText', { text: 'RV1 2AB' })
       await page.tap('Confirm postcode')
@@ -111,7 +111,7 @@ test('in a browser, each look is drawn only when asked for, and pressing, typing
     }
 
     // Chosen in the viewer, a look is drawn at once, without drawing the screen again.
-    await page.open(`${viewer}?prototype=app&screen=postcode`)
+    await shown(page, `${viewer}?prototype=app&screen=postcode`)
     await page.evaluate(`document.querySelector('#app input').focus()`)
     await page.send('Input.insertText', { text: 'RV1' })
     // Clicked, as a person would, on its label.
@@ -151,14 +151,14 @@ test('in a browser, crayon and sketch load their font and write in it, and no ot
   }))`)
   try {
     for (const look of ['', 'grayscale']) {
-      await page.open(`${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
       const { status, fetched, heading } = await font()
       assert.equal(status, 'unloaded', look)
       assert.equal(fetched, false, look)
       assert.doesNotMatch(heading, /Patrick Hand/, look)
     }
     for (const look of ['crayon', 'sketch']) {
-      await page.open(`${viewer}?prototype=app&screen=postcode&look=${look}`)
+      await shown(page, `${viewer}?prototype=app&screen=postcode&look=${look}`)
       const { status, fetched, heading } = await font()
       assert.equal(status, 'loaded', look)
       assert.equal(fetched, true, look)
@@ -201,7 +201,7 @@ test('in a browser, crayon keeps the app\'s colours, and grayscale and sketch ha
   const { page, close } = await launch()
   try {
     const button = async look => {
-      await page.open(`${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
       // Green once there's a postcode to confirm, and grey till then.
       await page.evaluate(`document.querySelector('#app input').focus()`)
       await page.send('Input.insertText', { text: 'RV1 2AB' })
@@ -263,7 +263,7 @@ for (const [browser, path, start] of [['Chrome', CHROME, launch], ['Firefox', FI
         try {
           for (const look of ['', ...Object.keys(LOOKS)]) {
             const where = `${look || 'no look'}, ${scheme}, ${width}×${height}`
-            await page.open(`${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
+            await shown(page, `${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
             const { phone, tabs, clips } = await page.evaluate(`(() => {
               const box = element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
               const app = document.getElementById('app')
@@ -320,7 +320,7 @@ test('in a browser, crayon\'s text is as big as the app\'s', needs('Chrome', CHR
   const { page, close } = await launch()
   try {
     const measure = async look => {
-      await page.open(`${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
       return page.evaluate(`document.fonts.ready.then(() => {
         const paragraph = [...document.querySelectorAll('#app p')].find(p => p.textContent.includes('We only use'))
         const context = new OffscreenCanvas(1, 1).getContext('2d')

@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CHROME, launch } from '../tools/chrome.js'
-import { needs } from './helpers/browsers.js'
+import { needs, shown } from './helpers/browsers.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
 const arcade = JSON.parse(readFileSync(`${ROOT}templates/arcade.json`, 'utf8'))
@@ -53,11 +53,11 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
     // Once, for the worker to install and take the page; then again, as a
     // phone that has opened its invitation before does, with the worker
     // answering.
-    await page.open(link)
+    await shown(page, link)
     await page.evaluate(`navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller
       ?? new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })))
       .then(() => true)`)
-    await page.open(link)
+    await shown(page, link)
     assert.deepEqual(await showing(page), { title: 'Invited – Prototype viewer', notice: '' })
 
     const addresses = await kept(page)
@@ -70,14 +70,14 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
     await send('DELETE', `prototypes/${saved.id}/invitations/${made.invitation.id}`)
     await stop()
 
-    await page.open(link)
+    await shown(page, link)
     const after = await showing(page)
     assert.notEqual(after.title, 'Invited – Prototype viewer')
     assert.match(after.notice, /^This prototype can't be shown:/)
     assert.doesNotMatch(await page.evaluate('document.body.innerText'), /Only for the people invited/)
 
     // One of the viewer's own, which it lists, opens with no connection.
-    await page.open(`${viewer}?prototype=arcade`)
+    await shown(page, `${viewer}?prototype=arcade`)
     assert.deepEqual(await showing(page), { title: `${arcade.title} – Prototype viewer`, notice: '' })
   } finally {
     await close()
