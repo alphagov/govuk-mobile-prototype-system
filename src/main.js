@@ -34,6 +34,7 @@ import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from
 import { account } from './adapters/account.js'
 import { prototypePages } from './adapters/prototype-pages.js'
 import { api } from './adapters/api.js'
+import { SERVER_NAME, mcp } from './adapters/mcp.js'
 import { build } from './adapters/build.js'
 import { guests, isDesigners } from './adapters/guests.js'
 import { server } from './adapters/http.js'
@@ -46,8 +47,8 @@ import { conversations } from './adapters/conversations.js'
 import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
 import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
-import { hear, reply, say, show, watch, worked } from './use-cases/build.js'
-import { authenticate, linkFor, makeToken, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
+import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
+import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { agentConnected, allPrototypes, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
@@ -96,7 +97,9 @@ const owns = (session, id) => mayOpenPrototype(designerFor(session), id, store)
 // The link an invitation's key is sent in.
 const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
-const handleApi = api({
+// What an agent can do, with a token: through the API, and as the MCP
+// server's tools, the same use cases.
+const agentUseCases = {
   authenticate: token => authenticate(token, ports),
   getPrototype: (designer, id) => getPrototype(designer, id, ports),
   listPrototypes: designer => listPrototypes(designer, ports),
@@ -111,9 +114,11 @@ const handleApi = api({
   show: (designer, id, asked) => show(designer, id, asked, ports),
   reply: (designer, id, asked) => reply(designer, id, asked, ports),
   hear: (designer, id, query, signal) => hear(designer, id, query, signal, ports),
+  hearUnread: (designer, id, wait, signal) => hearUnread(designer, id, wait, signal, ports),
   worked: (designer, id) => worked(designer, id, ports),
-  invitationUrl,
-})
+}
+const handleApi = api({ ...agentUseCases, invitationUrl })
+const handleMcp = mcp({ ...agentUseCases, origin: () => origin() })
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
 // The templates a designer may start a prototype from, in their account:
 // the site's own, as /templates.json lists them.
@@ -143,6 +148,7 @@ const handleAccount = account({
     readInvitationForm: form => readInvitationForm(form, now()),
     templates: startingPoints,
     agentLink: (token, id) => linkFor(token, origin(), id),
+    mcpCommand: token => mcpCommandFor(token, origin(), SERVER_NAME),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     agentConnected: (designer, id) => agentConnected(designer, id, ports),
     listPrototypes: designer => listPrototypes(designer, ports),
@@ -218,6 +224,7 @@ const handle = request => {
     return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
   }
   if (pathname.split('/')[1] === 'api') return handleApi(request)
+  if (pathname === '/mcp') return handleMcp(request)
   if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
   if (pathname.split('/')[1] === 'build') return handleBuild(request).then(answer => answer ?? site({ method: request.method, url: '/no-such-page' }))
   // The viewer again, for previewing any template, under /preview/.

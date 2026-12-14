@@ -17,6 +17,7 @@ The person is a designer, who may never have written code. They know what the ap
 
 - **Synthetic data only.** Never put a real person's name, address, number or any other detail in a prototype, even if the designer gives you one. Make up details that look real: [references/words-and-data.md](references/words-and-data.md).
 - **Work on the site.** A prototype is started in the designer's account, from a template, and kept on the site. Change it there, by editing its draft a piece at a time, as `<site>/agents.md` says. Never keep a copy of your own to change instead, and never send a whole prototype.
+- **Use the site's tools, if you have them.** If the designer connected you to the site's MCP server, you have tools such as `view_draft` and `replace_text`. Use them, rather than the API: `<site>/agents.md` says which does what. Otherwise, use the API, with the designer's link.
 - **Use only what the language has.** Every component is one of the app's. If a screen needs something they can't draw, a custom component can fill the gap (step 5). Never invent a component, an attribute or a key.
 - **It isn't done until the checker passes** (step 6). Never tell the designer a prototype is done, or ready, unchecked.
 - **Keep the designer's link secret.** The designer starts by giving you a link, `https://<site>/agents.md#token=<token>&prototype=<id>`, and every request to the site needs the token in it. Send the token only to the site, in the `Authorization` header. Never say it back, and never write the link or the token down anywhere: not in a prototype, a file, a commit, a message or your memory. A new session needs the link again. Never ask the designer for a token: if you have no link, ask for the link they were given.
@@ -31,7 +32,7 @@ The person is a designer, who may never have written code. They know what the ap
 | What each component takes | `<site>/schema/0/components.schema.json` |
 | The rest of the language | `<site>/schema/0/prototype.schema.json` and `common.schema.json` |
 | The made-up data | `<site>/bank/councils.json` |
-| The prototype, as you change it | Its draft, `<site>/api/prototypes/<id>/draft`, with the token from the designer's link |
+| The prototype, as you change it | Its draft: with the site's tools, if you have them, or at `<site>/api/prototypes/<id>/draft`, with the token from the designer's link |
 | The checker | Every edit to the draft answers what it says |
 | Reading and editing the draft, saving it, showing the designer, and sharing | `<site>/agents.md` |
 | The designer's Build page, where they watch it change | `<site>/build/<id>` |

@@ -134,3 +134,20 @@ export async function hear(designer, id, query, signal, { store, watching, conve
   else if (asked.wait === 0) conversations.worked(id)
   return { heard: { messages, next: messages.at(-1)?.id ?? asked.after, watching: watching.count(id) } }
 }
+
+/**
+ * What the designer has said about their prototype `id` that no agent has
+ * read yet, as `hear` hears it, after the last message of theirs an agent
+ * read: so an agent that doesn't keep the id of the last message it has,
+ * as one using the MCP server's tools, hears each once. Waits up to `wait`
+ * seconds, or none, for them to say something, if they haven't. Returns
+ * `{ heard: { messages, watching } }`, the designer's messages alone, or
+ * what `hear` does.
+ */
+export async function hearUnread(designer, id, wait, signal, ports) {
+  const query = new URLSearchParams({ after: String(ports.conversations.agent(id).delivered), wait: String(wait) })
+  const result = await hear(designer, id, query, signal, ports)
+  if (!result.heard) return result
+  const { messages, watching } = result.heard
+  return { heard: { messages: messages.filter(message => message.from === 'designer'), watching } }
+}

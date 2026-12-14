@@ -10,8 +10,9 @@ run by its engine in this repo's viewer, and drawn with the
 [GOV.UK app prototype components](https://github.com/alphagov/govuk-mobile-prototype-components).
 
 So far it's a site with templates and instructions for agents, an API that
-agents save prototypes to, invitation links to share them, the viewer, and
-signing in with a link by email. [PLAN.md](PLAN.md) says
+agents save prototypes to, an MCP server that gives them the same as tools,
+invitation links to share them, the viewer, and signing in with a link by
+email. [PLAN.md](PLAN.md) says
 what we're building and in what order. [AGENTS.md](AGENTS.md) says how it's
 built, and the rules for working on it.
 

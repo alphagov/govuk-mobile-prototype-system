@@ -29,12 +29,14 @@
  * The link for an agent to work on a prototype just started is the
  * instructions for agents, with a new token and the prototype's id after the
  * `#`. It's shown once, in the answer to the form that starts it, as only
- * its token's hash is kept, as the links made in their account are. Below
- * it, /assets/wait-for-agent.js says it's waiting for the agent to connect,
+ * its token's hash is kept, as the links made in their account are. With
+ * it, the command that connects Claude Code to the MCP server, at /mcp,
+ * with the same token, for an agent that can use its tools. Below it,
+ * /assets/wait-for-agent.js says it's waiting for the agent to connect,
  * asking every couple of seconds, and goes to the Build page when it does.
  * Without the script, the page's button goes there.
  */
-import { COPY_LINK_SCRIPT, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, readForm, readableDate, readableTime, successBanner, time, warning } from './pages.js'
+import { COPY_LINK_SCRIPT, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableDate, readableTime, successBanner, time, warning } from './pages.js'
 
 /** The fields of the form to invite people. */
 const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
@@ -45,10 +47,11 @@ const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
  * in. `readInvitationForm(form)` reads the form to invite people, at the
  * time it's sent. `templates` are the site's templates, each `{ name,
  * title, screens }`, as /templates.json lists them. `agentLink(token, id)`
- * is the link for an agent to work on the prototype `id` with a token. The
- * rest are the use cases, with their ports given.
+ * is the link for an agent to work on the prototype `id` with a token, and
+ * `mcpCommand(token)` the command that connects Claude Code to the MCP
+ * server with it. The rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, startPrototype, agentConnected, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, mcpCommand, startPrototype, agentConnected, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const titled = title => title ?? 'Untitled prototype'
 
@@ -304,6 +307,14 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     <h1 class="govuk-heading-l">Give your agent this link</h1>
     <p class="govuk-body">We have saved <strong>${title}</strong> as yours. Give your agent this link, and it will work on it with you.</p>
     ${linkShownOnce(agentLink(token, id), 'Give your agent the whole link.')}
+    <details class="govuk-details">
+      <summary class="govuk-details__summary">
+        <span class="govuk-details__summary-text">If your agent is Claude Code</span>
+      </summary>
+      <div class="govuk-details__text">
+        ${shownOnce({ id: 'command', label: 'Or connect it with this command', hint: 'Run it in the folder you work in, then start Claude Code there, and ask it to work on your prototype.', value: mcpCommand(token) })}
+      </div>
+    </details>
     <div class="app-waiting" id="agent-waiting" data-asks="/account/prototypes/${id}/agent" data-goes-to="/build/${id}">
       <p class="govuk-body app-waiting__status" id="agent-status" aria-live="polite"></p>
     </div>

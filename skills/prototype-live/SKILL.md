@@ -20,14 +20,16 @@ Building the prototype itself, its screens and how it moves, is the prototype-bu
 
 ## 1. Start, and listen at once
 
-1. Make sure you know the prototype's id. It's in their link, `#token=<token>&prototype=<id>`: get its latest version straight away, as `<site>/agents.md` says, as their page opens the Build page when you do. If their link has no prototype, ask them to start one in their account, as prototype-build says, and give you the link it gives them.
+1. Make sure you know the prototype's id. If you have the site's tools, their instructions name it: view its draft straight away. Otherwise, it's in their link, `#token=<token>&prototype=<id>`: get its latest version straight away, as `<site>/agents.md` says, as their page opens the Build page when you do. If their link has no prototype, ask them to start one in their account, as prototype-build says, and give you the link it gives them.
 2. **Start listening**, as section 2 says, before anything else. Don't wait to be asked to.
 3. Give the designer the Build page's link, `<site>/build/<id>`, in your own conversation with them, unless they have it open already. They sign in to the site with their email address, if they haven't, and it's for them alone.
 4. Say hello on the page, so they know where to talk to you: one short line, such as "I'm here. Tell me what to change, and you'll see it as I make it." [references/messages.md](references/messages.md) has every request.
 
 ## 2. Listen, all the time, without filling your context
 
-This asks what they've said since the last message you have, waiting up to 50 seconds for them to say something:
+**If you have the site's tools**, from its MCP server, listening is simpler, and the rest of this section is for the API. Every tool you use on the prototype, such as `replace_text` or `save_draft`, brings back what the designer has said that you haven't read, so you hear them between steps without asking. When you've nothing left to do, call `wait_for_message`, which waits up to 50 seconds for them, and call it again each time it answers, until the session ends. Act on each message once.
+
+Without the tools, use the API. This asks what they've said since the last message you have, waiting up to 50 seconds for them to say something:
 
 ```http
 GET <site>/api/prototypes/<id>/messages?after=<next>&wait=50

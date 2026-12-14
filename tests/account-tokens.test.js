@@ -86,7 +86,7 @@ test('making a link shows it once, on a page of its own, saying what to do with 
   assert.match(page, /<h1 class="govuk-heading-l">Your new link<\/h1>/)
   assert.match(page, /For <strong>Claude Code on my laptop<\/strong>\./)
   assert.match(page, /Give this whole link to your agent at the start of each session\./)
-  assert.ok(page.includes(`<textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint">${made.link}</textarea>`))
+  assert.ok(page.includes(`<textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint" data-copy>${made.link}</textarea>`))
   assert.match(page, /Do not share it, or put it in a prototype, a document or a chat\. It lets an agent save prototypes as you\./)
   assert.match(page, /We will not show it again\./)
   assert.match(page, /If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="\/account\/">your account<\/a>, and make another\./)

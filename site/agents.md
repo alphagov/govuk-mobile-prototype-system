@@ -11,6 +11,26 @@ Every address here is on this site: the one you read this from.
 - **Change the prototype on this site, by editing its draft.** Each prototype has a draft, here, which you change a piece at a time, and save as a version when a piece of work is done. The designer watches each change as you make it. You can't send a whole prototype.
 - **Use only what the schema has.** Every component a prototype uses is one from the [component library](https://alphagov.github.io/govuk-mobile-prototype-components/). If you need something it hasn't got, a custom component can fill the gap: the schema says how.
 
+## If you have this site's tools
+
+The designer may have connected you to this site's MCP server, `govuk-prototypes`, with a command from their account, rather than giving you a link. If you have its tools, use them, rather than the requests below: you send each piece of a prototype as it is, with nothing to escape. Its instructions name the prototype to work on, and you never see the token.
+
+Each tool does what a request below does, with the same rules and limits, and answers the same:
+
+| Tool | Does what this does |
+|---|---|
+| `list_prototypes` | `GET /api/prototypes` |
+| `view_draft` | `GET /api/prototypes/<id>/draft` |
+| `replace_text` | `POST /api/prototypes/<id>/draft/replace` |
+| `insert_lines` | `POST /api/prototypes/<id>/draft/insert` |
+| `save_draft` | `POST /api/prototypes/<id>/draft/save` |
+| `restart_draft` | `DELETE /api/prototypes/<id>/draft` |
+| `show` | `POST /api/prototypes/<id>/show` |
+| `send_message` | `POST /api/prototypes/<id>/messages` |
+| `wait_for_message` | `GET /api/prototypes/<id>/messages?wait=50`, for what you haven't read |
+
+Every tool on a prototype also brings back what the designer has said on its Build page that you haven't read, so you hear them between steps without asking. Use `wait_for_message` only when you've nothing else to do. There are no tools to invite people: the designer does that on the prototype's page in their account.
+
 ## What you need
 
 The designer's token, and the prototype's id. They're in the link the designer gave you to these instructions, after `#token=` and `&prototype=`:

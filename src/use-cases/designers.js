@@ -87,6 +87,16 @@ export function linkFor(token, origin, prototype) {
   return `${origin.replace(/\/$/, '')}/agents.md#token=${token}${prototype ? `&prototype=${prototype}` : ''}`
 }
 
+/**
+ * The command that connects Claude Code to this site's MCP server, at
+ * `/mcp`, as `name`, with a token, in its header. Run where the designer
+ * works, it's kept for that folder alone, outside it, so it never lands in
+ * a file they might share.
+ */
+export function mcpCommandFor(token, origin, name) {
+  return `claude mcp add --transport http ${name} ${origin.replace(/\/$/, '')}/mcp --header "Authorization: Bearer ${token}"`
+}
+
 /** The token in what's given: a link with `#token=`, and perhaps a prototype after it, or a token alone. */
 function tokenIn(given) {
   const token = (given ?? '').trim().split('#token=').at(-1).split('&')[0]
@@ -94,8 +104,9 @@ function tokenIn(given) {
 }
 
 /**
- * The designer a token belongs to, `{ id, email }`, if it's live, or
- * undefined. Records when it was first used, as that's its agent
+ * The designer a token belongs to, `{ id, email, madeFor }`, if it's live,
+ * or undefined. `madeFor` is the id of the prototype it was made for, as
+ * when they started one in their account, or undefined. Records when it was first used, as that's its agent
  * connecting, and when it was last used, at most once a minute, so its
  * designer can see one that's used when it shouldn't be, or not at all.
  */
@@ -107,5 +118,5 @@ export function authenticate(token, { store, hash, now }) {
   const { first, last } = usesToRecord(found, at)
   if (first) store.tokenFirstUsed(found.token, at)
   if (last) store.tokenUsed(found.token, at)
-  return { id: found.id, email: found.email }
+  return { id: found.id, email: found.email, madeFor: found.madeFor ?? undefined }
 }
