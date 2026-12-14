@@ -124,7 +124,8 @@ export function openStore(path) {
     addDesigner: db.prepare('INSERT INTO designers (email, created_at) VALUES (?, ?) RETURNING id, email'),
     addToken: db.prepare('INSERT INTO tokens (id, hash, designer, label, created_at, prototype) VALUES (?, ?, ?, ?, ?, ?)'),
     designerForToken: db.prepare(`
-      SELECT designers.id, designers.email, tokens.id AS token, tokens.first_used_at AS firstUsedAt, tokens.last_used_at AS lastUsedAt
+      SELECT designers.id, designers.email, tokens.id AS token, tokens.first_used_at AS firstUsedAt, tokens.last_used_at AS lastUsedAt,
+        tokens.prototype AS madeFor
       FROM tokens JOIN designers ON designers.id = tokens.designer WHERE tokens.hash = ? AND tokens.withdrawn_at IS NULL`),
     tokenUsed: db.prepare('UPDATE tokens SET last_used_at = ? WHERE id = ?'),
     tokenFirstUsed: db.prepare('UPDATE tokens SET first_used_at = ? WHERE id = ? AND first_used_at IS NULL'),
@@ -192,7 +193,7 @@ export function openStore(path) {
     designerByEmail: email => row(statements.designerByEmail.get(email)),
     addDesigner: ({ email, createdAt }) => row(statements.addDesigner.get(email, createdAt)),
     addToken: ({ id, hash, designer, label, createdAt, prototype }) => { statements.addToken.run(id, hash, designer, label ?? null, createdAt, prototype ?? null) },
-    /** The designer a live token is for, `{ id, email }`, with the token's id, `token`, and when it was last used. */
+    /** The designer a live token is for, `{ id, email }`, with the token's id, `token`, when it was last used, and the prototype it was made for, `madeFor`, if any. */
     designerForToken: hash => row(statements.designerForToken.get(hash)),
     tokenUsed: (id, at) => { statements.tokenUsed.run(at, id) },
     tokenFirstUsed: (id, at) => { statements.tokenFirstUsed.run(at, id) },

@@ -90,6 +90,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
+| `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, and where the designer's messages are sent, for the prototype's designer alone |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
@@ -187,6 +188,47 @@ Bearer` header, never a cookie. `src/adapters/api.js` lists its addresses.
   hears what the designer says with `GET`, which waits up to 50 seconds
   for something new, so an agent asks once a minute at most while nobody
   speaks. The `prototype-live` skill teaches an agent to.
+
+## MCP
+
+Agents can change prototypes through tools, from an MCP server, at `/mcp`,
+rather than the API, so they never write a piece of a prototype into JSON,
+in a request, in a command. `src/adapters/mcp.js` lists what it takes.
+
+- **Each tool calls the same use case as the API**, so every rule and limit
+  is the API's: 64 KB a request, 60 edits a minute, the message limits, and
+  someone else's or a deleted prototype answered as one that doesn't exist.
+  The API stays as it is.
+- **The tools**: `list_prototypes`, `view_draft`, `replace_text`,
+  `insert_lines`, `save_draft`, `restart_draft`, `show`, `send_message`
+  and `wait_for_message`. Each but the first takes the prototype's id.
+  There's none to invite people: the designer does that in their account.
+- **It's MCP's Streamable HTTP transport, written by hand**, on `node:http`,
+  with no package: JSON-RPC 2.0, one message to a `POST`, answered with
+  JSON. No stream, so anything but `POST` is a `405`. It starts no
+  session, so it's stateless. It speaks the versions that start with
+  `initialize`, 2025-11-25 and 2025-06-18. A newer client tries 2026-07-28
+  first, is told which it speaks, and uses one of those, as Claude Code
+  does.
+- **The same token as the API**, in an `Authorization: Bearer` header,
+  never a cookie. Its first use is the agent connecting, as with the API, so
+  the page waiting for it opens the Build page. A request from a page on
+  another site, with its `Origin`, is refused.
+- **An agent hears the designer as it works.** Every tool on a prototype
+  brings back what the designer has said on the Build page that no agent
+  has read, and reads it, as asking the API without waiting does. Which
+  is unread is the conversation's `delivered`, so an agent needn't keep
+  track. `wait_for_message` is for when it has nothing to do. Each tool on
+  a prototype is the agent working, as the API's addresses are, but for
+  sending a message, which is replying, and waiting for one.
+- **It tells the agent which prototype**, as it connects, in its
+  instructions, if its token was made for one, as when a designer starts
+  one in their account. So the page that gives the link gives the command
+  to connect Claude Code too, behind "If your agent is Claude Code", with
+  the same token: `claude mcp add --transport http govuk-prototypes
+  <ORIGIN>/mcp --header "Authorization: Bearer <token>"`. Its scope is
+  Claude Code's default, kept for that folder alone, outside it, so the
+  token isn't put in a file in the designer's project.
 
 ## Signing in
 

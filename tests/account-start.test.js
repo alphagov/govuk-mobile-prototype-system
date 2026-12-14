@@ -136,6 +136,17 @@ test('the link\'s page has a button to copy it, and one to open the Build page',
   assert.match(page, new RegExp(`<a class="govuk-link" href="/account/prototypes/${id}">Go to Check a vehicle</a>`))
 })
 
+test('the link\'s page also gives, behind a details, the command that connects Claude Code to the MCP server, with the same token, to copy', async () => {
+  const cookie = await designer()
+  const { page, token } = await start(cookie, { template: 'empty-screen', title: 'Fish for a licence' })
+  assert.match(page, /<details class="govuk-details">\s*<summary class="govuk-details__summary">\s*<span class="govuk-details__summary-text">If your agent is Claude Code<\/span>/)
+  const command = `claude mcp add --transport http govuk-prototypes ${ORIGIN}/mcp --header "Authorization: Bearer ${token}"`
+  assert.ok(page.includes(`<textarea class="govuk-textarea" id="command" rows="3" readonly spellcheck="false" aria-describedby="command-hint" data-copy>${command.replaceAll('"', '&quot;')}</textarea>`), 'the page has no command')
+  assert.match(page, /<textarea class="govuk-textarea" id="link" [^>]*data-copy>/)
+  const code = await (await get('/assets/copy-link.js')).text()
+  assert.match(code, /Copy command/)
+})
+
 test('the link\'s page has a place to say whether the agent has connected, filled by a script and a stylesheet from files, and keeps its button to the Build page, for a browser without the script', async () => {
   const cookie = await designer()
   const { page, id } = await start(cookie, { template: 'empty-screen', title: 'Waited for' })

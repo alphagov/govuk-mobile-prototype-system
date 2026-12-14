@@ -145,15 +145,24 @@ export function warning(text) {
  * button to copy it is made by COPY_LINK_SCRIPT, as no script may be inline.
  */
 export function linkShownOnce(link, hint) {
+  return shownOnce({ id: 'link', label: 'Your link', hint, value: link })
+}
+
+/**
+ * A secret, shown once, in a field to select it from, with an `id`, a
+ * `label` and a `hint`. COPY_LINK_SCRIPT makes a button to copy it, saying
+ * what it copies by its id: a link or a command.
+ */
+export function shownOnce({ id, label, hint, value }) {
   return html`
     <div class="govuk-form-group">
-      <label class="govuk-label govuk-label--s" for="link">Your link</label>
-      <div id="link-hint" class="govuk-hint">${hint}</div>
-      <textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint">${link}</textarea>
+      <label class="govuk-label govuk-label--s" for="${id}">${label}</label>
+      <div id="${id}-hint" class="govuk-hint">${hint}</div>
+      <textarea class="govuk-textarea" id="${id}" rows="3" readonly spellcheck="false" aria-describedby="${id}-hint" data-copy>${value}</textarea>
     </div>`
 }
 
-/** The script that makes the button to copy a link shown once. */
+/** The script that makes the button to copy each link or command shown once. */
 export const COPY_LINK_SCRIPT = html`<script type="module" src="/assets/copy-link.js"></script>`
 
 /**

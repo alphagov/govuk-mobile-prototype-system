@@ -230,7 +230,7 @@ test('making an invitation shows its link once, on a page of its own, and the li
   assert.equal(made.response.headers.get('cache-control'), 'no-store')
   const html = made.html
   assert.match(html, /<h1 class="govuk-heading-l">Your invitation link<\/h1>/)
-  assert.ok(html.includes(`<textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint">${made.link}</textarea>`))
+  assert.ok(html.includes(`<textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint" data-copy>${made.link}</textarea>`))
   assert.match(html, /Anyone with this link can see the latest version of <strong>Apply for a permit<\/strong>, without an account, until you withdraw it\./)
   assert.match(html, /<script type="module" src="\/assets\/copy-link\.js"><\/script>/)
   assert.match(html, /We will not show it again\./)

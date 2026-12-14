@@ -270,7 +270,8 @@ function notFound() {
   return json(404, { errors: ['There\'s no such prototype of yours'] })
 }
 
-function bearer(request) {
+/** The token in a request's `Authorization: Bearer` header, if it has one. */
+export function bearer(request) {
   const match = /^Bearer ([A-Za-z0-9_-]+)$/.exec(request.headers.authorization ?? '')
   return match?.[1]
 }
@@ -278,18 +279,28 @@ function bearer(request) {
 /**
  * The request's body, as text, or `{ refused }`, the response refusing it:
  * if it isn't JSON, or is bigger than `limit` bytes. `what` says what it is,
- * in the errors.
+ * in the errors. See `readBody`.
+ */
+export async function readText(request, limit, what) {
+  const body = await readBody(request, limit, what)
+  return body.error ? { refused: json(body.status, { errors: [body.error] }) } : body
+}
+
+/**
+ * The request's body, as text, `{ text }`, or why it's refused, `{ status,
+ * error }`: if it isn't JSON, or is bigger than `limit` bytes. `what` says
+ * what it is, in the error.
  *
  * A body that's too big is still read to its end, and what's past the limit
  * thrown away, before it's refused. Stop reading sooner, and the connection
  * is reset while the agent is still sending, so it never hears why. The
  * server's time limit on a request stops anyone sending for ever.
  */
-export async function readText(request, limit, what) {
+export async function readBody(request, limit, what) {
   const type = request.headers['content-type'] ?? ''
   if (!/^application\/json\s*(;|$)/i.test(type)) {
     request.resume()
-    return { refused: json(415, { errors: [`Send ${what.toLowerCase()} as application/json`] }) }
+    return { status: 415, error: `Send ${what.toLowerCase()} as application/json` }
   }
 
   const chunks = []
@@ -298,10 +309,10 @@ export async function readText(request, limit, what) {
     size += chunk.length
     if (size <= limit) chunks.push(chunk)
   }
-  if (size > limit) return { refused: json(413, { errors: [`${what} may be at most ${limit} bytes`] }) }
+  if (size > limit) return { status: 413, error: `${what} may be at most ${limit} bytes` }
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) }
   } catch {
-    return { refused: json(422, { errors: ["It isn't text in UTF-8"] }) }
+    return { status: 422, error: "It isn't text in UTF-8" }
   }
 }
