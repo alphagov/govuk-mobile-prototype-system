@@ -206,10 +206,20 @@ in a request, in a command. `src/adapters/mcp.js` lists what it takes.
 - **It's MCP's Streamable HTTP transport, written by hand**, on `node:http`,
   with no package: JSON-RPC 2.0, one message to a `POST`, answered with
   JSON. No stream, so anything but `POST` is a `405`. It starts no
-  session, so it's stateless. It speaks the versions that start with
-  `initialize`, 2025-11-25 and 2025-06-18. A newer client tries 2026-07-28
-  first, is told which it speaks, and uses one of those, as Claude Code
-  does.
+  session, so it's stateless.
+- **It speaks 2026-07-28, and the versions before it, 2025-11-25 and
+  2025-06-18**, as MCP lets a server, at the same address. In 2026-07-28
+  there's no handshake: every request says its version, what the client
+  can do and who it is, in its `_meta`, and its version, method and tool's
+  name in headers too. A request whose headers or `_meta` are missing, or
+  don't agree, is refused with a `400` and MCP's own error. A client may
+  start with `server/discover`, which gives the versions, that it has
+  tools, and the instructions. The older versions start with `initialize`,
+  and are answered exactly as before. A request is the older kind unless
+  its header or `_meta` says 2026-07-28. A version it doesn't speak is
+  refused, naming those it does. Claude Code uses 2026-07-28. It's held to
+  what 2026-07-28 requires of a server with only tools: nothing optional,
+  such as subscriptions, tasks or asking the designer for input mid-call.
 - **The same token as the API**, in an `Authorization: Bearer` header,
   never a cookie. Its first use is the agent connecting, as with the API, so
   the page waiting for it opens the Build page. A request from a page on
@@ -222,13 +232,14 @@ in a request, in a command. `src/adapters/mcp.js` lists what it takes.
   a prototype is the agent working, as the API's addresses are, but for
   sending a message, which is replying, and waiting for one.
 - **It tells the agent which prototype**, as it connects, in its
-  instructions, if its token was made for one, as when a designer starts
-  one in their account. So the page that gives the link gives the command
-  to connect Claude Code too, behind "If your agent is Claude Code", with
-  the same token: `claude mcp add --transport http govuk-prototypes
-  <ORIGIN>/mcp --header "Authorization: Bearer <token>"`. Its scope is
-  Claude Code's default, kept for that folder alone, outside it, so the
-  token isn't put in a file in the designer's project.
+  instructions, from `initialize` or `server/discover`, if its token was
+  made for one, as when a designer starts one in their account. So the
+  page that gives the link gives the command to connect Claude Code too,
+  behind "If your agent is Claude Code", with the same token: `claude mcp
+  add --transport http govuk-prototypes <ORIGIN>/mcp --header
+  "Authorization: Bearer <token>"`. Its scope is Claude Code's default,
+  kept for that folder alone, outside it, so the token isn't put in a file
+  in the designer's project.
 
 ## Signing in
 
