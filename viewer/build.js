@@ -1,11 +1,13 @@
 /**
  * The Build page: the viewer, on a designer's own prototype, as their agent
  * works on it. A panel beside the phone is mostly their conversation with
- * the agent. Above it, the prototype's title, and one line saying what the
- * agent is doing: listening for a message, or working, with dots, as in any
- * chat. In it, between the messages, a short notice of each version saved,
- * and what the agent shows them: its caption, with a button to stop
- * outlining it. Below it, whether the agent has changed the prototype since
+ * the agent. Above it, a link back to the list of prototypes, the
+ * prototype's title, and whether the agent is connected: listening for a message, or working. In it, between the messages, a
+ * short notice of each version saved, and what the agent shows them: its
+ * caption, with a button to stop outlining it. While the agent works, the
+ * conversation ends with it working, with dots, as in any chat, until it
+ * replies. Each message is drawn in paragraphs, with its addresses as
+ * links. Below it, whether the agent has changed the prototype since
  * the latest version, and the box to write to the agent in. What's useful
  * only now and then, such as when the latest version was saved, is behind
  * "About this page".
@@ -41,6 +43,7 @@
  * nothing styles the library's components.
  */
 import { boxOf } from './notes.js'
+import { paragraphsOf } from './message.js'
 
 /**
  * Marks where each component on a screen the display is about to draw is
@@ -89,22 +92,24 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const panel = make('aside', 'viewer-build')
   panel.setAttribute('aria-label', 'Build page')
 
-  // At its top: the prototype's title, and one line saying what the agent
-  // is doing. Dots bounce while it works: for sight, as its words say it.
+  // At its top: the prototype's title, and whether the agent is connected,
+  // with a dot, green or red: for sight, as its words say it.
   const header = make('div', 'viewer-build__header')
+  // Back to the list it was opened from: the designer's own, or, for an
+  // admin, everyone's, as the account's pages link to.
+  const back = make('a', 'viewer-build__back', 'Your prototypes')
+  back.href = '/account/prototypes/'
   const name = make('h2', 'viewer-build__title', prototype.title)
   const status = make('p', 'viewer-build__status')
   status.setAttribute('role', 'status')
-  const dots = make('span', 'viewer-build__dots')
-  dots.setAttribute('aria-hidden', 'true')
-  dots.hidden = true
-  dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
-  const doing = make('span', 'viewer-build__doing')
-  status.append(dots, doing)
+  const light = make('span', 'viewer-build__light')
+  light.setAttribute('aria-hidden', 'true')
+  const connected = make('span')
+  status.append(light, connected)
   // Only when something's wrong with the connection.
   const connection = make('p', 'viewer-build__connection', 'Connecting…')
   connection.setAttribute('role', 'status')
-  header.append(name, status, connection)
+  header.append(back, name, status, connection)
 
   // The conversation fills the rest, with what's happened to the prototype
   // between its messages: each version saved, and what the agent shows.
@@ -114,6 +119,15 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   log.setAttribute('role', 'log')
   log.setAttribute('aria-labelledby', 'viewer-build-chat')
   log.tabIndex = 0
+
+  // The agent working: last in the conversation, while it is, where its
+  // reply will be. Dots bounce: for sight, as its words say it.
+  const working = make('li', 'viewer-build__working')
+  const dots = make('span', 'viewer-build__dots')
+  dots.setAttribute('aria-hidden', 'true')
+  dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
+  const doing = make('span', 'viewer-build__doing')
+  working.append(dots, doing)
 
   // Whether the agent has changed it since the latest version, and whether
   // what's on show is the latest change.
@@ -215,10 +229,37 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (!following) follow()
   }
 
-  /** Adds `item` to the conversation, and scrolls to it. */
+  /** Adds `item` to the conversation, before the agent working, if it is, and scrolls to it. */
   function add(item) {
-    log.append(item)
+    if (working.isConnected) log.insertBefore(item, working)
+    else log.append(item)
     log.scrollTop = log.scrollHeight
+  }
+
+  /**
+   * What a message says, drawn: its paragraphs, each keeping its line
+   * breaks, with its addresses as links, which open in a new tab, so the
+   * Build page stays open. As text and elements, never HTML.
+   */
+  function drawText(text) {
+    const drawn = make('div', 'viewer-build__text')
+    for (const pieces of paragraphsOf(text)) {
+      const paragraph = make('p')
+      for (const piece of pieces) {
+        if (piece.text !== undefined) {
+          paragraph.append(piece.text)
+          continue
+        }
+        const link = make('a', 'viewer-build__link', piece.link)
+        link.href = piece.link
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+        link.append(make('span', 'viewer-build__hidden', ' (opens in new tab)'))
+        paragraph.append(link)
+      }
+      drawn.append(paragraph)
+    }
+    return drawn
   }
 
   /** Stops showing what the agent showed: its outline goes, and its caption stays in the conversation. */
@@ -293,6 +334,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       watching.hidden = talk
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
       chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
+      back.textContent = talk ? 'Your prototypes' : 'All prototypes'
+      back.href = talk ? '/account/prototypes/' : '/account/all-prototypes/'
     },
 
     /**
@@ -338,7 +381,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (said.has(number)) return
       said.add(number)
       const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
-      item.append(make('span', 'viewer-build__who viewer-build__hidden', from === 'designer' ? who.designer : who.agent), make('p', 'viewer-build__text', text))
+      item.append(make('span', 'viewer-build__who viewer-build__hidden', from === 'designer' ? who.designer : who.agent), drawText(text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
@@ -348,10 +391,18 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       add(item)
     },
 
-    /** What their agent is doing: listening for a message, working on the prototype, and the last of the designer's messages it's read. */
+    /**
+     * What their agent is doing: listening for a message, working on the
+     * prototype, and the last of the designer's messages it's read. Either
+     * of the first is it connected.
+     */
     agent({ listening: now, working: busy, delivered: upTo }) {
-      dots.hidden = !busy
-      doing.textContent = busy ? `${who.agent} is working` : now ? `${who.agent} is listening` : ''
+      const on = now || busy
+      status.dataset.agent = on ? 'connected' : 'not-connected'
+      connected.textContent = on ? `${who.agent} is connected` : `${who.agent} is not connected`
+      doing.textContent = `${who.agent} is working`
+      if (busy && !working.isConnected) add(working)
+      if (!busy) working.remove()
       delivered = Math.max(delivered, upTo)
       for (const [number, state] of theirs) mark(number, state)
     },
@@ -398,6 +449,9 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     connection.textContent = ''
   })
   events.addEventListener('error', () => {
+    // Whether the agent is connected isn't known until the stream is back.
+    delete status.dataset.agent
+    connected.textContent = ''
     connection.textContent = events.readyState === events.CLOSED
       ? 'New changes can\'t be shown. Sign in again, then reload the page.'
       : 'Reconnecting…'

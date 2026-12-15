@@ -74,6 +74,14 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `document.querySelector('.viewer-build__version')?.textContent.startsWith('Latest version: 1, saved at ')`, 'the panel knowing version 1')
       assert.equal(await page.evaluate(`document.querySelector('h2.viewer-build__title').textContent`), 'Your details')
 
+      // A link goes back to their prototypes.
+      assert.deepEqual(await page.evaluate(`[document.querySelector('.viewer-build__back').textContent, document.querySelector('.viewer-build__back').getAttribute('href')]`), ['Your prototypes', '/account/prototypes/'])
+      assert.equal(await page.evaluate(`fetch(document.querySelector('.viewer-build__back').href).then(response => response.status)`), 200)
+
+      // No agent has asked for anything yet: it's not connected.
+      await until(page, `document.querySelector('.viewer-build__status').dataset.agent === 'not-connected'`, 'the panel saying the agent isn\'t connected')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status').textContent`), 'Your agent is not connected')
+
       // The panel is mostly the conversation: the title and what the agent
       // is doing above it, and the box to write in below.
       const { conversation, panel } = await page.evaluate(`({
@@ -141,13 +149,20 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `document.querySelector('.viewer-build-outline').hidden && !document.querySelector('.viewer-build__dismiss')`, 'dismissing')
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__shown .viewer-build__caption').textContent`), 'I added this line')
 
-      // The agent has been working, saving and showing: the line under the
-      // title says so, with dots, until it replies.
-      await until(page, `!document.querySelector('.viewer-build__dots').hidden`, 'the dots while the agent works')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__dots').getAttribute('aria-hidden')`), 'true')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status[role=status]').textContent`), 'Your agent is working')
+      // The agent has been working, saving and showing: the conversation
+      // ends with it working, with dots, where its reply will be, until it
+      // replies.
+      const lastIsWorking = `document.querySelector('.viewer-build__messages').lastElementChild?.matches('.viewer-build__working')`
+      await until(page, lastIsWorking, 'the agent working, last in the conversation')
+      assert.deepEqual(await page.evaluate(`[
+        document.querySelector('.viewer-build__working').textContent,
+        document.querySelector('.viewer-build__working .viewer-build__dots').getAttribute('aria-hidden'),
+        document.querySelector('.viewer-build__status').textContent,
+        document.querySelector('.viewer-build__status').dataset.agent,
+        document.querySelector('.viewer-build__light').getAttribute('aria-hidden'),
+      ]`), ['Your agent is working', 'true', 'Your agent is connected', 'connected', 'true'])
       assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
-      await until(page, `document.querySelector('.viewer-build__dots').hidden`, 'the dots stopping when it replies')
+      await until(page, `!document.querySelector('.viewer-build__working')`, 'the agent working going when it replies')
       assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
 
       // The designer writes, on two lines, and presses Enter, with no agent
@@ -167,20 +182,37 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // The agent reads it: it's read, and the agent is working on it.
       const { messages, next } = await (await fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } })).json()
       assert.deepEqual(messages.filter(({ from }) => from === 'designer').map(({ text }) => text), ['Make the heading shorter\nPlease'])
-      await until(page, `document.querySelector('.viewer-build__message--designer .viewer-build__state').textContent === 'Read' && !document.querySelector('.viewer-build__dots').hidden`, 'the message read, and the agent working')
+      await until(page, `document.querySelector('.viewer-build__message--designer .viewer-build__state').textContent === 'Read' && ${lastIsWorking} && document.querySelector('.viewer-build__working').previousElementSibling.matches('.viewer-build__message--designer')`, 'the message read, and the agent working beneath it')
 
-      // The agent's reply appears beneath it, as text, whatever it says, and the dots stop.
-      assert.equal((await api('POST', `/${id}/messages`, { text: 'Done. <b>Have a look</b>' })).status, 201)
-      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3 && document.querySelector('.viewer-build__dots').hidden`, 'the reply')
+      // The agent's reply takes the place of it working, beneath the
+      // designer's message. It's drawn in paragraphs, with its address as a
+      // link, and everything else as text, whatever it says.
+      assert.equal((await api('POST', `/${id}/messages`, { text: 'Done. <b>Have a look</b>\nIt\'s shorter.\n\nIt\'s at https://www.gov.uk/example.' })).status, 201)
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3 && !document.querySelector('.viewer-build__working')`, 'the reply')
       assert.deepEqual(await page.evaluate(`(() => {
         const item = document.querySelectorAll('.viewer-build__message')[2]
-        return [item.className, item.querySelector('.viewer-build__who').textContent, item.querySelector('.viewer-build__text').textContent, item.querySelector('b') === null]
-      })()`), ['viewer-build__message viewer-build__message--agent', 'Your agent', 'Done. <b>Have a look</b>', true])
+        const link = item.querySelector('a')
+        return {
+          last: item === document.querySelector('.viewer-build__messages').lastElementChild,
+          className: item.className,
+          who: item.querySelector('.viewer-build__who').textContent,
+          paragraphs: [...item.querySelectorAll('.viewer-build__text > p')].map(paragraph => paragraph.textContent),
+          bold: item.querySelector('b') !== null,
+          link: [link.getAttribute('href'), link.target, link.rel, link.firstChild.textContent],
+        }
+      })()`), {
+        last: true,
+        className: 'viewer-build__message viewer-build__message--agent',
+        who: 'Your agent',
+        paragraphs: ['Done. <b>Have a look</b>\nIt\'s shorter.', 'It\'s at https://www.gov.uk/example (opens in new tab).'],
+        bold: false,
+        link: ['https://www.gov.uk/example', '_blank', 'noopener noreferrer', 'https://www.gov.uk/example'],
+      })
       assert.ok(next > 0)
 
-      // Waiting for the next message, it's listening, and not working.
+      // Waiting for the next message, it's listening, and not working: still connected.
       const waiting = fetch(`${running.base}/api/prototypes/${id}/messages?after=${next}&wait=2`, { headers: { Authorization: `Bearer ${token}` } })
-      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is listening' && document.querySelector('.viewer-build__dots').hidden`, 'the page saying the agent is listening')
+      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is connected' && !document.querySelector('.viewer-build__working')`, 'the page saying the agent is connected while it listens')
       await waiting
 
       // An empty message isn't sent: the page says so.
@@ -205,7 +237,9 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         document.getElementById('viewer-build-chat').textContent,
         document.querySelector('.viewer-build__who').textContent,
         getComputedStyle(document.querySelector('.viewer-build__watching')).display,
-      ]`), ['none', 'The designer and their agent', 'Their agent', 'block'])
+        document.querySelector('.viewer-build__back').textContent,
+        document.querySelector('.viewer-build__back').getAttribute('href'),
+      ]`), ['none', 'The designer and their agent', 'Their agent', 'block', 'All prototypes', '/account/all-prototypes/'])
     } finally {
       await close()
     }

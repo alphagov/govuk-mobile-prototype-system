@@ -294,14 +294,53 @@
     border-bottom: 1px solid var(--viewer-line);
   }
 
+  /* As GOV.UK's back link: small, underlined, with a chevron before it. */
+  .viewer-build__back {
+    display: inline-block;
+    position: relative;
+    margin-bottom: 8px;
+    padding-left: 14px;
+    color: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+
+  .viewer-build__back::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 6px;
+    height: 6px;
+    margin: auto 0;
+    border: solid;
+    border-width: 1px 1px 0 0;
+    transform: rotate(225deg);
+  }
+
+  .viewer-build__back:hover {
+    text-decoration-thickness: 3px;
+  }
+
+  .viewer-build__back:focus-visible {
+    outline: 3px solid var(--viewer-mark);
+    outline-offset: 1px;
+    text-decoration: none;
+  }
+
   .viewer-build__title {
     margin: 0;
     font-size: 19px;
     line-height: 28px;
   }
 
-  /* What the agent is doing: one line, kept even while it's empty, so the
-     conversation doesn't move. */
+  /* Whether the agent is connected: one line, kept even while it's empty,
+     so the conversation doesn't move, with a dot, green or red, once it's
+     known. */
   .viewer-build__status {
     display: flex;
     align-items: center;
@@ -311,6 +350,37 @@
     color: var(--viewer-quiet);
     font-size: 14px;
     line-height: 20px;
+  }
+
+  .viewer-build__light {
+    display: none;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  [data-agent] > .viewer-build__light {
+    display: block;
+  }
+
+  /* GOV.UK's green and red, and lighter in the dark, to stand out on it. */
+  [data-agent="connected"] > .viewer-build__light {
+    background: #00703c;
+  }
+
+  [data-agent="not-connected"] > .viewer-build__light {
+    background: #d4351c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-agent="connected"] > .viewer-build__light {
+      background: #4ec27e;
+    }
+
+    [data-agent="not-connected"] > .viewer-build__light {
+      background: #f46a5a;
+    }
   }
 
   .viewer-build__connection {
@@ -357,11 +427,32 @@
   }
 
   /* Its own line breaks, and long words broken, so nothing goes past it. */
-  .viewer-build__text,
+  .viewer-build__text > p,
   .viewer-build__caption {
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .viewer-build__text > p + p {
+    margin-top: 8px;
+  }
+
+  .viewer-build__link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+
+  .viewer-build__link:hover {
+    text-decoration-thickness: 3px;
+  }
+
+  .viewer-build__link:focus-visible {
+    outline: 3px solid var(--viewer-mark);
+    outline-offset: 1px;
+    text-decoration: none;
   }
 
   /* Whether the designer's message has been read: only on their latest,
@@ -420,7 +511,21 @@
     outline-offset: 2px;
   }
 
-  /* The agent working: three dots, bouncing in turn, beside the words. */
+  /* The agent working: on its side of the conversation, where its reply
+     will be, with three dots, bouncing in turn, beside the words. */
+  .viewer-build__working {
+    display: flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--viewer-line) 35%, transparent);
+    color: var(--viewer-quiet);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
   .viewer-build__dots {
     display: flex;
     gap: 4px;
@@ -580,7 +685,6 @@
   .viewer-build__error[hidden],
   .viewer-build__say[hidden],
   .viewer-build__draft[hidden],
-  .viewer-build__dots[hidden],
   .viewer-build__watching[hidden],
   .viewer-build-outline[hidden],
   .viewer-notes-toggle[hidden],
