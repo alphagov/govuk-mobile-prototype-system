@@ -4,7 +4,7 @@
  * the agent. Above it, a link back to the list of prototypes, the
  * prototype's title, and whether the agent is connected: listening for a message, or working. In it, between the messages, a
  * short notice of each version saved, and what the agent shows them: its
- * caption, with a button to stop outlining it. While the agent works, the
+ * caption. While the agent works, the
  * conversation ends with it working, with dots, as in any chat, until it
  * replies. Each message is drawn in paragraphs, with its addresses as
  * links. Below it, whether the agent has changed the prototype since
@@ -16,8 +16,9 @@
  * that passes the checks appears in place, on the same screen, keeping
  * what's been typed. One that doesn't is the agent part-way through a
  * change, and the phone keeps the last that did. The agent can open a
- * screen, outline a component on it, and say something about it, in a
- * caption.
+ * screen, scroll to a component on it, and say something about it, in a
+ * caption. Nothing is drawn over the component, for now: an outline that
+ * stayed until dismissed looked broken.
  *
  * It's on only when the server says so, in the page, which it does only to
  * the designer whose prototype it is, signed in: never on an invitation's
@@ -38,11 +39,9 @@
  * the same conversation. They can always send one. Until an agent reads
  * it, it says it's not read yet; then that it's been read.
  *
- * Everything here is the viewer's own, outside <govuk-app>: the outline is
- * on top of the phone, where the component is drawn, as the notes' are, so
- * nothing styles the library's components.
+ * Everything here is the viewer's own, outside <govuk-app>, so nothing
+ * styles the library's components.
  */
-import { boxOf } from './notes.js'
 import { paragraphsOf } from './message.js'
 
 /**
@@ -167,23 +166,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
   panel.append(header, chatTitle, log, changing, form, watching, about)
 
-  // The outline of what the agent is showing, over the phone. Only for
-  // sight: the caption says what it is.
-  const outline = make('div', 'viewer-build-outline')
-  outline.setAttribute('aria-hidden', 'true')
-  outline.hidden = true
-
-  document.body.append(outline, panel)
+  document.body.append(panel)
   document.documentElement.classList.add('viewer--build')
 
   // The draft on show, as JSON, to tell a new one from it.
   let running = JSON.stringify(prototype)
   // The latest version's number, once it's known, to tell a new one from it.
   let latestVersion
-  // Where the component being shown is written, while it's shown.
-  let pointed
-  // The button that stops showing it, while it's shown.
-  let dismiss
 
   /** The elements drawn for the component written at `pointer`: its own, or, for a group, which is drawn as nothing of its own, those inside it. */
   function drawn(pointer) {
@@ -194,39 +183,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     return inside.filter(element => !inside.some(other => other !== element && other.contains(element)))
   }
 
-  /** Follows the component being shown as the screen scrolls, redraws or resizes: once a frame, while one is. */
-  function follow() {
-    if (pointed === undefined) return
-    const bounds = app.getBoundingClientRect()
-    const box = boxOf(document, drawn(pointed))
-    // Only what's on the screen: none of it, when it's scrolled out of
-    // sight, or not on the screen on show.
-    const left = Math.max(box?.left ?? 0, bounds.left)
-    const top = Math.max(box?.top ?? 0, bounds.top)
-    const right = Math.min(box?.right ?? 0, bounds.right)
-    const bottom = Math.min(box?.bottom ?? 0, bounds.bottom)
-    const seen = box !== undefined && right > left && bottom > top
-    if (outline.hidden === seen) outline.hidden = !seen
-    if (seen) {
-      for (const [property, value] of Object.entries({ left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` })) {
-        if (outline.style[property] !== value) outline.style[property] = value
-      }
-    }
-    requestAnimationFrame(follow)
-  }
-
-  /** Outlines the component written at `pointer`, scrolled to where it can be seen, or nothing. */
-  function point(pointer) {
-    const following = pointed !== undefined
-    pointed = pointer
-    outline.hidden = true
-    if (pointer === undefined) return
+  /** Scrolls the component written at `pointer` to where it can be seen. */
+  function scrollTo(pointer) {
     // Its first part that's drawn with a box of its own: a component is
     // drawn as its contents. In the middle, not just in sight, as a tab bar
     // can float over the bottom of the screen.
     const first = drawn(pointer).flatMap(element => [element, ...element.querySelectorAll('*')]).find(element => element.getClientRects().length > 0)
     first?.scrollIntoView({ block: 'center' })
-    if (!following) follow()
   }
 
   /** Adds `item` to the conversation, before the agent working, if it is, and scrolls to it. */
@@ -260,13 +223,6 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       drawn.append(paragraph)
     }
     return drawn
-  }
-
-  /** Stops showing what the agent showed: its outline goes, and its caption stays in the conversation. */
-  function stopShowing() {
-    point(undefined)
-    dismiss?.remove()
-    dismiss = undefined
   }
 
   // Who's who in the conversation, as the person on the page reads it: the
@@ -408,32 +364,19 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     },
 
     /**
-     * The agent is showing the designer something: its caption goes in the
-     * conversation, with a button to stop outlining it, while it's the one
-     * outlined.
+     * The agent is showing the designer something: its screen opens, its
+     * component is scrolled to, and its caption goes in the conversation.
      */
     show({ screen, component, caption: words }) {
       const { screens } = JSON.parse(running)
       if (screen !== undefined && Object.hasOwn(screens, screen)) open(screen)
-      stopShowing()
-      point(component)
+      if (component !== undefined) scrollTo(component)
       if (words === undefined && component === undefined) return
       const item = make('li', 'viewer-build__shown')
       item.append(
         make('span', 'viewer-build__who', `${who.agent} is showing ${who.designer === 'You' ? 'you' : 'them'}:`),
-        make('p', 'viewer-build__caption', words ?? 'This, outlined on the screen'),
+        make('p', 'viewer-build__caption', words ?? 'This, on the screen'),
       )
-      if (component !== undefined) {
-        dismiss = make('button', 'viewer-build__dismiss', 'Dismiss')
-        dismiss.type = 'button'
-        dismiss.addEventListener('click', () => {
-          stopShowing()
-          // Its button has gone, so focus goes where they'd go next.
-          if (form.hidden) log.focus()
-          else box.focus()
-        })
-        item.append(dismiss)
-      }
       add(item)
     },
   }

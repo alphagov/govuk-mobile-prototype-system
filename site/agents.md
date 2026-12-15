@@ -229,7 +229,7 @@ A draft with errors isn't saved: you get a `422`, and the errors. Never tell the
 To show the designer something on the Build page, such as a screen you've just changed, send any of these, but at least one:
 
 - `screen`: a screen's name, to open it
-- `component`: where a component is written in the prototype, as the errors name one, to outline it. It opens its screen too
+- `component`: where a component is written in the prototype, as the errors name one, to scroll to it. It opens its screen too
 - `caption`: a sentence saying what to look at, of up to 280 characters
 
 ```http

@@ -415,10 +415,11 @@ lists its addresses.
   another, to whichever server is there by then.
 - **A change appears in place:** the engine's `load` runs it as like
   the journey so far as it can be, on the same screen, keeping what's
-  typed. What's shown opens its screen, outlines its component, drawn by
-  the viewer over where it is, as the notes are, until the next one, or
-  the designer dismisses it. Its caption goes in the conversation, and
-  stays there. To find a component,
+  typed. What's shown opens its screen and scrolls to its component. Its
+  caption goes in the conversation, and stays there. Nothing is drawn
+  over the component, for now: an outline that stayed until dismissed
+  looked broken, so it was taken out on 15 December 2026, to be looked
+  at again. To find a component,
   the viewer marks each one it draws with where it's written,
   `data-viewer-at`, on the Build page alone.
 - **The panel is mostly the conversation.** Above it, a link back to the
