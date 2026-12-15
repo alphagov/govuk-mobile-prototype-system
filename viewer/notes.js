@@ -8,14 +8,15 @@
  * on a layer of their own over the phone, placed where each component is
  * drawn, so nothing styles the library's components.
  *
- * `app` is the <govuk-app> the screens are drawn in. `on` is whether notes
+ * `app` is the <govuk-app> the screens are drawn in. `actions` is where
+ * their button goes, with the others over the window. `on` is whether notes
  * start switched on, and `remember(on)` is told when they're switched.
  * Returns `show({ screen, items })`, for the display's notes port, and
  * `toggle()`, to switch them by something other than their button, such as
  * shaking the phone, where the app fills the window and the button would
  * cover it, and `offerShaking()`, which says so.
  */
-export function createNotes(document, { app, on = false, remember = () => {} }) {
+export function createNotes(document, { app, actions, on = false, remember = () => {} }) {
   const make = (name, className, text) => {
     const element = document.createElement(name)
     if (className) element.className = className
@@ -47,7 +48,8 @@ export function createNotes(document, { app, on = false, remember = () => {} }) 
   layer.setAttribute('aria-hidden', 'true')
   const outline = make('div', 'viewer-notes-outline')
 
-  document.body.append(layer, panel, toggle)
+  document.body.append(layer, panel)
+  actions.append(toggle)
 
   let items = []
   let markers = []

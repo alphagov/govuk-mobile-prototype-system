@@ -9,14 +9,18 @@
  *                               the page to run: JSON, if it passes the checks
  *   POST /build/<id>/messages   the designer says something to their agent:
  *                               { text }, answered 201 { id }
+ *   POST /build/<id>/invitations   makes an invitation to it, from the page's
+ *                               Share button, answered 201 { url, invitation },
+ *                               as the API's is: the link, shown once
  *
  * Each is for the designer whose prototype it is, signed in, alone. To
  * anyone else, each is a page that doesn't exist, as an id that isn't in use
  * is, so nobody can find out which are.
  *
- * A message is taken only from this site: one whose Origin isn't the
- * site's is refused, before anything else is done, as the account pages'
- * forms are, so another site can't speak for the designer. The page sends
+ * A message, or an invitation, is taken only from this site: one whose
+ * Origin isn't the site's is refused, before anything else is done, as the
+ * account pages' forms are, so another site can't speak for the designer,
+ * or make a link to their prototype. The page sends
  * it with fetch, which says where it comes from whatever the page's
  * referrer policy, unlike a form. What's wrong comes back as `{ errors }`,
  * as the API's does.
@@ -77,32 +81,36 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
 /**
  * The handler. `owns(session, id)` is whether the designer signed in with
  * that session may open the prototype with that id as their own.
- * `watch(session, id, watcher)` starts them watching it, and `say(session,
- * id, asked)` sends their message, as the use cases do. `draft(session,
+ * `watch(session, id, watcher)` starts them watching it, `say(session,
+ * id, asked)` sends their message, and `invite(session, id)` makes an
+ * invitation to it, with no label or end, as the use cases do.
+ * `invitationUrl(key)` is the link an invitation's key is sent in. `draft(session,
  * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
-export function build({ owns, watch, say, draft, origin, repeat = every }) {
+export function build({ owns, watch, say, invite, invitationUrl, draft, origin, repeat = every }) {
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
-    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'messages', 'draft'].includes(rest)) return undefined
-    const methods = rest === 'messages' ? ['POST'] : ['GET', 'HEAD']
+    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'messages', 'invitations', 'draft'].includes(rest)) return undefined
+    const posted = rest === 'messages' || rest === 'invitations'
+    const methods = posted ? ['POST'] : ['GET', 'HEAD']
     if (!methods.includes(request.method)) {
       request.resume()
       return { status: 405, headers: { Allow: methods.join(', '), 'Cache-Control': 'no-store' } }
     }
-    // Before anything else: a message from anywhere but this site does nothing.
-    if (rest === 'messages' && request.headers.origin !== origin()) {
+    // Before anything else: a message or an invitation from anywhere but
+    // this site does nothing.
+    if (posted && request.headers.origin !== origin()) {
       request.resume()
-      return json(403, { errors: ['This site takes messages only from its own pages'] })
+      return json(403, { errors: [`This site takes ${rest} only from its own pages`] })
     }
 
     const session = sessionOf(request)
     if (!owns(session, id)) {
       request.resume()
-      return rest === 'messages' ? NO_SUCH : undefined
+      return posted ? NO_SUCH : undefined
     }
     if (rest === undefined) return { status: 303, headers: { Location: `/viewer/?prototype=${id}&build=on`, 'Cache-Control': 'no-store' } }
 
@@ -110,6 +118,15 @@ export function build({ owns, watch, say, draft, origin, repeat = every }) {
       const body = draft(session, id)
       if (body === undefined) return undefined
       return { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body }
+    }
+
+    // Whatever's sent with it is ignored: the Share button asks for no
+    // label or end, which the account's form to invite people can give.
+    if (rest === 'invitations') {
+      request.resume()
+      const result = invite(session, id)
+      if (result.notFound) return NO_SUCH
+      return json(201, { url: invitationUrl(result.key), invitation: result.invitation })
     }
 
     if (rest === 'messages') {

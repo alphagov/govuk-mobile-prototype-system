@@ -33,6 +33,7 @@ const FILES = [
   'look.js',
   'build.js',
   'message.js',
+  'share.js',
   'viewer.css',
   'looks.css',
   'fonts/patrick-hand.woff2',

@@ -92,7 +92,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, and where the designer's messages are sent, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button makes an invitation, for the prototype's designer alone |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
@@ -101,7 +101,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
-| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are drawn (`message.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
+| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are drawn (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
@@ -273,7 +273,8 @@ to open it on its Build page, at `/build/<id>`.
   `src/use-cases/invitations.js`. The form asks who it's for, and the day it
   stops working, with GOV.UK's date input, both optional. An invitation ends
   at the end of that day, in London: 11:59pm, as GOV.UK writes it. The link
-  is shown once, as an agent's link is.
+  is shown once, as an agent's link is. The Build page's Share button makes
+  one too, with neither: see "The Build page", below.
 - **Deleting a prototype asks first**, on a page of its own, then hides it,
   and keeps it: `prototypes.deleted_at` marks it. A deleted prototype leaves
   every list, its invitations stop working at once, and the API and the
@@ -482,6 +483,16 @@ lists its addresses.
   to wait in the background, as Claude Code's background commands can,
   which wake it when the wait ends, and to ask without waiting between
   steps. They were tested by following them, against a local server.
+- **Share makes a link to the prototype,** from a button beside Notes,
+  for anyone who may open it, admins too. Its pop-up, the browser's own
+  popover, makes an invitation, with no label or end, by `POST` to
+  `/build/<id>/invitations`, checked for `Origin` and then the session, as
+  the designer's messages are. It shows the link, once, as only its key's
+  hash is kept, with a button to copy it, and links to the prototype's page
+  in the account, where it's listed with the others, and withdrawn. Each
+  press of Create link, on a page opened again, makes another. Shaun decided
+  this on 15 December 2026, for now: the invitation system is to be
+  revisited, to be more about sharing a link to a prototype.
 - **On a window as narrow as a phone's,** it's just the viewer.
 
 ## The viewer
