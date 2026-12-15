@@ -113,7 +113,7 @@ Before telling the designer anything is ready, read the errors your last edit to
 
 ## 7. Hand it over
 
-When you want them to look at something, such as a screen you've changed, show it them on their Build page: open its screen, outline what's new, and say in a caption what to look at. `<site>/agents.md` says how. If nobody has the page open, tell them in words, and give them the link again.
+When you want them to look at something, such as a screen you've changed, show it them on their Build page: open its screen, scroll to what's new, and say in a caption what to look at. `<site>/agents.md` says how. If nobody has the page open, tell them in words, and give them the link again.
 
 Tell them, in two or three lines:
 

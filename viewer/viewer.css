@@ -252,19 +252,12 @@
     padding-right: 18px;
   }
 
-  .viewer-notes-outline,
-  .viewer-build-outline {
+  .viewer-notes-outline {
     position: fixed;
     box-sizing: border-box;
     border: 3px solid var(--viewer-mark);
     border-radius: 6px;
     box-shadow: 0 0 0 1px #0b0c0c;
-  }
-
-  /* Never in the way of a tap on what it outlines. */
-  .viewer-build-outline {
-    z-index: 1;
-    pointer-events: none;
   }
 
   /* The Build page's panel: mostly the conversation with the designer's
@@ -478,7 +471,7 @@
   }
 
   /* What the agent shows: its caption, on its side of the conversation,
-     marked with the outline's colour. */
+     marked in GOV.UK's focus yellow. */
   .viewer-build__shown {
     align-self: flex-start;
     max-width: 85%;
@@ -491,24 +484,6 @@
     color: var(--viewer-quiet);
     font-size: 13px;
     line-height: 18px;
-  }
-
-  .viewer-build__dismiss {
-    margin-top: 4px;
-    padding: 0 10px;
-    border: 1px solid var(--viewer-line);
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
-    line-height: 24px;
-    cursor: pointer;
-  }
-
-  .viewer-build__dismiss:focus-visible {
-    outline: 3px solid var(--viewer-mark);
-    outline-offset: 2px;
   }
 
   /* The agent working: on its side of the conversation, where its reply
@@ -686,7 +661,6 @@
   .viewer-build__say[hidden],
   .viewer-build__draft[hidden],
   .viewer-build__watching[hidden],
-  .viewer-build-outline[hidden],
   .viewer-notes-toggle[hidden],
   .viewer-notes[hidden],
   .viewer-notes-layer[hidden],

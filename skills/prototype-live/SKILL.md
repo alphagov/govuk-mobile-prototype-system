@@ -68,7 +68,7 @@ For each thing they say:
 1. **If it'll take more than a moment, say so first**, in a line: "Making the heading shorter now." They're watching, and silence looks like nothing's happening.
 2. **Make the change** with prototype-build, by editing the draft, a small piece at a time. Each piece that passes the checker appears on their page at once, on the screen they're on, keeping what they've typed. While the draft doesn't pass, their page says you're part-way through a change, and keeps the last one that worked, so fix the errors each edit answers before moving on.
 3. **Save it as a version**, once the change is done and the draft passes, as `<site>/agents.md` says. That's what their invitations show.
-4. **Show them what changed**, if it isn't on the screen they're looking at, or is easy to miss: open its screen, outline it, and say in a caption what to look at, as `<site>/agents.md` says.
+4. **Show them what changed**, if it isn't on the screen they're looking at, or is easy to miss: open its screen, scroll to it, and say in a caption what to look at, as `<site>/agents.md` says.
 5. **Answer**, in a line or two, in plain words: what you did, and anything you couldn't, with a question if you need one. One question at a time, with a likely answer they can just say yes to.
 
 If they ask something you need to plan first, such as a new journey, put the plan to them in a message, as prototype-build says, and wait for their yes before building it.

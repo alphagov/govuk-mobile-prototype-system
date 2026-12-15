@@ -1,6 +1,6 @@
 /**
  * What a designer's agent can ask the Build page to show them: a screen of
- * the prototype, a component on it, outlined, and a caption, a sentence
+ * the prototype, a component on it, scrolled to, and a caption, a sentence
  * saying what to look at. Nothing is kept: it's shown on the pages open
  * at the time, and that's all.
  *

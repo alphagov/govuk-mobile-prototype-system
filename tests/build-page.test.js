@@ -63,7 +63,7 @@ async function until(page, expression, what) {
 const press = (page, text) => page.evaluate(`[...document.querySelectorAll('#app button')].find(button => button.textContent.includes(${JSON.stringify(text)})).click()`)
 
 for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', FIREFOX, firefox]]) {
-  test(`in ${browser}, a new version appears in place, and what the agent shows is outlined and said`, needs(browser, path), async () => {
+  test(`in ${browser}, a new version appears in place, and what the agent shows is opened and said`, needs(browser, path), async () => {
     id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
     const { page, close } = await launch()
     try {
@@ -132,22 +132,18 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.deepEqual(answer, { watching: 1 })
       await until(page, `document.querySelector('.viewer-build__caption')?.textContent === 'I added this line'`, 'the caption')
       await until(page, `document.querySelector('#app input')?.value === 'Ada Lovelace'`, 'opening the details screen, with what was typed')
-      await until(page, `!document.querySelector('.viewer-build-outline').hidden`, 'the outline')
       await page.settle()
-      const { outline, component } = await page.evaluate(`(() => {
-        const box = element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
+      // The component is scrolled to where it can be seen.
+      const { screen, component } = await page.evaluate(`(() => {
+        const box = element => { const { top, bottom } = element.getBoundingClientRect(); return { top, bottom } }
         const range = document.createRange()
         range.selectNodeContents([...document.querySelectorAll('#app govuk-app-text')].find(text => text.textContent.includes('licence')))
-        return { outline: box(document.querySelector('.viewer-build-outline')), component: box(range) }
+        return { screen: box(document.getElementById('app')), component: box(range) }
       })()`)
-      for (const side of ['left', 'top', 'right', 'bottom']) {
-        assert.ok(Math.abs(outline[side] - component[side]) < 1, `the outline's ${side} is ${outline[side]}, the component's ${component[side]}`)
-      }
-
-      // Dismissed, the outline and its button go, and the caption stays in the conversation.
-      await page.evaluate(`document.querySelector('.viewer-build__dismiss').click()`)
-      await until(page, `document.querySelector('.viewer-build-outline').hidden && !document.querySelector('.viewer-build__dismiss')`, 'dismissing')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__shown .viewer-build__caption').textContent`), 'I added this line')
+      assert.ok(component.top >= screen.top && component.bottom <= screen.bottom, `the component is at ${component.top} to ${component.bottom}, the screen ${screen.top} to ${screen.bottom}`)
+      // Nothing is drawn over it, so there's nothing to dismiss: an outline
+      // that stayed until dismissed looked broken.
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build-outline, .viewer-build__dismiss')`), null)
 
       // The agent has been working, saving and showing: the conversation
       // ends with it working, with dots, where its reply will be, until it

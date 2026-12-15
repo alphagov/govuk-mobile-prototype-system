@@ -129,7 +129,7 @@ const TOOLS = [
   },
   {
     name: 'show',
-    description: 'Shows the designer something on the prototype\'s Build page: a screen, a component, outlined, or a caption, at least one. The draft must pass the checks. Answers how many Build pages are open on it: if none, nobody saw it, so tell the designer in words.',
+    description: 'Shows the designer something on the prototype\'s Build page: a screen, a component, scrolled to, or a caption, at least one. The draft must pass the checks. Answers how many Build pages are open on it: if none, nobody saw it, so tell the designer in words.',
     properties: {
       screen: { type: 'string', description: 'A screen\'s name, to open it' },
       component: { type: 'string', description: 'Where a component is written, as a JSON pointer, as the checks name one, such as /screens/home/components/0. It opens its screen too' },
