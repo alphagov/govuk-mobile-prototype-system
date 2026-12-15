@@ -284,7 +284,9 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.ok(['Link copied', 'The link could not be copied. Select it, then copy it.'].includes(await page.evaluate(`document.querySelector('.viewer-share__said').textContent`)))
 
       // With the notes open, Share is beside them, not under them.
-      await page.evaluate(`document.querySelector('.viewer-share').hidePopover(); document.querySelector('.viewer-notes-toggle').click()`)
+      // One expression each: Firefox's tool evaluates each in parentheses.
+      await page.evaluate(`document.querySelector('.viewer-share').hidePopover()`)
+      await page.evaluate(`document.querySelector('.viewer-notes-toggle').click()`)
       await until(page, `document.documentElement.classList.contains('viewer--notes')`, 'the notes opening')
       assert.ok(await page.evaluate(`document.querySelector('.viewer-share-toggle').getBoundingClientRect().right <= document.querySelector('.viewer-notes').getBoundingClientRect().left`))
       assert.equal(await page.evaluate(apart), true, 'Share is under the look\'s control, with the notes open')
