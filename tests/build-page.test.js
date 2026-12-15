@@ -59,6 +59,13 @@ async function until(page, expression, what) {
   assert.ok(found, `${what} didn't happen`)
 }
 
+/** In a page: whether the Share button and the look's control don't overlap. */
+const apart = `(() => {
+  const share = document.querySelector('.viewer-share-toggle').getBoundingClientRect()
+  const look = document.querySelector('.viewer-look').getBoundingClientRect()
+  return share.right <= look.left || look.right <= share.left || share.bottom <= look.top || look.bottom <= share.top
+})()`
+
 /** Presses the button in the app that says `text`, as a tap would. */
 const press = (page, text) => page.evaluate(`[...document.querySelectorAll('#app button')].find(button => button.textContent.includes(${JSON.stringify(text)})).click()`)
 
@@ -240,6 +247,52 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         document.querySelector('.viewer-build__back').textContent,
         document.querySelector('.viewer-build__back').getAttribute('href'),
       ]`), ['none', 'The designer and their agent', 'Their agent', 'block', 'All prototypes', '/account/all-prototypes/'])
+    } finally {
+      await close()
+    }
+  })
+
+  test(`in ${browser}, Share, beside Notes, makes a link to the prototype, an invitation, which opens it without Share`, needs(browser, path), async () => {
+    id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+    const { page, close } = await launch()
+    try {
+      await page.open(await askForLink(running, 'ada@dsit.gov.uk'))
+      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
+      await shown(page, `${running.base}/build/${id}`)
+      await until(page, `document.querySelector('.viewer-share-toggle')`, 'the Share button')
+
+      // Beside Notes, never under the look's control, and the pop-up closed until it's pressed.
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-actions button')].map(button => button.textContent)`), ['Share', 'Notes'])
+      assert.equal(await page.evaluate(apart), true, 'Share is under the look\'s control')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-share').matches(':popover-open')`), false)
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-share')).display`), 'none')
+      await page.evaluate(`document.querySelector('.viewer-share-toggle').click()`)
+      await until(page, `document.querySelector('.viewer-share').matches(':popover-open')`, 'the pop-up opening')
+      assert.equal(await page.evaluate(`document.getElementById('viewer-share-title').textContent`), 'Share this prototype')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-share__manage').getAttribute('href')`), `/account/prototypes/${id}`)
+
+      // Pressing Create link makes an invitation, and shows its link.
+      await page.evaluate(`document.querySelector('.viewer-share__button').click()`)
+      await until(page, `document.querySelector('.viewer-share__link').value !== ''`, 'the link')
+      const url = await page.evaluate(`document.querySelector('.viewer-share__link').value`)
+      assert.match(url, new RegExp(`^${running.base}/viewer/\\?prototype=`))
+      assert.equal((await (await api('GET', `/${id}/invitations`)).json()).length, 1)
+
+      // Copying it says whether it worked: a headless browser may not let it.
+      await page.evaluate(`[...document.querySelectorAll('.viewer-share__button')].find(button => button.textContent === 'Copy link')?.click()`)
+      await until(page, `document.querySelector('.viewer-share__said').textContent !== ''`, 'saying whether it copied')
+      assert.ok(['Link copied', 'The link could not be copied. Select it, then copy it.'].includes(await page.evaluate(`document.querySelector('.viewer-share__said').textContent`)))
+
+      // With the notes open, Share is beside them, not under them.
+      await page.evaluate(`document.querySelector('.viewer-share').hidePopover(); document.querySelector('.viewer-notes-toggle').click()`)
+      await until(page, `document.documentElement.classList.contains('viewer--notes')`, 'the notes opening')
+      assert.ok(await page.evaluate(`document.querySelector('.viewer-share-toggle').getBoundingClientRect().right <= document.querySelector('.viewer-notes').getBoundingClientRect().left`))
+      assert.equal(await page.evaluate(apart), true, 'Share is under the look\'s control, with the notes open')
+
+      // The link opens the prototype, to anyone, with Notes, and no Share.
+      await shown(page, url)
+      await until(page, `document.querySelector('.viewer-notes-toggle')`, 'the Notes button')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-share-toggle')`), null)
     } finally {
       await close()
     }

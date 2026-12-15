@@ -25,6 +25,7 @@ import { createNotes } from './notes.js'
 import { onShake } from './shake.js'
 import { createLook, frameStyles } from './look.js'
 import { createBuild, markFrames, markWhere } from './build.js'
+import { createShare } from './share.js'
 
 const notice = document.getElementById('notice')
 
@@ -74,6 +75,7 @@ let journey
 // switched on, and on from the start with ?notes=on, so a link can share them.
 const notes = createNotes(document, {
   app: document.getElementById('app'),
+  actions: document.getElementById('actions'),
   on: new URLSearchParams(location.search).get('notes') === 'on',
   remember: on => {
     const url = new URL(location.href)
@@ -144,6 +146,8 @@ if (screen !== undefined && !Object.hasOwn(prototype.screens, screen)) {
 journey = runJourney({ prototype, tables, screen }, { show })
 
 if (building) {
+  // Share, beside the notes' button: a link to the prototype, an invitation.
+  createShare(document, { actions: document.getElementById('actions'), id, clipboard: navigator.clipboard })
   createBuild(document, {
     id,
     prototype,

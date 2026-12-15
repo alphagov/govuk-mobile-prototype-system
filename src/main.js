@@ -170,6 +170,8 @@ const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: (session, id, asked) => say(designerFor(session), id, asked, ports),
+  invite: (session, id) => invite(designerFor(session), id, {}, ports),
+  invitationUrl,
   draft: (session, id) => draftFor(designerFor(session), id, ports).found?.body,
   origin: () => origin(),
 })

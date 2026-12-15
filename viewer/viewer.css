@@ -51,12 +51,40 @@
     left: calc(var(--viewer-build-width) + 16px);
   }
 
-  /* Switches the notes on: over the window's corner, outside the phone. */
-  .viewer-notes-toggle {
+  /* Where the window's too narrow for the look's control and the buttons
+     in the other corner (.viewer-actions), Share and Notes, or Share and
+     the open notes, to be side by side, the control goes below them. */
+  @media (max-width: 900px) {
+    .viewer--build .viewer-look {
+      top: 64px;
+    }
+  }
+
+  @media (max-width: 1180px) {
+    .viewer--build.viewer--notes .viewer-look {
+      top: 64px;
+    }
+  }
+
+  /* The buttons over the window's corner, outside the phone: the notes',
+     and, on the Build page, Share, before it. With the notes open, they're
+     beside them. */
+  .viewer-actions {
     position: fixed;
     top: 16px;
     right: 16px;
     z-index: 2;
+    display: flex;
+    gap: 8px;
+  }
+
+  .viewer--notes .viewer-actions,
+  .viewer--notes .viewer-share {
+    right: calc(var(--viewer-notes-width) + 16px);
+  }
+
+  .viewer-notes-toggle,
+  .viewer-share-toggle {
     padding: 8px 16px;
     border: 0;
     border-radius: 999px;
@@ -681,6 +709,102 @@
     }
   }
 
+  .viewer-share-toggle:focus-visible,
+  .viewer-notes-toggle:focus-visible {
+    outline: 3px solid var(--viewer-mark);
+    outline-offset: 1px;
+  }
+
+  /* Share's pop-up (share.js): the browser's own popover, under its button.
+     Its display is the browser's, which hides it while it's closed. */
+  .viewer-share {
+    position: fixed;
+    inset: 64px 16px auto auto;
+    box-sizing: border-box;
+    width: 340px;
+    max-width: calc(100vw - 32px);
+    margin: 0;
+    padding: 16px 20px 20px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--viewer-paper);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+    color: var(--viewer-ink);
+    font: 16px / 24px system-ui, -apple-system, sans-serif;
+  }
+
+  .viewer-share__title {
+    margin: 0 0 8px;
+    font-size: 19px;
+    line-height: 28px;
+  }
+
+  .viewer-share__about {
+    margin: 0 0 16px;
+    color: var(--viewer-quiet);
+  }
+
+  .viewer-share__made {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    align-items: center;
+  }
+
+  .viewer-share__label {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .viewer-share__link {
+    min-width: 0;
+    padding: 6px 8px;
+    border: 2px solid var(--viewer-ink);
+    border-radius: 0;
+    background: var(--viewer-paper);
+    color: var(--viewer-ink);
+    font: 15px / 20px ui-monospace, monospace;
+  }
+
+  .viewer-share__button {
+    padding: 8px 16px;
+    border: 1px solid var(--viewer-line);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: 600 15px / 20px system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+  }
+
+  .viewer-share__button--main {
+    border-color: var(--viewer-mark);
+    background: var(--viewer-mark);
+    color: #0b0c0c;
+  }
+
+  .viewer-share__link:focus-visible,
+  .viewer-share__button:focus-visible,
+  .viewer-share__manage:focus-visible {
+    outline: 3px solid var(--viewer-mark);
+    outline-offset: 1px;
+  }
+
+  .viewer-share__said {
+    margin: 8px 0 0;
+  }
+
+  .viewer-share__said:empty {
+    display: none;
+  }
+
+  .viewer-share__manage {
+    display: inline-block;
+    margin-top: 16px;
+    color: inherit;
+  }
+
+  .viewer-share__button[hidden],
+  .viewer-share__made[hidden],
   .viewer-build[hidden],
   .viewer-build__error[hidden],
   .viewer-build__say[hidden],
@@ -766,7 +890,8 @@
 
     /* Shaking the phone switches them instead (shake.js): the app has
        every bit of the window. */
-    .viewer-notes-toggle,
+    .viewer-actions,
+    .viewer-share,
     .viewer-look {
       display: none;
     }
