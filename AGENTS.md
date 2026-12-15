@@ -101,7 +101,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
-| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
+| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are drawn (`message.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
 | `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
@@ -421,11 +421,13 @@ lists its addresses.
   stays there. To find a component,
   the viewer marks each one it draws with where it's written,
   `data-viewer-at`, on the Build page alone.
-- **The panel is mostly the conversation.** Above it, the prototype's
-  title and one line of what the agent is doing. In it, between the
-  messages, a short notice of each version saved, and what the agent
-  shows. Below it, a short line while the draft isn't the latest version,
-  and the box to write in. What's useful only now and then, such as when
+- **The panel is mostly the conversation.** Above it, a link back to the
+  list of prototypes, "Your prototypes", or, for an admin, "All
+  prototypes", the prototype's title, and whether the agent is connected.
+  In it, between the messages, a short notice of each version saved, and
+  what the agent shows, and, last, the agent working, while it is. Below
+  it, a short line while the draft isn't the latest version, and the box
+  to write in. What's useful only now and then, such as when
   the latest version was saved, is behind "About this page". David asked
   for it lean on 10 December 2026: don't add explanations to it.
 - **The designer and their agent talk in the panel.** Its box to write in
@@ -434,7 +436,10 @@ lists its addresses.
   which needs an `Origin` equal to `ORIGIN`, checked first, and then their
   session, as the account's forms do. `fetch` states the page's `Origin` whatever its
   referrer policy, so the viewer's `no-referrer` stays. Messages are drawn
-  as text, never HTML.
+  as text, never HTML: in paragraphs, split at blank lines, keeping their
+  line breaks, with each `http` or `https` address a link, which opens in
+  a new tab, so the Build page stays open. `viewer/message.js` finds them,
+  and `tests/message.test.js` holds it to that.
 - **A conversation is held in memory, and never kept.** The last 200
   messages on each prototype, until the server stops. A page opened later
   is sent them. David decided on 10 December 2026 that conversations are
@@ -453,19 +458,23 @@ lists its addresses.
     "Not read yet" until an agent's request for messages brings it back:
     then it's delivered, and says "Read". Only their latest says either,
     as in other chats. `delivered` is the id of the last one read.
-  - **"Your agent is working"**, under the title, with dots bouncing
-    beside it, as if it's typing, still for anyone who prefers reduced
-    motion. It's
-    working when it reads the designer's messages, asks for messages
+  - **"Your agent is working"**, last in the conversation, where its
+    reply will be, with dots bouncing beside it, as if it's typing, still
+    for anyone who prefers reduced motion. It goes when the agent stops,
+    so its reply takes its place. It's working when it reads the designer's messages, asks for messages
     without waiting, or sends anything else about the prototype to the API,
     such as a save or a show. Not when it waits for a message. It stops on
     its reply, or after 60 seconds of nothing, `WORKING_SECONDS` in
     `src/domain/conversation.js`. A check without a prototype's id, such as
     `/api/check`, can't count. Telling it better would need the agent to
     say so itself, which costs it a request each step.
-  - **"Your agent is listening"** while it waits for a message, and for 10
-    seconds after each, so the moment between one wait and the next
-    doesn't count. Nothing when it isn't.
+  - **"Your agent is connected"**, under the title, with a green dot,
+    while it's listening or working, and "not connected", with a red one,
+    when it's neither. The words say it, not only the colour. It's
+    listening while it waits for a message, and for 10 seconds after
+    each, so the moment between one wait and the next doesn't count.
+    While the page's own stream is reconnecting, it says neither, as it
+    can't know.
   Stopping the server answers every agent waiting, with nothing.
 - **An agent listens from the start, and while it works.** It can't wait
   and work at once, so the prototype-live skill and `site/agents.md` say
