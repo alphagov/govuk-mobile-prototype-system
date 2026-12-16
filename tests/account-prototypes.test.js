@@ -251,14 +251,15 @@ test('an invitation can be withdrawn only from its own prototype\'s page', async
   assert.ok(await opens(key))
 })
 
-test('a prototype\'s page has a form to invite people, with an optional label, and no end date', async () => {
+test('a prototype\'s page has a form to invite people, with an optional note for the designer, and no end date', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)
   const html = await page(`/account/prototypes/${id}`, cookie)
   assert.match(html, /<h2 class="govuk-heading-m" id="invitations">Invitations<\/h2>/)
   assert.match(html, /No one has been invited yet\./)
   assert.ok(html.includes(`<form method="post" action="/account/prototypes/${id}/invitations" novalidate>`))
-  assert.match(html, /<label class="govuk-label govuk-label--s" for="label">\s*Who is it for\? \(optional\)\s*<\/label>/)
+  assert.match(html, /<label class="govuk-label govuk-label--s" for="label">\s*Note for yourself \(optional\)\s*<\/label>/)
+  assert.ok(html.includes('<div id="label-hint" class="govuk-hint">People you invite will not see it. It helps you find this link if you need to withdraw it later. For example, user research, 3 December</div>'))
   assert.doesNotMatch(html, /govuk-date-input|govuk-fieldset|stop working|ends-/)
   assert.match(html, />\s*Make an invitation\s*<\/button>/)
 })
@@ -286,6 +287,15 @@ test('making an invitation shows its link once, on a page of its own, and the li
   assert.doesNotMatch(after, /Stops working|No end date|until it stops working/)
 })
 
+test('an invitation made without a note says it has none, and is named by when it was made', async () => {
+  const { cookie, token } = await designer()
+  const id = await saved(token)
+  await invite(cookie, id)
+  const html = await page(`/account/prototypes/${id}`, cookie)
+  assert.equal(rows(html, 1)[0].cells[0], 'No note')
+  assert.match(html, /Withdraw<span class="govuk-visually-hidden"> the invitation made [^<]+<\/span>/)
+})
+
 test('a form that still sends an end date, from a page opened before they were taken out, makes an invitation that never ends', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)
@@ -302,7 +312,7 @@ test('a label that\'s too long is refused, saying why, keeping what was typed', 
   const { cookie, token } = await designer()
   const id = await saved(token)
   const label = 'x'.repeat(101)
-  const error = 'Who it is for must be 100 characters or fewer'
+  const error = 'Your note must be 100 characters or fewer'
   const response = await send(`/account/prototypes/${id}/invitations`, { label }, { cookie })
   assert.equal(response.status, 422)
   const html = await assertGovukPage(response, error)
@@ -319,7 +329,10 @@ test('withdrawing an invitation stops its link working at once, and no other, an
   const id = await saved(token)
   const kept = await invite(cookie, id, { label: 'Kept' })
   const gone = await invite(cookie, id, { label: 'Gone' })
-  const invitation = rows(await page(`/account/prototypes/${id}`, cookie), 1).find(row => row.cells[0] === 'Gone').id
+  const before = await page(`/account/prototypes/${id}`, cookie)
+  assert.match(before, /<th scope="col" class="govuk-table__header">Note<\/th>/)
+  assert.match(before, /Withdraw<span class="govuk-visually-hidden"> the invitation with the note Gone<\/span>/)
+  const invitation = rows(before, 1).find(row => row.cells[0] === 'Gone').id
 
   const response = await send(`/account/prototypes/${id}/invitations/${invitation}/withdraw`, {}, { cookie })
   assert.equal(response.status, 303)
@@ -329,7 +342,7 @@ test('withdrawing an invitation stops its link working at once, and no other, an
 
   const html = await page(`/account/prototypes/${id}?withdrawn=${invitation}`, cookie)
   assert.match(html, /<div class="govuk-notification-banner govuk-notification-banner--success" role="alert"/)
-  assert.match(html, /You have withdrawn the invitation for <strong>Gone<\/strong>\. Its link has stopped working\./)
+  assert.match(html, /You have withdrawn the invitation with the note <strong>Gone<\/strong>\. Its link has stopped working\./)
   const row = rows(html, 1).find(row => row.id === invitation)
   assert.equal(row.cells[2], 'Withdrawn')
   assert.doesNotMatch(row.html, /<button/)

@@ -21,7 +21,10 @@ export const INVITATION_KEY = /^k[a-z2-7]{52}$/
 /** An invitation's id, by which its designer lists and withdraws it. */
 export const INVITATION_ID = /^i[a-z2-7]{16}$/
 
-/** The longest a label may be: it's for the designer to tell invitations apart. */
+/**
+ * The longest a label may be. It's the designer's note to themselves, which
+ * the people invited never see, to find the invitation again to withdraw it.
+ */
 export const MAX_LABEL = 100
 
 /**
@@ -56,11 +59,12 @@ export function readInvitation(asked) {
 
 /**
  * Reads the form a designer invites people with, on their prototype's page:
- * `label`, who it's for, optional. Returns `{ asked }`, for `readInvitation`,
- * or `{ errors }`, each `{ field, text }`, a sentence to show by the field.
+ * `label`, a note for themselves, optional. Returns `{ asked }`, for
+ * `readInvitation`, or `{ errors }`, each `{ field, text }`, a sentence to
+ * show by the field.
  */
 export function readInvitationForm(form) {
   const label = (form.label ?? '').trim()
-  if (label.length > MAX_LABEL) return { errors: [{ field: 'label', text: `Who it is for must be ${MAX_LABEL} characters or fewer` }] }
+  if (label.length > MAX_LABEL) return { errors: [{ field: 'label', text: `Your note must be ${MAX_LABEL} characters or fewer` }] }
   return { asked: { label: label === '' ? null : label } }
 }

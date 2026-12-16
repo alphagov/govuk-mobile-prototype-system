@@ -1,5 +1,5 @@
-// What a designer asks for in the form to invite people: who it's for, which
-// is optional. An invitation has no end date.
+// What a designer asks for in the form to invite people: a note for
+// themselves, its label, which is optional. An invitation has no end date.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readInvitation, readInvitationForm } from '../../src/domain/invitation.js'
@@ -15,7 +15,7 @@ test('a label is kept without the spaces around it', () => {
 })
 
 test('a label that\'s too long is refused, saying why, by its field', () => {
-  assert.deepEqual(readInvitationForm({ label: 'x'.repeat(101) }), { errors: [{ field: 'label', text: 'Who it is for must be 100 characters or fewer' }] })
+  assert.deepEqual(readInvitationForm({ label: 'x'.repeat(101) }), { errors: [{ field: 'label', text: 'Your note must be 100 characters or fewer' }] })
   assert.ok(readInvitationForm({ label: 'x'.repeat(100) }).asked)
 })
 
