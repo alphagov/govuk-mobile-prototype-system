@@ -70,6 +70,51 @@ async function call(name, args, options) {
   return answer.result
 }
 
+/** What a 2026-07-28 client says of itself on every request, in `_meta`. */
+const MODERN_META = {
+  'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+  'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' },
+  'io.modelcontextprotocol/clientCapabilities': {},
+}
+
+/**
+ * Sends `method`, with `params`, as a 2026-07-28 client does: its version,
+ * who it is and what it can do in `_meta`, and the version, method and
+ * tool's name in headers too. `meta` and `headers` change or take out
+ * (with undefined) any of them.
+ */
+function postModern(method, params = {}, { meta = {}, headers = {}, ...options } = {}) {
+  const id = ++ids
+  const sent = {
+    'MCP-Protocol-Version': '2026-07-28',
+    'Mcp-Method': method,
+    ...(method === 'tools/call' ? { 'Mcp-Name': params.name } : {}),
+    ...headers,
+  }
+  const response = post(
+    { jsonrpc: '2.0', id, method, params: { ...params, _meta: without({ ...MODERN_META, ...meta }) } },
+    { ...options, headers: without(sent) },
+  )
+  return { id, response }
+}
+
+/** `object`, without what's undefined in it. */
+const without = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined))
+
+/** Asks `method` as a 2026-07-28 client does. Returns the answer, after checking it's one, to this request. */
+async function askModern(method, params, options) {
+  const { id, response } = postModern(method, params, options)
+  const answered = await response
+  assert.equal(answered.status, 200)
+  assert.equal(answered.headers.get('content-type'), 'application/json; charset=utf-8')
+  assert.equal(answered.headers.get('cache-control'), 'no-store')
+  assert.equal(answered.headers.get('mcp-session-id'), null)
+  const answer = await answered.json()
+  assert.equal(answer.jsonrpc, '2.0')
+  assert.equal(answer.id, id)
+  return answer
+}
+
 /** A tool's result's first text, and whether it's an error. */
 const said = result => ({ text: result.content[0].text, isError: result.isError === true })
 
@@ -194,9 +239,9 @@ test('what isn\'t a message it takes is refused, with JSON-RPC\'s own errors', a
   await refused({ jsonrpc: '2.0', id: { an: 'object' }, method: 'ping' }, 400, -32600)
   assert.equal((await refused({ jsonrpc: '2.0', id: 7, method: 'resources/list' }, 200, -32601)).id, 7)
   await refused({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'delete_everything', arguments: {} } }, 200, -32602)
-  // A version of the protocol it doesn't speak, as a newer client tries first.
-  const answer = await refused({ jsonrpc: '2.0', id: 9, method: 'server/discover' }, 400, -32022, { headers: { 'MCP-Protocol-Version': '2026-07-28' } })
-  assert.deepEqual(answer.error.data, { supported: ['2025-11-25', '2025-06-18'], requested: '2026-07-28' })
+  // A version of the protocol it doesn't speak.
+  const answer = await refused({ jsonrpc: '2.0', id: 9, method: 'server/discover' }, 400, -32022, { headers: { 'MCP-Protocol-Version': '2099-01-01' } })
+  assert.deepEqual(answer.error.data, { supported: ['2026-07-28', '2025-11-25', '2025-06-18'], requested: '2099-01-01' })
   // One it does is fine.
   assert.equal((await post({ jsonrpc: '2.0', id: 10, method: 'ping' }, { headers: { 'MCP-Protocol-Version': '2025-06-18' } })).status, 200)
 })
@@ -402,6 +447,102 @@ test('messages are capped at 30 a minute from the agent, as through the API', as
   assert.match(refused.text, /30/)
 })
 
+test('a 2026-07-28 client discovers the server, lists its tools and calls one, each request standing alone', async () => {
+  const { result: found } = await askModern('server/discover')
+  assert.equal(found.resultType, 'complete')
+  assert.deepEqual(found.supportedVersions, ['2026-07-28', '2025-11-25', '2025-06-18'])
+  assert.deepEqual(found.capabilities, { tools: {} })
+  assert.equal(found._meta['io.modelcontextprotocol/serverInfo'].name, 'govuk-prototypes')
+  assert.equal(typeof found._meta['io.modelcontextprotocol/serverInfo'].version, 'string')
+  assert.match(found.instructions, new RegExp(`${base}/agents\\.md`))
+  // The instructions are the designer's, so only they may keep them.
+  assert.equal(found.ttlMs, 0)
+  assert.equal(found.cacheScope, 'private')
+
+  const { result: listed } = await askModern('tools/list')
+  assert.equal(listed.resultType, 'complete')
+  assert.deepEqual(listed.tools, (await ask('tools/list')).result.tools)
+  assert.ok(Number.isInteger(listed.ttlMs) && listed.ttlMs >= 0)
+  assert.equal(listed.cacheScope, 'public')
+
+  const id = fresh()
+  await say(id, 'Hello agent')
+  const { result } = await askModern('tools/call', { name: 'view_draft', arguments: { prototype: id, from: 1, to: 1 } })
+  assert.equal(result.resultType, 'complete')
+  assert.equal(result.isError, false)
+  assert.equal(result.content[0].text.split('\n')[0], '1\t{')
+  // What the designer said comes with it, as for an older client.
+  assert.deepEqual(carried(result).map(({ text }) => text), ['Hello agent'])
+  // A tool's name that needs it may come encoded, as 2026-07-28 says.
+  const encoded = `=?base64?${Buffer.from('list_prototypes').toString('base64')}?=`
+  const { result: mine } = await askModern('tools/call', { name: 'list_prototypes', arguments: {} }, { headers: { 'Mcp-Name': encoded } })
+  assert.equal(answered(mine)[0].id, id)
+})
+
+test('a 2026-07-28 request without what that version asks for is refused, with its own errors, to that request', async () => {
+  const refused = async (method, params, options, status, code) => {
+    const { id, response } = postModern(method, params, options)
+    const answer = await (await response).json()
+    assert.equal((await response).status, status, JSON.stringify(answer))
+    assert.equal(answer.id, id)
+    assert.equal(answer.error.code, code, JSON.stringify(answer))
+    assert.equal(typeof answer.error.message, 'string')
+    return answer
+  }
+  const call = { name: 'list_prototypes', arguments: {} }
+  // What _meta must say: Invalid params.
+  for (const meta of [
+    { 'io.modelcontextprotocol/clientCapabilities': undefined },
+    { 'io.modelcontextprotocol/clientCapabilities': [] },
+    { 'io.modelcontextprotocol/protocolVersion': undefined },
+    { 'io.modelcontextprotocol/clientInfo': 'test' },
+    { 'io.modelcontextprotocol/clientInfo': { name: 'test' } },
+  ]) {
+    await refused('tools/list', {}, { meta }, 400, -32602)
+  }
+  const bare = await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { headers: { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/list' } })
+  assert.equal(bare.status, 400)
+  assert.equal((await bare.json()).error.code, -32602)
+
+  // Headers missing, or not saying what the message does: HeaderMismatch.
+  for (const headers of [
+    { 'MCP-Protocol-Version': undefined },
+    { 'Mcp-Method': undefined },
+    { 'Mcp-Method': 'tools/call' },
+  ]) {
+    await refused('tools/list', {}, { headers }, 400, -32020)
+  }
+  await refused('tools/list', {}, { meta: { 'io.modelcontextprotocol/protocolVersion': '2025-11-25' } }, 400, -32020)
+  // _meta is what makes it 2026-07-28, whatever the header says.
+  await refused('tools/list', {}, { headers: { 'MCP-Protocol-Version': '2025-11-25' } }, 400, -32020)
+  await refused('tools/call', call, { headers: { 'Mcp-Name': undefined } }, 400, -32020)
+  await refused('tools/call', call, { headers: { 'Mcp-Name': 'view_draft' } }, 400, -32020)
+  await refused('tools/call', call, { headers: { 'Mcp-Name': `=?base64?${Buffer.from('view_draft').toString('base64')}?=` } }, 400, -32020)
+
+  // A method it doesn't have in 2026-07-28, which has no handshake and no ping: Not Found.
+  for (const method of ['resources/list', 'ping', 'initialize']) {
+    await refused(method, {}, {}, 404, -32601)
+  }
+
+  // Checked only once the token and the page it's from are.
+  const { response: stranger } = postModern('server/discover', {}, { token: null })
+  assert.equal((await stranger).status, 401)
+  const { response: elsewhere } = postModern('server/discover', {}, { headers: { Origin: 'https://elsewhere.example' } })
+  assert.equal((await elsewhere).status, 403)
+})
+
+test('an older client still starts with initialize, and is answered as before', async () => {
+  const { result } = await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } }, { headers: { 'MCP-Protocol-Version': '2025-11-25' } })
+  assert.equal(result.protocolVersion, '2025-11-25')
+  const { result: listed } = await ask('tools/list', undefined, { headers: { 'MCP-Protocol-Version': '2025-11-25' } })
+  assert.deepEqual(Object.keys(listed), ['tools'])
+  const id = fresh()
+  const called = await call('view_draft', { prototype: id, from: 1, to: 1 }, { headers: { 'MCP-Protocol-Version': '2025-06-18' } })
+  assert.deepEqual(Object.keys(called), ['content', 'isError'])
+  // Without the header, as a client before 2025-06-18 sends it, too.
+  assert.deepEqual(Object.keys((await ask('tools/list')).result), ['tools'])
+})
+
 test('a link made for a prototype started in the account names it to the agent, and connecting with it is the agent connecting', async () => {
   const started = await fetch(`${base}/account/prototypes/new`, {
     method: 'POST',
@@ -423,6 +564,10 @@ test('a link made for a prototype started in the account names it to the agent, 
   // Another token names no prototype.
   const other = (await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })).result.instructions
   assert.doesNotMatch(other, /was made for/)
+  // A 2026-07-28 client is told the same, as it discovers the server.
+  const discovered = (await askModern('server/discover', {}, { token })).result.instructions
+  assert.ok(discovered.includes(`Fish for a licence, ${id}`), discovered)
+  assert.doesNotMatch((await askModern('server/discover')).result.instructions, /was made for/)
 })
 
 test('the instructions for agents name each tool, so an agent connected knows it has them', () => {
