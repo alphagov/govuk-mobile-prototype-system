@@ -137,18 +137,17 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
   }
 
   /** A prototype in the account's list, with a link for each thing to do to it, each naming it to a screen reader. */
-  const prototypeRow = ({ id, title, version, savedAt }) => {
+  const prototypeRow = ({ id, title, savedAt }) => {
     const action = (text, href, hidden) => html`
             <li class="govuk-summary-list__actions-list-item"><a class="govuk-link" href="${href}">${text}<span class="govuk-visually-hidden"> ${hidden}</span></a></li>`
     return html`
         <div class="govuk-summary-list__row" id="${id}">
           <dt class="govuk-summary-list__key">${titled(title)}</dt>
-          <dd class="govuk-summary-list__value">Version ${version}, saved ${time(savedAt)}</dd>
+          <dd class="govuk-summary-list__value">Saved ${time(savedAt)}</dd>
           <dd class="govuk-summary-list__actions">
             <ul class="govuk-summary-list__actions-list">${[
               action('Open', `/build/${id}`, titled(title)),
               action('Share', `/account/prototypes/${id}#invitations`, titled(title)),
-              action('Versions', `/account/prototypes/${id}`, `of ${titled(title)}`),
               action('Delete', `/account/prototypes/${id}/delete`, titled(title)),
             ]}
             </ul>

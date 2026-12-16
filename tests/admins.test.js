@@ -128,9 +128,11 @@ test('all prototypes lists every designer\'s, newest first, with whose each is, 
   assert.match(html, /<h1 class="govuk-heading-l">All prototypes<\/h1>/)
   const listed = rows(html)
   const row = id => listed.find(each => each.id === id)
-  assert.deepEqual(row(last).cells, ['The admin\'s own', 'admin@dsit.gov.uk', '1', row(last).cells[3], 'Live', ''])
-  assert.deepEqual(row(gone).cells.slice(0, 3), ['Grace\'s deleted', 'grace@dsit.gov.uk', '1'])
-  assert.deepEqual(row(gone).cells.slice(4), ['Deleted', 'BUTTON'])
+  assert.deepEqual(row(last).cells, ['The admin\'s own', 'admin@dsit.gov.uk', row(last).cells[2], 'Live', ''])
+  assert.match(row(last).cells[2], /^\d{1,2} [A-Z][a-z]+ \d{4} at /)
+  assert.deepEqual(row(gone).cells.slice(0, 2), ['Grace\'s deleted', 'grace@dsit.gov.uk'])
+  assert.deepEqual(row(gone).cells.slice(3), ['Deleted', 'BUTTON'])
+  assert.doesNotMatch(html, /Version/)
   assert.ok(row(first).html.includes(`<a class="govuk-link" href="/account/prototypes/${first}">Ada&#39;s first</a>`))
   // A deleted one isn't open, even to an admin, until it's restored.
   assert.doesNotMatch(row(gone).html, /href="\/account\/prototypes\//)
@@ -142,7 +144,7 @@ test('all prototypes lists every designer\'s, newest first, with whose each is, 
 test('an admin opens anyone\'s prototype: its page, the viewer, the prototype it loads, the Build page, and its events', async () => {
   const id = await saved(ada, 'Ada\'s to open')
   const html = await page(`/account/prototypes/${id}`, admin)
-  assert.match(html, /<h1 class="govuk-heading-l">Ada&#39;s to open<\/h1>/)
+  assert.match(html, /<h1 class="govuk-heading-l">Share Ada&#39;s to open<\/h1>/)
   assert.match(html, /Made by ada@dsit\.gov\.uk\./)
   assert.match(html, /<a class="govuk-breadcrumbs__link" href="\/account\/all-prototypes\/">All prototypes<\/a>/)
   assert.equal(await goingTo(`/viewer/?prototype=${id}`, admin), 200)
@@ -210,7 +212,7 @@ test('an admin invites people to anyone\'s prototype, and withdraws invitations,
   assert.equal((await fetch(`${running.base}/prototypes/${key}.json`)).status, 200)
 
   // The designer sees it.
-  const theirs = rows(await page(`/account/prototypes/${id}`, ada), 1)
+  const theirs = rows(await page(`/account/prototypes/${id}`, ada))
   assert.equal(theirs[0].cells[0], 'From the admin')
 
   const withdrawn = await send(`/account/prototypes/${id}/invitations/${theirs[0].id}/withdraw`, {}, { cookie: admin.cookie })
@@ -227,7 +229,7 @@ test('an admin deletes anyone\'s prototype, and goes back to all prototypes, whe
   assert.equal(response.headers.get('location'), `/account/all-prototypes/?deleted=${id}`)
   const html = await page(`/account/all-prototypes/?deleted=${id}`, admin)
   assert.match(html, /You have deleted <strong>Ada&#39;s to delete<\/strong>\./)
-  assert.equal(rows(html).find(row => row.id === id).cells[4], 'Deleted')
+  assert.equal(rows(html).find(row => row.id === id).cells[3], 'Deleted')
   assert.equal((await api('GET', `/${id}`, ada.token)).status, 404)
   assert.doesNotMatch(await page('/account/', ada), /Ada&#39;s to delete/)
 })
@@ -254,7 +256,7 @@ test('an admin restores a deleted prototype: it\'s its designer\'s again, as it 
   const html = await page(`/account/all-prototypes/?restored=${id}`, admin)
   assert.match(html, /You have restored <strong>Back again<\/strong>\. Its designer, ada@dsit\.gov\.uk, can see and change it again, and its invitations work again\./)
   const row = rows(html).find(each => each.id === id)
-  assert.equal(row.cells[4], 'Live')
+  assert.equal(row.cells[3], 'Live')
   assert.doesNotMatch(row.html, /<button/)
 
   assert.equal((await api('GET', `/${id}`, ada.token)).status, 200)

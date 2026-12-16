@@ -50,7 +50,7 @@ import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDra
 import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
-import { agentConnected, allPrototypes, deletePrototype, deletedTitle, getPrototype, listPrototypes, mayOpenPrototype, prototypeVersions, restorePrototype, startPrototype } from './use-cases/prototypes.js'
+import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 
@@ -155,7 +155,7 @@ const handleAccount = account({
     agentConnected: (designer, id) => agentConnected(designer, id, ports),
     allPrototypes: designer => allPrototypes(designer, ports),
     restorePrototype: (designer, id) => restorePrototype(designer, id, ports),
-    prototypeVersions: (designer, id) => prototypeVersions(designer, id, ports),
+    findPrototype: (designer, id) => findPrototype(designer, id, ports),
     deletePrototype: (designer, id) => deletePrototype(designer, id, ports),
     listInvitations: (designer, id) => listInvitations(designer, id, ports),
     invite: (designer, id, asked) => invite(designer, id, asked, ports),

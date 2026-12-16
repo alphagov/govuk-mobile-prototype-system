@@ -1,8 +1,8 @@
 /**
  * What a designer, through their agent, can do with their prototypes: check
  * one without saving it, save a new one, save a new version of one, read
- * one, and list them. And, in their account, start one from a template, see
- * each one's versions, and delete one.
+ * one, and list them. And, in their account, start one from a template, find
+ * one to share it, and delete one.
  *
  * Each takes the designer, as `authenticate` found them, and the ports it
  * needs:
@@ -101,14 +101,12 @@ export function getPrototype(designer, id, { store }) {
 
 /**
  * A prototype the designer may open, for its page in their account: its id,
- * its latest title, its designer's address, `madeBy`, and its versions,
- * newest first, each `{ version, title, savedAt }`.
+ * its latest version's title, and its designer's address, `madeBy`.
  */
-export function prototypeVersions(designer, id, { store }) {
+export function findPrototype(designer, id, { store }) {
   const prototype = store.prototype(id)
   if (!mayOpen(prototype, designer)) return { notFound: true }
-  const versions = store.versionsOf(id)
-  return { found: { id, title: versions[0].title, madeBy: prototype.email, versions } }
+  return { found: { id, title: store.latestTitle(id), madeBy: prototype.email } }
 }
 
 /**
