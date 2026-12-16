@@ -42,7 +42,7 @@ To share it, make an invitation, and send its `url`:
 
 ```sh
 curl -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  --data '{"label": "Research", "endsAt": "2026-12-03T17:00:00Z"}' \
+  --data '{"label": "Research"}' \
   http://127.0.0.1:8002/api/prototypes/<id>/invitations
 ```
 

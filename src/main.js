@@ -147,7 +147,7 @@ const handleAccount = account({
   prototypePages: prototypePages({
     shell,
     invitationUrl,
-    readInvitationForm: form => readInvitationForm(form, now()),
+    readInvitationForm,
     templates: startingPoints,
     agentLink: (token, id) => linkFor(token, origin(), id),
     mcpCommand: token => mcpCommandFor(token, origin(), SERVER_NAME),

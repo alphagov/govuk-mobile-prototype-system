@@ -49,8 +49,8 @@ so a template is a file to copy, and publishing one is uploading one file.
    A prototype is private to its designer until they invite someone.
 5. **Sharing by invitation**: a designer makes an invitation link for a
    prototype, such as one for their team and one for a research session. Each
-   can be given an end date, and withdrawn at any time. Anyone with a live
-   link can view the prototype, with no account.
+   works until it's withdrawn, which can be done at any time. Anyone with a
+   live link can view the prototype, with no account.
 6. **The viewer**: a PWA, this repo's, running the schema's engine, showing
    prototypes only to their designer and to people holding a live invitation.
 

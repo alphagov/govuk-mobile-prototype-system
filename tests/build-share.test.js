@@ -49,7 +49,7 @@ test('the designer is given a new invitation\'s link, which opens the prototype,
   const key = new URL(url).searchParams.get('prototype')
   assert.equal(url, `${base}/viewer/?prototype=${key}`)
   assert.equal(invitation.label, null)
-  assert.equal(invitation.endsAt, null)
+  assert.equal('endsAt' in invitation, false)
   assert.equal(invitation.live, true)
 
   // It opens the prototype, to anyone, as any invitation does.

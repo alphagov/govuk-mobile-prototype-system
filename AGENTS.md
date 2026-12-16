@@ -82,7 +82,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
+| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
 | `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, seeing each one's versions, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, which lists their prototypes, under `/sign-in/`, `/sign-out` and `/account/`, and the page where they make and withdraw their agents' links, `/account/agents`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
@@ -169,9 +169,18 @@ Bearer` header, never a cookie. `src/adapters/api.js` lists its addresses.
   is kept. There's no cookie: a phone's home screen keeps the key in the
   address it starts at. Each invitation has a key of its own, never the
   prototype's id, so one can be withdrawn without the others.
-- **An invitation is checked on every request**, so withdrawing one, or its
-  ending, shuts people out at once. Withdrawn invitations are kept, marked,
-  so the designer can see what was shared.
+- **An invitation has no end.** It works until it's withdrawn. It's asked
+  for with a `label`, optional. One asked for with `endsAt` is refused,
+  saying to withdraw it instead, so an agent that learned the old way finds
+  out. David decided on 16 December 2026 that choosing an end isn't needed.
+- **Invitations made before then could be given an end, and still end
+  then.** The store keeps `invitations.ends_at`, and `isLive`, in
+  `src/domain/invitation.js`, still checks it: that's the only code left
+  about ends. Nothing new is given one, and nothing shows one, but an
+  invitation that has ended says "Ended", and stays shut.
+- **An invitation is checked on every request**, so withdrawing one shuts
+  people out at once. Withdrawn invitations are kept, marked, so the
+  designer can see what was shared.
 - **Checked with the schema's own checks**, `src/domain/check.js` in its
   package, exactly as its viewer makes them, on each edit to a draft, and
   before a version is kept: the schema, custom components and their images,
@@ -294,11 +303,12 @@ a button to open it on its Build page, at `/build/<id>`.
   `303` isn't cached, as a `301` would be, so the address can be used
   again.
 - **Inviting people** uses the same use cases as the API, in
-  `src/use-cases/invitations.js`. The form asks who it's for, and the day it
-  stops working, with GOV.UK's date input, both optional. An invitation ends
-  at the end of that day, in London: 11:59pm, as GOV.UK writes it. The link
-  is shown once, as an agent's link is. The Build page's Share button makes
-  one too, with neither: see "The Build page", below.
+  `src/use-cases/invitations.js`. The form asks only who it's for, which is
+  optional. An invitation works until it's withdrawn: there's no date for
+  it to stop. The list of invitations says when each was made, and whether
+  it's live, withdrawn or ended. The link is shown once, as an agent's link
+  is. The Build page's Share button makes one too, with no label: see "The
+  Build page", below.
 - **Deleting a prototype asks first**, on a page of its own, then hides it,
   and keeps it: `prototypes.deleted_at` marks it. A deleted prototype leaves
   every list, its invitations stop working at once, and the API and the
@@ -510,7 +520,7 @@ lists its addresses.
   steps. They were tested by following them, against a local server.
 - **Share makes a link to the prototype,** from a button beside Notes,
   for anyone who may open it, admins too. Its pop-up, the browser's own
-  popover, makes an invitation, with no label or end, by `POST` to
+  popover, makes an invitation, with no label, by `POST` to
   `/build/<id>/invitations`, checked for `Origin` and then the session, as
   the designer's messages are. It shows the link, once, as only its key's
   hash is kept, with a button to copy it, and links to the prototype's page
