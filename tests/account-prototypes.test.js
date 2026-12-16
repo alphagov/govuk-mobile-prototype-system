@@ -273,6 +273,7 @@ test('making an invitation shows its link once, on a page of its own, and the li
   assert.ok(html.includes(`<textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint" data-copy>${made.link}</textarea>`))
   assert.match(html, /Anyone with this link can see the latest version of <strong>Apply for a permit<\/strong>, without an account, until you withdraw it\./)
   assert.match(html, /<script type="module" src="\/assets\/copy-link\.js"><\/script>/)
+  assert.match(html, /On a phone, they can <a class="govuk-link" href="\/home-screen\/">add it to their home screen<\/a>/)
   assert.match(html, /We will not show it again\./)
   assert.ok(html.includes(`<a class="govuk-link" href="/account/prototypes/${id}">Go back to Apply for a permit</a>`))
   assert.ok(await opens(made.key))

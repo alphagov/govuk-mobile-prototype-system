@@ -33,6 +33,35 @@ test('has its pages', async () => {
   }
 })
 
+test('the navigation has the three places designers go, and the footer the rest, on every page and the account\'s shell', () => {
+  const links = html => [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)
+  const navigations = []
+  for (const [file, html] of pages()) {
+    const navigation = /<ul class="govuk-service-navigation__list"[^>]*>([\s\S]*?)<\/ul>/.exec(html)?.[1]
+    if (navigation === undefined) continue
+    navigations.push(file)
+    assert.deepEqual(links(navigation), ['/get-started/', '/templates/', '/account/'], file)
+    const footer = /<ul class="govuk-footer__inline-list">([\s\S]*?)<\/ul>/.exec(html)[1]
+    assert.deepEqual(links(footer).slice(0, 2), ['/agents/', '/home-screen/'], file)
+    assert.equal(links(footer).length, 5, file)
+  }
+  assert.ok(navigations.includes('account/shell.html'))
+  assert.ok(navigations.includes('agents/index.html'))
+})
+
+test('the navigation marks the page it\'s on, and nothing on a page it doesn\'t list', () => {
+  const marked = file => {
+    const navigation = /<ul class="govuk-service-navigation__list"[^>]*>([\s\S]*?)<\/ul>/.exec(readFileSync(`${ROOT}_site/${file}`, 'utf8'))[1]
+    return [...navigation.matchAll(/href="([^"]+)" aria-current="true"/g)].map(([, href]) => href)
+  }
+  assert.deepEqual(marked('get-started/index.html'), ['/get-started/'])
+  assert.deepEqual(marked('templates/index.html'), ['/templates/'])
+  assert.deepEqual(marked('account/shell.html'), ['/account/'])
+  assert.deepEqual(marked('agents/index.html'), [])
+  assert.deepEqual(marked('home-screen/index.html'), [])
+  assert.deepEqual(marked('index.html'), [])
+})
+
 test('the instructions for agents are served as they\'re written, and as a page', async () => {
   const response = await fetch(`${running.base}/agents.md`)
   assert.equal(response.headers.get('content-type'), 'text/markdown; charset=utf-8')

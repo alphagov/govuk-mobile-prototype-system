@@ -187,6 +187,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     <p class="govuk-body">Anyone with this link can see the latest version of <strong>${titled(found.title)}</strong>, without an account, until you withdraw it.</p>
     ${linkShownOnce(link, 'Send it to the people you want to see it.')}
     ${warning('Treat it as a secret. Anyone you send it to can send it on.')}
+    <p class="govuk-body">On a phone, they can <a class="govuk-link" href="/home-screen/">add it to their home screen</a>, to open it like an app.</p>
     <p class="govuk-body">We will not show it again. If it reaches someone it should not, withdraw it on the prototype's page.</p>
     <p class="govuk-body"><a class="govuk-link" href="/account/prototypes/${found.id}">Go back to ${titled(found.title)}</a></p>
     ${COPY_LINK_SCRIPT}`))

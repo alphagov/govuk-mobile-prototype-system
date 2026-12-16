@@ -21,8 +21,6 @@ export default async function (eleventyConfig) {
       navigation: [
         { text: 'Get started', href: '/get-started/' },
         { text: 'Templates', href: '/templates/' },
-        { text: 'On a phone', href: '/home-screen/' },
-        { text: 'For agents', href: '/agents/' },
         { text: 'Your account', href: '/account/' },
       ],
     },
@@ -30,6 +28,8 @@ export default async function (eleventyConfig) {
     footer: {
       meta: {
         items: [
+          { href: '/agents/', text: 'For agents' },
+          { href: '/home-screen/', text: 'On a phone' },
           { href: 'https://github.com/alphagov/govuk-mobile-prototype-system', text: 'GitHub repository' },
           { href: 'https://alphagov.github.io/govuk-mobile-prototype-schema/', text: 'Prototype schema' },
           { href: 'https://alphagov.github.io/govuk-mobile-prototype-components/', text: 'Component library' },
