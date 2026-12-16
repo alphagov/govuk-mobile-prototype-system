@@ -160,7 +160,7 @@ test('an admin opens anyone\'s prototype: its page, the viewer, the prototype it
   assert.equal(await goingTo(`/build/${id}`, grace), 404)
 
   // And their own list is still their own.
-  assert.doesNotMatch(await page('/account/prototypes/', admin), /Ada&#39;s to open/)
+  assert.doesNotMatch(await page('/account/', admin), /Ada&#39;s to open/)
 })
 
 /** The first event a Build page's stream sends `who`. */
@@ -229,7 +229,7 @@ test('an admin deletes anyone\'s prototype, and goes back to all prototypes, whe
   assert.match(html, /You have deleted <strong>Ada&#39;s to delete<\/strong>\./)
   assert.equal(rows(html).find(row => row.id === id).cells[4], 'Deleted')
   assert.equal((await api('GET', `/${id}`, ada.token)).status, 404)
-  assert.doesNotMatch(await page('/account/prototypes/', ada), /Ada&#39;s to delete/)
+  assert.doesNotMatch(await page('/account/', ada), /Ada&#39;s to delete/)
 })
 
 test('a deleted prototype is closed to admins too, until it\'s restored', async () => {
@@ -258,7 +258,7 @@ test('an admin restores a deleted prototype: it\'s its designer\'s again, as it 
   assert.doesNotMatch(row.html, /<button/)
 
   assert.equal((await api('GET', `/${id}`, ada.token)).status, 200)
-  assert.match(await page('/account/prototypes/', ada), /Back again/)
+  assert.match(await page('/account/', ada), /Back again/)
   assert.equal((await fetch(`${running.base}/prototypes/${key}.json`)).status, 200)
 
   // Restoring one that isn't deleted, or doesn't exist, isn't found.

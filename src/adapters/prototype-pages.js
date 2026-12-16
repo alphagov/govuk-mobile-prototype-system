@@ -1,8 +1,8 @@
 /**
- * The pages of a designer's prototypes, in their account. Made by the server,
- * in the site's shell, as the rest of the account is: see pages.js.
+ * The pages of each of a designer's prototypes, in their account, which
+ * lists them: see account.js. Made by the server, in the site's shell, as
+ * the rest of the account is: see pages.js.
  *
- *   GET  /account/prototypes/                     their prototypes, newest first
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
  *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
  *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
@@ -11,7 +11,7 @@
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
  *                                                 withdraws one, then goes back to its page
  *   GET  /account/prototypes/<id>/delete          asks if they're sure
- *   POST /account/prototypes/<id>/delete          deletes it, then goes to their prototypes
+ *   POST /account/prototypes/<id>/delete          deletes it, then goes to their account, where they're listed
  *
  * And for an admin:
  *
@@ -29,14 +29,14 @@
  * The link for an agent to work on a prototype just started is the
  * instructions for agents, with a new token and the prototype's id after the
  * `#`. It's shown once, in the answer to the form that starts it, as only
- * its token's hash is kept, as the links made in their account are. With
- * it, the command that connects Claude Code to the MCP server, at /mcp,
- * with the same token, for an agent that can use its tools. Below it,
+ * its token's hash is kept, as the links made on their agents' links page
+ * are. With it, the command that connects Claude Code to the MCP server, at
+ * /mcp, with the same token, for an agent that can use its tools. Below it,
  * /assets/wait-for-agent.js says it's waiting for the agent to connect,
  * asking every couple of seconds, and goes to the Build page when it does.
  * Without the script, the page's button goes there.
  */
-import { COPY_LINK_SCRIPT, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableDate, readableTime, successBanner, time, warning } from './pages.js'
+import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableDate, readableTime, successBanner, time, titled, warning } from './pages.js'
 
 /** The fields of the form to invite people. */
 const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
@@ -51,52 +51,8 @@ const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
  * `mcpCommand(token)` the command that connects Claude Code to the MCP
  * server with it. The rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, mcpCommand, startPrototype, agentConnected, listPrototypes, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, deletedTitle, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, mcpCommand, startPrototype, agentConnected, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
-  const titled = title => title ?? 'Untitled prototype'
-
-  const breadcrumbs = (...links) => html`
-    <div class="govuk-breadcrumbs">
-      <ol class="govuk-breadcrumbs__list">${links.map(([text, href]) => html`
-        <li class="govuk-breadcrumbs__list-item"><a class="govuk-breadcrumbs__link" href="${href}">${text}</a></li>`)}
-      </ol>
-    </div>`
-
-  const listPage = (designer, deleted) => {
-    const prototypes = listPrototypes(designer)
-    const gone = deleted ? deletedTitle(designer, deleted) : undefined
-    return page(200, 'Your prototypes', html`
-      ${breadcrumbs(['Your account', '/account/'])}
-      <div class="govuk-grid-row">
-        <div class="govuk-grid-column-two-thirds">
-          ${gone !== undefined ? successBanner(html`You have deleted <strong>${titled(gone)}</strong>.`) : ''}
-          <h1 class="govuk-heading-l">Your prototypes</h1>
-          ${prototypes.length === 0
-            ? html`<p class="govuk-body">You have not saved any prototypes yet. Start one here, from a template, and give your agent its link. Or ask your agent to start one: <a class="govuk-link" href="/get-started/">get started</a>.</p>`
-            : html`<p class="govuk-body">Your agent saves them for you. Open one to see its versions, and invite people to see it.</p>`}
-          <a href="/account/prototypes/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype</a>
-        </div>
-      </div>
-      ${prototypes.length === 0 ? '' : html`
-      <table class="govuk-table">
-        <caption class="govuk-table__caption govuk-visually-hidden">Your prototypes</caption>
-        <thead class="govuk-table__head">
-          <tr class="govuk-table__row">
-            <th scope="col" class="govuk-table__header">Prototype</th>
-            <th scope="col" class="govuk-table__header">Version</th>
-            <th scope="col" class="govuk-table__header">Saved</th>
-          </tr>
-        </thead>
-        <tbody class="govuk-table__body">${prototypes.map(prototype => html`
-          <tr class="govuk-table__row">
-            <th scope="row" class="govuk-table__header"><a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a></th>
-            <td class="govuk-table__cell">${prototype.version}</td>
-            <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
-          </tr>`)}
-        </tbody>
-      </table>`}`)
-  }
-
   const allPage = (all, { deleted, restored }) => {
     const gone = deleted && all.find(prototype => prototype.id === deleted && prototype.deletedAt)
     const back = restored && all.find(prototype => prototype.id === restored && !prototype.deletedAt)
@@ -159,7 +115,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
                 </div>
               </div>`
     return page(status, `${errors.length > 0 ? 'Error: ' : ''}${titled(title)}`, html`
-      ${breadcrumbs(['Your account', '/account/'], theirs ? ['Your prototypes', '/account/prototypes/'] : ['All prototypes', '/account/all-prototypes/'])}
+      ${breadcrumbs(['Your account', '/account/'], ...(theirs ? [] : [['All prototypes', '/account/all-prototypes/']]))}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`for <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
@@ -190,7 +146,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       </table>
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
-          <h2 class="govuk-heading-m">Invitations</h2>
+          <h2 class="govuk-heading-m" id="invitations">Invitations</h2>
           <p class="govuk-body">Anyone with an invitation's link can see the latest version, without an account, until it stops working or you withdraw it.</p>
           ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
         </div>
@@ -265,7 +221,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     const templateError = errorFor('template')
     const titleError = errorFor('title')
     return page(status, `${errors.length > 0 ? 'Error: ' : ''}Start a new prototype`, html`
-      ${breadcrumbs(['Your account', '/account/'], ['Your prototypes', '/account/prototypes/'])}
+      ${breadcrumbs(['Your account', '/account/'])}
       ${column(html`
         ${errors.length > 0 ? errorSummary(errors) : ''}
         <h1 class="govuk-heading-l">Start a new prototype</h1>
@@ -319,7 +275,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       <p class="govuk-body app-waiting__status" id="agent-status" aria-live="polite"></p>
     </div>
     ${warning('Do not share it, or put it in a prototype, a document or a chat. It lets an agent change any of your prototypes, as you.')}
-    <p class="govuk-body">We will not show it again. It is in your agents' links, as ${title}. If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="/account/">your account</a>.</p>
+    <p class="govuk-body">We will not show it again. It is in <a class="govuk-link" href="/account/agents">links for your agents</a>, as ${title}. If it leaks, or you lose it, withdraw it there.</p>
     <p class="govuk-body">Open the Build page to watch your prototype change as your agent works on it, and talk to your agent there.</p>
     <div class="govuk-button-group">
       <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open the Build page</a>
@@ -345,11 +301,6 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
   return async function handle(request, designer) {
     const { pathname, searchParams } = new URL(request.url, 'http://localhost')
     const method = request.method === 'HEAD' ? 'GET' : request.method
-    if (pathname === '/account/prototypes/') {
-      if (method !== 'GET') return onlyMethods('GET')
-      return listPage(designer, searchParams.get('deleted'))
-    }
-
     // An admin's.
     if (pathname === '/account/all-prototypes/') {
       if (method !== 'GET') return onlyMethods('GET')
@@ -401,7 +352,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       if (method === 'GET') return areYouSure(designer, found)
       request.resume()
       deletePrototype(designer, id)
-      return goTo(found.madeBy === designer.email ? `/account/prototypes/?deleted=${id}` : `/account/all-prototypes/?deleted=${id}`)
+      return goTo(found.madeBy === designer.email ? `/account/?deleted=${id}` : `/account/all-prototypes/?deleted=${id}`)
     }
 
     if (what === 'withdraw') {
