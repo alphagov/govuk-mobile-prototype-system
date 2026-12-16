@@ -64,13 +64,13 @@ async function start(cookie, fields) {
   return { response, page, link: link.replaceAll('&amp;', '&'), token, id }
 }
 
-test('your prototypes has a button to start a new prototype, whether you have any or not', async () => {
+test('your account has a button to start a new prototype, whether you have any or not', async () => {
   const cookie = await designer()
-  const page = await (await get('/account/prototypes/', { cookie })).text()
+  const page = await (await get('/account/', { cookie })).text()
   assert.match(page, /<a href="\/account\/prototypes\/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype<\/a>/)
 
   await start(cookie, { template: 'empty-screen', title: 'One of mine' })
-  const again = await (await get('/account/prototypes/', { cookie })).text()
+  const again = await (await get('/account/', { cookie })).text()
   assert.match(again, /href="\/account\/prototypes\/new"[^>]*>Start a new prototype<\/a>/)
 })
 
@@ -107,6 +107,7 @@ test('starting one saves version 1 as yours: the template, with your title, and 
   assert.equal(link, `${ORIGIN}/agents.md#token=${token}&prototype=${id}`)
   assert.match(page, /<textarea class="govuk-textarea" id="link" rows="3" readonly/)
   assert.match(page, /We will not show it again\./)
+  assert.match(page, /It is in <a class="govuk-link" href="\/account\/agents">links for your agents<\/a>, as Apply for a fishing licence\. If it leaks, or you lose it, withdraw it there\./)
 
   // Its token works for the API, and version 1 is the template, titled.
   const saved = await api(`/${id}`, token)
@@ -116,11 +117,13 @@ test('starting one saves version 1 as yours: the template, with your title, and 
   assert.deepEqual([listed.id, listed.version, listed.title], [id, 1, 'Apply for a fishing licence'])
 
   // It's yours, in your prototypes, and on the Build page.
-  assert.ok((await (await get('/account/prototypes/', { cookie })).text()).includes(`href="/account/prototypes/${id}">Apply for a fishing licence</a>`))
+  const account = await (await get('/account/', { cookie })).text()
+  assert.ok(account.includes(`<dt class="govuk-summary-list__key">Apply for a fishing licence</dt>`))
+  assert.ok(account.includes(`href="/account/prototypes/${id}">Versions<span class="govuk-visually-hidden"> of Apply for a fishing licence</span></a>`))
   assert.equal((await get(`/build/${id}`, { cookie })).status, 303)
 
   // The token is in your agents' links, labelled with the title, and only its hash is kept.
-  assert.match(await (await get('/account/', { cookie })).text(), /<th scope="row" class="govuk-table__header">Apply for a fishing licence<\/th>/)
+  assert.match(await (await get('/account/agents', { cookie })).text(), /<th scope="row" class="govuk-table__header">Apply for a fishing licence<\/th>/)
   const file = db()
   const row = file.prepare('SELECT label FROM tokens WHERE hash = ?').get(hashOf(token))
   assert.equal(row?.label, 'Apply for a fishing licence')

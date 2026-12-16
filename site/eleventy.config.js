@@ -50,6 +50,8 @@ export default async function (eleventyConfig) {
   // What says the page that shows it is waiting for the agent to connect,
   // and goes to the Build page when it does.
   eleventyConfig.addPassthroughCopy({ 'site/assets/wait-for-agent.js': 'assets/wait-for-agent.js', 'site/assets/wait-for-agent.css': 'assets/wait-for-agent.css' })
+  // What gives the links beside each prototype, in a designer's account, room on one line.
+  eleventyConfig.addPassthroughCopy({ 'site/assets/prototype-list.css': 'assets/prototype-list.css' })
   // The skills agents build prototypes with, as written, at /skills/.
   eleventyConfig.addPassthroughCopy({ skills: 'skills' })
   // The home screen icons, which tools/icons.js draws.

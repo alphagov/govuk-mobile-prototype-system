@@ -40,6 +40,21 @@ export function pagesIn(shell) {
   }
 }
 
+/** A prototype's title, or what it's called without one. */
+export function titled(title) {
+  return title ?? 'Untitled prototype'
+}
+
+/** GOV.UK's breadcrumbs, each link [text, href]. */
+export function breadcrumbs(...links) {
+  return html`
+    <div class="govuk-breadcrumbs">
+      <ol class="govuk-breadcrumbs__list">${links.map(([text, href]) => html`
+        <li class="govuk-breadcrumbs__list-item"><a class="govuk-breadcrumbs__link" href="${href}">${text}</a></li>`)}
+      </ol>
+    </div>`
+}
+
 /** A time, as GOV.UK writes it, in a `<time>` element. */
 export function time(iso) {
   return html`<time datetime="${iso}">${readableTime(iso)}</time>`

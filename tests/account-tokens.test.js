@@ -1,5 +1,6 @@
 // A designer makes and withdraws the links they give their agents, each with
-// a token in it, in their account, as they do in a browser. And the API
+// a token in it, on a page of their own in their account, as they do in a
+// browser. And the API
 // says when each was last used. Against the server as `npm start` runs it,
 // with a fake GOV.UK Notify to sign in through.
 import { test, before, after } from 'node:test'
@@ -36,9 +37,9 @@ const hashOf = token => createHash('sha256').update(token).digest('hex')
 let people = 0
 const someone = () => `agent-owner-${++people}@dsit.gov.uk`
 
-/** Makes a link for an agent, as the form on the account page does. Returns the page, the link and its token. */
+/** Makes a link for an agent, as the form on the agents' links page does. Returns the page, the link and its token. */
 async function makeLink(cookie, label) {
-  const response = await send('/account/agent-links', label === undefined ? {} : { label }, { cookie })
+  const response = await send('/account/agents', label === undefined ? {} : { label }, { cookie })
   assert.equal(response.status, 200)
   const page = await response.text()
   const [link] = page.match(/https:\/\/prototypes\.example\.gov\.uk\/agents\.md#token=[A-Za-z0-9_-]+/) ?? []
@@ -46,8 +47,8 @@ async function makeLink(cookie, label) {
   return { response, page, link, token: link.split('#token=')[1] }
 }
 
-/** The account page's HTML. */
-const account = async cookie => (await get('/account/', { cookie })).text()
+/** The agents' links page's HTML. */
+const account = async cookie => (await get('/account/agents', { cookie })).text()
 
 /** Each link's row in the account page's table, in order: its id, and its cells' text. */
 function rows(page) {
@@ -60,17 +61,29 @@ function rows(page) {
 }
 
 /** Withdraws a link by its id, as its button does. */
-const withdraw = (cookie, id, options) => send(`/account/agent-links/${id}/withdraw`, {}, { cookie, ...options })
+const withdraw = (cookie, id, options) => send(`/account/agents/${id}/withdraw`, {}, { cookie, ...options })
 
 /** Whether a token works for the API. */
 const works = async token => (await fetch(`${running.base}/api/prototypes`, { headers: { Authorization: `Bearer ${token}` } })).status === 200
 
-test('your account has a form to make a link for an agent, with a label to tell it apart, and says you have none yet', async () => {
+test('your account links to a page of your agents\' links, and has none of them itself', async () => {
   const cookie = await signIn(someone())
-  const page = await account(cookie)
-  assert.match(page, /<h2 class="govuk-heading-m">Links for your agents<\/h2>/)
+  await makeLink(cookie, 'Not on the account page')
+  const page = await (await get('/account/', { cookie })).text()
+  assert.match(page, /<a class="govuk-link" href="\/account\/agents">Links for your agents<\/a>/)
+  assert.doesNotMatch(page, /Not on the account page|Make a link|action="\/account\/agents/)
+})
+
+test('your agents\' links page has a form to make a link for an agent, with a label to tell it apart, and says you have none yet', async () => {
+  const cookie = await signIn(someone())
+  const response = await get('/account/agents', { cookie })
+  assert.equal(response.status, 200)
+  const page = await assertGovukPage(response)
+  assert.match(page, /<title>Links for your agents - /)
+  assert.match(page, /<h1 class="govuk-heading-l">Links for your agents<\/h1>/)
+  assert.match(page, /<a class="govuk-breadcrumbs__link" href="\/account\/">Your account<\/a>/)
   assert.match(page, /You have not made any links yet\./)
-  assert.match(page, /<form method="post" action="\/account\/agent-links" novalidate>/)
+  assert.match(page, /<form method="post" action="\/account\/agents" novalidate>/)
   assert.match(page, /<label class="govuk-label govuk-label--s" for="label">\s*Which agent is this for\? \(optional\)\s*<\/label>/)
   assert.match(page, /<div id="label-hint" class="govuk-hint">For example, Claude Code on my laptop<\/div>/)
   assert.match(page, /<input class="govuk-input[^"]*" id="label" name="label" type="text" aria-describedby="label-hint"/)
@@ -89,7 +102,7 @@ test('making a link shows it once, on a page of its own, saying what to do with 
   assert.ok(page.includes(`<textarea class="govuk-textarea" id="link" rows="3" readonly spellcheck="false" aria-describedby="link-hint" data-copy>${made.link}</textarea>`))
   assert.match(page, /Do not share it, or put it in a prototype, a document or a chat\. It lets an agent save prototypes as you\./)
   assert.match(page, /We will not show it again\./)
-  assert.match(page, /If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="\/account\/">your account<\/a>, and make another\./)
+  assert.match(page, /If it leaks, or you lose it, withdraw it in <a class="govuk-link" href="\/account\/agents">links for your agents<\/a>, and make another\./)
   assert.ok(await works(made.token))
 
   // Only its hash is kept, and it's shown nowhere else.
@@ -173,12 +186,12 @@ test('withdrawing a link stops its token working for the API at once, and no oth
 
   const response = await withdraw(cookie, id)
   assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), `/account/?withdrawn=${id}`)
+  assert.equal(response.headers.get('location'), `/account/agents?withdrawn=${id}`)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.equal(await works(leaked.token), false)
   assert.ok(await works(kept.token))
 
-  const page = await (await get(`/account/?withdrawn=${id}`, { cookie })).text()
+  const page = await (await get(`/account/agents?withdrawn=${id}`, { cookie })).text()
   assert.match(page, /<div class="govuk-notification-banner govuk-notification-banner--success" role="alert"/)
   assert.match(page, /You have withdrawn the link for <strong>Leaked<\/strong>\. It has stopped working\./)
   const file = db()
@@ -196,7 +209,7 @@ test('a withdrawn link has no button, and its banner says nothing for a link tha
   const live = await makeLink(cookie, 'Live one')
   const id = rows(await account(cookie))[0].id
   for (const query of [`?withdrawn=${id}`, '?withdrawn=t00000000000000000000', '?withdrawn=nonsense', '?withdrawn=']) {
-    const page = await (await get(`/account/${query}`, { cookie })).text()
+    const page = await (await get(`/account/agents${query}`, { cookie })).text()
     assert.doesNotMatch(page, /govuk-notification-banner/, query)
   }
   await withdraw(cookie, id)
@@ -225,7 +238,7 @@ test('a form from another site, or one that doesn\'t say where it\'s from, makes
   const made = await makeLink(cookie, 'Mine')
   const id = rows(await account(cookie))[0].id
   for (const origin of ['https://evil.example.com', 'null', false]) {
-    const making = await send('/account/agent-links', { label: 'Evil' }, { cookie, origin })
+    const making = await send('/account/agents', { label: 'Evil' }, { cookie, origin })
     assert.equal(making.status, 403, String(origin))
     assert.doesNotMatch(await making.text(), /#token=/)
     assert.equal((await withdraw(cookie, id, { origin })).status, 403, String(origin))
@@ -238,7 +251,7 @@ test('signed out, making or withdrawing a link goes to the sign-in page, and doe
   const cookie = await signIn(someone())
   const made = await makeLink(cookie, 'Mine')
   const id = rows(await account(cookie))[0].id
-  for (const response of [await send('/account/agent-links', { label: 'No one' }), await withdraw(undefined, id), await withdraw('__Host-session=cnope', id)]) {
+  for (const response of [await send('/account/agents', { label: 'No one' }), await withdraw(undefined, id), await withdraw('__Host-session=cnope', id)]) {
     assert.equal(response.status, 303)
     assert.equal(response.headers.get('location'), '/sign-in/')
   }
@@ -249,10 +262,10 @@ test('signed out, making or withdrawing a link goes to the sign-in page, and doe
 test('a label that\'s too long is refused, saying why, keeping what was typed, and nothing is made', async () => {
   const cookie = await signIn(someone())
   const label = 'x'.repeat(101)
-  const response = await send('/account/agent-links', { label }, { cookie })
+  const response = await send('/account/agents', { label }, { cookie })
   assert.equal(response.status, 422)
   const page = await assertGovukPage(response)
-  assert.match(page, /<title>Error: Your account - /)
+  assert.match(page, /<title>Error: Links for your agents - /)
   assert.ok(page.includes('<li><a href="#label">Which agent this is for must be 100 characters or fewer</a></li>'))
   assert.ok(page.includes('<p id="label-error" class="govuk-error-message"><span class="govuk-visually-hidden">Error:</span> Which agent this is for must be 100 characters or fewer</p>'))
   assert.ok(page.includes(`value="${label}"`))
@@ -269,13 +282,20 @@ test('a label is shown as text, never as HTML', async () => {
   }
 })
 
-test('only POST makes or withdraws a link', async () => {
+test('only POST makes or withdraws a link, and the page takes only GET and POST', async () => {
   const cookie = await signIn(someone())
-  for (const path of ['/account/agent-links', '/account/agent-links/t00000000000000000000/withdraw']) {
-    const response = await get(path, { cookie })
-    assert.equal(response.status, 405, path)
-    assert.equal(response.headers.get('allow'), 'POST')
-  }
+  const response = await get('/account/agents/t00000000000000000000/withdraw', { cookie })
+  assert.equal(response.status, 405)
+  assert.equal(response.headers.get('allow'), 'POST')
+  const putting = await fetch(`${running.base}/account/agents`, { method: 'PUT', headers: { Cookie: cookie, Origin: ORIGIN } })
+  assert.equal(putting.status, 405)
+  assert.equal(putting.headers.get('allow'), 'GET, POST')
+})
+
+test('signed out, your agents\' links page goes to the sign-in page', async () => {
+  const response = await get('/account/agents')
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), '/sign-in/')
 })
 
 test('the pages are GOV.UK pages, never cached', async () => {
@@ -284,9 +304,9 @@ test('the pages are GOV.UK pages, never cached', async () => {
   const id = rows(await account(cookie))[0].id
   await withdraw(cookie, id)
   const pages = [
-    await get('/account/', { cookie }),
-    await send('/account/agent-links', { label: 'New' }, { cookie }),
-    await get(`/account/?withdrawn=${id}`, { cookie }),
+    await get('/account/agents', { cookie }),
+    await send('/account/agents', { label: 'New' }, { cookie }),
+    await get(`/account/agents?withdrawn=${id}`, { cookie }),
   ]
   for (const response of pages) {
     assert.equal(response.status, 200)

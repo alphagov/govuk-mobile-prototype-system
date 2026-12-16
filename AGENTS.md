@@ -85,8 +85,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people, and when the day they choose ends, in London; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
 | `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, seeing each one's versions, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
-| `src/adapters/account.js` | The pages for signing in, and a designer's account, where they make and withdraw their agents' links, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
-| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: starting one, each one's versions, inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
+| `src/adapters/account.js` | The pages for signing in, and a designer's account, which lists their prototypes, under `/sign-in/`, `/sign-out` and `/account/`, and the page where they make and withdraw their agents' links, `/account/agents`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
+| `src/adapters/prototype-pages.js` | The pages of each of a designer's prototypes, under `/account/prototypes/`: starting one, each one's versions, inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
@@ -114,6 +114,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/account/shell.njk` | The shell the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, and never served itself |
 | `site/assets/copy-link.js` | The button that copies a new link for an agent, on the page that shows it: a file, as no script may be inline |
 | `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
+| `site/assets/prototype-list.css` | In a designer's account, what gives the four links beside each prototype room on one line, as GOV.UK's summary list gives its actions a fifth of the row |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
 | `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Began as copies of the schema repo's. Each stops its browser if it doesn't start |
@@ -276,10 +277,22 @@ subdomains. `src/adapters/account.js` lists its addresses.
 ## Your prototypes
 
 A signed-in designer sees their prototypes in their account, at
-`/account/prototypes/`, newest first. Each has a page of its own, at
-`/account/prototypes/<id>`, with its versions, newest first, and a button
-to open it on its Build page, at `/build/<id>`.
+`/account/`, newest first, with the button to start one. Each has a page of
+its own, at `/account/prototypes/<id>`, with its versions, newest first, and
+a button to open it on its Build page, at `/build/<id>`.
 
+- **The list is GOV.UK's summary list**, with a row for each prototype:
+  its title, its latest version and when it was saved, and four links, to
+  open it on the Build page, share it, see its versions, and delete it.
+  Share goes to the invitations on its page, and Delete to the page that
+  asks first. `site/assets/prototype-list.css` gives the links room on one
+  line. Each link names the prototype to a screen reader, in hidden
+  text, so it hears "Share Fishing licence", not "Share". David asked for
+  it lean on 16 December 2026: don't add explanations to it.
+- **The list's old address, `/account/prototypes/`, goes to
+  `/account/`**, with a `303`, so old links and bookmarks still work. A
+  `303` isn't cached, as a `301` would be, so the address can be used
+  again.
 - **Inviting people** uses the same use cases as the API, in
   `src/use-cases/invitations.js`. The form asks who it's for, and the day it
   stops working, with GOV.UK's date input, both optional. An invitation ends
@@ -340,7 +353,8 @@ way. Never put an address anywhere else in the repo.
 ## Agents' links
 
 A signed-in designer makes and withdraws the links they give their agents,
-in their account, at `/account/`. Each is the instructions for agents with a
+in their account, on a page of their own, at `/account/agents`, which their
+account links to. Each is the instructions for agents with a
 token after `#token=`, made by the same use case and `linkFor` as
 `npm run token`, which stays, for whoever runs the site.
 
@@ -356,7 +370,7 @@ token after `#token=`, made by the same use case and `linkFor` as
 - **Withdrawing one stops it at once.** It's kept, marked, and listed after
   the live ones.
 - **The API records when each token was last used**, at most once a minute,
-  so it doesn't write on every request. The account shows it, so a designer
+  so it doesn't write on every request. Their page shows it, so a designer
   can see a link used when it shouldn't be, or one they've forgotten.
 - **A designer can start a prototype in their account**, at
   `/account/prototypes/new`, from one of the site's templates, the ones
