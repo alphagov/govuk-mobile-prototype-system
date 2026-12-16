@@ -170,7 +170,8 @@ Bearer` header, never a cookie. `src/adapters/api.js` lists its addresses.
   address it starts at. Each invitation has a key of its own, never the
   prototype's id, so one can be withdrawn without the others.
 - **An invitation has no end.** It works until it's withdrawn. It's asked
-  for with a `label`, optional. One asked for with `endsAt` is refused,
+  for with a `label`, optional: the designer's note to themselves, which
+  the people invited never see. One asked for with `endsAt` is refused,
   saying to withdraw it instead, so an agent that learned the old way finds
   out. David decided on 16 December 2026 that choosing an end isn't needed.
 - **Invitations made before then could be given an end, and still end
@@ -303,12 +304,15 @@ a button to open it on its Build page, at `/build/<id>`.
   `303` isn't cached, as a `301` would be, so the address can be used
   again.
 - **Inviting people** uses the same use cases as the API, in
-  `src/use-cases/invitations.js`. The form asks only who it's for, which is
-  optional. An invitation works until it's withdrawn: there's no date for
-  it to stop. The list of invitations says when each was made, and whether
-  it's live, withdrawn or ended. The link is shown once, as an agent's link
-  is. The Build page's Share button makes one too, with no label: see "The
-  Build page", below.
+  `src/use-cases/invitations.js`. The form asks only for a note, which is
+  optional: a reminder of why, or who, the link was made for, so the
+  designer can find it again to withdraw it. The people invited never see
+  it. The page calls it a note everywhere, though the form's field, the
+  API and the store call it `label`. An invitation works until it's
+  withdrawn: there's no date for it to stop. The list of invitations says
+  when each was made, and whether it's live, withdrawn or ended. The link
+  is shown once, as an agent's link is. The Build page's Share button
+  makes one too, with no note: see "The Build page", below.
 - **Deleting a prototype asks first**, on a page of its own, then hides it,
   and keeps it: `prototypes.deleted_at` marks it. A deleted prototype leaves
   every list, its invitations stop working at once, and the API and the
@@ -520,7 +524,7 @@ lists its addresses.
   steps. They were tested by following them, against a local server.
 - **Share makes a link to the prototype,** from a button beside Notes,
   for anyone who may open it, admins too. Its pop-up, the browser's own
-  popover, makes an invitation, with no label, by `POST` to
+  popover, makes an invitation, with no note, by `POST` to
   `/build/<id>/invitations`, checked for `Origin` and then the session, as
   the designer's messages are. It shows the link, once, as only its key's
   hash is kept, with a button to copy it, and links to the prototype's page

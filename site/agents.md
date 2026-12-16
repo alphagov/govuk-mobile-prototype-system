@@ -290,7 +290,7 @@ Ask again with `?after=<next>&wait=50`. It answers as soon as the designer says 
 
 ## 8. Share it
 
-To let other people see it, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version you saved, never the draft, without an account. The link is the invitation: treat it as a secret, like the token. Give it a `label`, so the designer can tell their invitations apart. It works until it's withdrawn:
+To let other people see it, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version you saved, never the draft, without an account. The link is the invitation: treat it as a secret, like the token. Give it a `label`, a note for the designer of why, or who, it's for, so they can find it again to withdraw it. The people invited never see it. It works until it's withdrawn:
 
 ```http
 POST /api/prototypes/<id>/invitations

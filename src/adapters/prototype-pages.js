@@ -94,7 +94,8 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       </table>`}`)
   }
 
-  const invitationName = invitation => invitation.label ? html`for ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
+  // An invitation, by the designer's note on it, or when it was made.
+  const invitationName = invitation => invitation.label ? html`with the note ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
 
   const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn } = {}) => {
     const { id, title, versions } = found
@@ -106,7 +107,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       ${breadcrumbs(['Your account', '/account/'], ...(theirs ? [] : [['All prototypes', '/account/all-prototypes/']]))}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
-          ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`for <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
+          ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`with the note <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
           ${errors.length > 0 ? errorSummary(errors) : ''}
           <h1 class="govuk-heading-l">${titled(title)}</h1>
           ${theirs ? '' : html`<p class="govuk-body">Made by ${found.madeBy}. You can see and change it because you are an admin.</p>`}
@@ -144,7 +145,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
         <caption class="govuk-table__caption govuk-visually-hidden">Invitations</caption>
         <thead class="govuk-table__head">
           <tr class="govuk-table__row">
-            <th scope="col" class="govuk-table__header">Who it is for</th>
+            <th scope="col" class="govuk-table__header">Note</th>
             <th scope="col" class="govuk-table__header">Made</th>
             <th scope="col" class="govuk-table__header">Status</th>
             <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
@@ -152,7 +153,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
         </thead>
         <tbody class="govuk-table__body">${invitations.map(invitation => html`
           <tr class="govuk-table__row" id="${invitation.id}">
-            <th scope="row" class="govuk-table__header">${invitation.label ?? 'No label'}</th>
+            <th scope="row" class="govuk-table__header">${invitation.label ?? 'No note'}</th>
             <td class="govuk-table__cell">${time(invitation.createdAt)}</td>
             <td class="govuk-table__cell">${invitation.live ? html`<strong class="govuk-tag govuk-tag--green">Live</strong>` : html`<strong class="govuk-tag govuk-tag--grey">${invitation.withdrawnAt ? 'Withdrawn' : 'Ended'}</strong>`}</td>
             <td class="govuk-table__cell">${invitation.live ? html`
@@ -168,9 +169,9 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
           <form method="post" action="/account/prototypes/${id}/invitations" novalidate>
             <div class="govuk-form-group${labelError ? ' govuk-form-group--error' : ''}">
               <label class="govuk-label govuk-label--s" for="label">
-                Who is it for? (optional)
+                Note for yourself (optional)
               </label>
-              <div id="label-hint" class="govuk-hint">For example, Research, 3 December</div>
+              <div id="label-hint" class="govuk-hint">People you invite will not see it. It helps you find this link if you need to withdraw it later. For example, user research, 3 December</div>
               ${labelError ? errorMessage('label', labelError.text) : ''}
               <input class="govuk-input${labelError ? ' govuk-input--error' : ''}" id="label" name="label" type="text" aria-describedby="label-hint${labelError ? ' label-error' : ''}" value="${fields.label ?? ''}">
             </div>
