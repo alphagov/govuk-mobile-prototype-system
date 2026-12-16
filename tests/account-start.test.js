@@ -85,7 +85,8 @@ test('the page to start one asks which of the site\'s templates to start from, e
   assert.match(page, /<legend class="govuk-fieldset__legend govuk-fieldset__legend--m">\s*Which template do you want to start from\?\s*<\/legend>/)
 
   const listed = await templates()
-  assert.ok(listed.length >= 3)
+  // The GOV.UK app, then the empty screen.
+  assert.deepEqual(listed.map(({ name }) => name), ['app', 'empty-screen'])
   const radios = [...page.matchAll(/<input class="govuk-radios__input" id="([^"]+)" name="template" type="radio" value="([^"]+)"[^>]*>\s*<label class="govuk-label govuk-radios__label" for="([^"]+)">\s*([^<]+?)\s*<\/label>/g)]
   assert.deepEqual(radios.map(([, , value, , label]) => [value, label]), listed.map(({ name, title }) => [name, title]))
   // The first is the field the error summary links to.
@@ -236,8 +237,8 @@ test('without a template, or a title, or with one that\'s too long, it\'s refuse
   const cases = [
     [{ title: 'No template' }, [['template', 'Select a template to start from']]],
     [{ template: 'no-such-template', title: 'Not one of ours' }, [['template', 'Select a template to start from']]],
-    [{ template: 'arcade', title: '   ' }, [['title', 'Enter what your prototype is called']]],
-    [{ template: 'arcade', title: 'x'.repeat(101) }, [['title', 'What your prototype is called must be 100 characters or fewer']]],
+    [{ template: 'app', title: '   ' }, [['title', 'Enter what your prototype is called']]],
+    [{ template: 'app', title: 'x'.repeat(101) }, [['title', 'What your prototype is called must be 100 characters or fewer']]],
     [{}, [['template', 'Select a template to start from'], ['title', 'Enter what your prototype is called']]],
   ]
   for (const [fields, errors] of cases) {
@@ -249,7 +250,7 @@ test('without a template, or a title, or with one that\'s too long, it\'s refuse
     assert.deepEqual(summary, errors, JSON.stringify(fields))
     for (const [field, text] of errors) assert.ok(page.includes(`<p id="${field}-error" class="govuk-error-message"><span class="govuk-visually-hidden">Error:</span> ${text}</p>`))
     if (fields.title) assert.ok(page.includes(`value="${fields.title}"`))
-    if (fields.template === 'arcade') assert.match(page, /value="arcade"[^>]*checked>/)
+    if (fields.template === 'app') assert.match(page, /value="app"[^>]*checked>/)
   }
   assert.deepEqual(counts(), before)
 })

@@ -15,7 +15,7 @@ import { needs, shown } from './helpers/browsers.js'
 import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
 
-const arcade = JSON.parse(readFileSync(`${ROOT}templates/arcade.json`, 'utf8'))
+const emptyScreen = JSON.parse(readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8'))
 
 const invited = JSON.stringify({
   version: '0', id: 'invited', title: 'Invited', start: 'one',
@@ -78,8 +78,8 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
     assert.doesNotMatch(await page.evaluate('document.body.innerText'), /Only for the people invited/)
 
     // One of the viewer's own, which it lists, opens with no connection.
-    await shown(page, `${viewer}?prototype=arcade`)
-    assert.deepEqual(await showing(page), { title: `${arcade.title} – Prototype viewer`, notice: '' })
+    await shown(page, `${viewer}?prototype=empty-screen`)
+    assert.deepEqual(await showing(page), { title: `${emptyScreen.title} – Prototype viewer`, notice: '' })
   } finally {
     await close()
     await stop()

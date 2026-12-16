@@ -225,13 +225,20 @@ test('keeps only a hash of each token, never the token', () => {
 })
 
 test('refuses to save a draft the schema refuses, with the schema\'s own errors, and saves nothing', async () => {
-  const example = name => readFileSync(`${ROOT}node_modules/govuk-mobile-prototype-schema/prototypes/${name}.json`, 'utf8')
+  const template = name => readFileSync(`${ROOT}templates/${name}.json`, 'utf8')
+  // A screen with a custom component of the prototype's own, written as a
+  // template is, so a line of it can be replaced.
+  const custom = JSON.stringify({
+    ...hello(),
+    screens: { hello: { components: [{ type: 'custom', component: 'badge' }] } },
+    'custom-components': { badge: { html: '<p>A badge</p>' } },
+  }, null, 2)
   const refused = [
     ['against the schema', hello(), '"start":"hello"', '"start":7', /^\/start: /],
     ['a start naming no screen', hello(), '"start":"hello"', '"start":"nowhere"', /the prototype has no screen called "nowhere"/],
-    ['a custom component it hasn\'t got', example('arcade'), '"custom-components": {\n    "sky-hopper": {', '"custom-components": {\n    "another": {', /the prototype has no custom component called/],
-    ['a table at another version', example('app'), '"uses": {"councils": "0"}', '"uses": {"councils": "9"}', /^bank\/councils\.json: the prototype uses version 9/],
-    ['a table the bank hasn\'t got', example('app'), '"uses": {"councils": "0"}', '"uses": {"councils": "0", "weather": "0"}', /There's no table called "weather" in the bank/],
+    ['a custom component it hasn\'t got', custom, '"custom-components": {\n    "badge": {', '"custom-components": {\n    "another": {', /the prototype has no custom component called/],
+    ['a table at another version', template('app'), '"uses": {"councils": "0"}', '"uses": {"councils": "9"}', /^bank\/councils\.json: the prototype uses version 9/],
+    ['a table the bank hasn\'t got', template('app'), '"uses": {"councils": "0"}', '"uses": {"councils": "0", "weather": "0"}', /There's no table called "weather" in the bank/],
   ]
   for (const [what, prototype, old, replacement, error] of refused) {
     const { id } = await create(ada, prototype)

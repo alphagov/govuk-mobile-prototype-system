@@ -12,11 +12,12 @@
 // A cache belongs to the whole site, which this viewer may share with others,
 // as it does on alphagov.github.io. Every cache of the viewer's is called
 // OURS and a number, and it touches no others. The number goes up when what
-// was kept before must be dropped: 8, as the app's own modules moved from
-// ../src/adapters/ to beside the page, when the app moved from the schema's
-// repository to this one, and 7 kept them where they were.
+// was kept before must be dropped: 9, as the viewer came with this site's
+// templates, not the schema's examples; 8, as the app's own modules moved
+// from ../src/adapters/ to beside the page, when the app moved from the
+// schema's repository to this one, and 7 kept them where they were.
 const OURS = 'viewer-'
-const CACHE = `${OURS}8`
+const CACHE = `${OURS}9`
 
 const LIBRARY = '../node_modules/govuk-mobile-prototype-components/'
 
@@ -39,9 +40,9 @@ const FILES = [
   'fonts/patrick-hand.woff2',
   'manifest.webmanifest',
   'icon.svg',
-  // The prototypes it comes with.
+  // The prototypes it comes with: the templates of this site.
   '../prototypes/app.json',
-  '../prototypes/arcade.json',
+  '../prototypes/empty-screen.json',
   // The engine: ENGINE_FILES, from the schema package, in its order, which
   // tests/viewer-files.test.js holds this to.
   '../bank/councils.json',

@@ -1,6 +1,6 @@
 # A custom component
 
-The guide's [Custom components](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/custom/) page is the full story, and the arcade template is a whole one to read: a game that's given the player's name and sends back their score.
+The guide's [Custom components](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/custom/) page is the full story.
 
 Write one only for what the app's components can't draw, however they're arranged: a new kind of picture, a control that behaves in a new way, a game. It's the one place a prototype has code, so it comes with rules the rest doesn't.
 

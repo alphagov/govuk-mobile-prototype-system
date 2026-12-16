@@ -73,10 +73,19 @@ test('serves every file the viewer keeps for use offline', async () => {
   }
 })
 
-test('this site\'s copies of the schema\'s examples are what the viewer gets', async () => {
-  const response = await fetch(`${base}/prototypes/app.json`)
-  assert.equal(response.status, 200)
-  assert.equal(await response.text(), readFileSync(`${ROOT}templates/app.json`, 'utf8'))
+test('this site\'s templates are what the viewer gets, and none of the schema\'s own examples', async () => {
+  const templates = readdirSync(`${ROOT}templates`)
+  for (const file of templates) {
+    const response = await fetch(`${base}/prototypes/${file}`)
+    assert.equal(response.status, 200, file)
+    assert.equal(await response.text(), readFileSync(`${ROOT}templates/${file}`, 'utf8'), file)
+  }
+  const others = readdirSync(`${SCHEMA}prototypes`).filter(file => !templates.includes(file))
+  assert.ok(others.length > 0, 'the schema has no examples this site hasn\'t')
+  for (const file of others) {
+    assert.equal((await fetch(`${base}/prototypes/${file}`)).status, 404, file)
+    assert.equal((await fetch(`${base}/preview/prototypes/${file}`)).status, 404, `/preview/prototypes/${file}`)
+  }
 })
 
 test('serves nothing of the packages but what the viewer reads', async () => {

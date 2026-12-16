@@ -84,8 +84,8 @@ test('a prototype may be opened by its designer, or an admin, signed in, and by 
 })
 
 test('starting a prototype takes one of the templates named, and a title, trimmed, of up to 100 characters', () => {
-  const names = ['app', 'arcade']
-  assert.deepEqual(readStart({ template: 'arcade', title: '  Renew a licence ' }, names), { asked: { template: 'arcade', title: 'Renew a licence' } })
+  const names = ['app', 'empty-screen']
+  assert.deepEqual(readStart({ template: 'empty-screen', title: '  Renew a licence ' }, names), { asked: { template: 'empty-screen', title: 'Renew a licence' } })
   assert.deepEqual(readStart({ template: 'app', title: 'x'.repeat(100) }, names).asked?.title.length, 100)
   assert.deepEqual(readStart({ template: 'app', title: 'x'.repeat(101) }, names).errors.map(({ field }) => field), ['title'])
   assert.deepEqual(readStart({ template: 'APP', title: 'A' }, names).errors.map(({ field }) => field), ['template'])
