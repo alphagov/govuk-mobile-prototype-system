@@ -64,10 +64,10 @@ test('the service worker keeps exactly what the viewer loads', async () => {
   // The page and what it names, and the sandbox's runtime, which is fetched,
   // to write into each frame, not imported.
   const page = ['', 'index.html', 'viewer.css', 'looks.css', 'manifest.webmanifest', 'icon.svg', 'sandbox/runtime.js']
-  // Loaded by name, not by an import: the schema's own examples, the bank's
+  // Loaded by name, not by an import: this site's templates, the bank's
   // tables, and the schema's files.
   const loadedByName = [
-    ...readdirSync(`${SCHEMA}prototypes`).map(file => `../prototypes/${file}`),
+    ...readdirSync(`${ROOT}templates`).map(file => `../prototypes/${file}`),
     ...readdirSync(`${SCHEMA}bank`).filter(file => file.endsWith('.json')).map(file => `../bank/${file}`),
     ...readdirSync(`${SCHEMA}schema/0`).map(file => `../schema/0/${file}`),
   ]

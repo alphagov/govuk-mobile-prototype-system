@@ -71,8 +71,11 @@ test('the instructions for agents are served as they\'re written, and as a page'
 
 test('lists this site\'s templates, each of which opens', async () => {
   const listed = await (await fetch(`${running.base}/templates.json`)).json()
-  const names = directory => readdirSync(`${ROOT}${directory}`).map(file => file.replace('.json', '')).sort()
-  assert.deepEqual(listed.map(({ name }) => name), names('templates'))
+  // The GOV.UK app, then the empty screen, and no other: David decided on
+  // 16 December 2026 that these are the only two. The page to start a
+  // prototype lists them as this does.
+  assert.deepEqual(listed.map(({ name }) => name), ['app', 'empty-screen'])
+  assert.deepEqual(readdirSync(`${ROOT}templates`).sort(), ['app.json', 'empty-screen.json'])
   const page = await (await fetch(`${running.base}/templates/`)).text()
   for (const template of listed) {
     assert.equal((await fetch(`${running.base}${template.json}`)).status, 200, template.json)
@@ -124,11 +127,10 @@ test('this site\'s templates each pass the schema\'s checks, and are named for t
   }
 })
 
-test('no template, nor any of the schema\'s examples, has a name a designer\'s prototype could have', () => {
+test('no template has a name a designer\'s prototype could have', () => {
   // /prototypes/<name>.json is a designer's prototype if its name looks
   // like an invitation's key or a prototype's id, before it's a template.
-  const examples = readdirSync(`${ROOT}node_modules/govuk-mobile-prototype-schema/prototypes`)
-  for (const file of [...readdirSync(`${ROOT}templates`), ...examples]) {
+  for (const file of readdirSync(`${ROOT}templates`)) {
     assert.ok(!isDesigners(file.replace(/\.json$/, '')), `${file} looks like a designer's prototype's name`)
   }
   assert.ok(isDesigners(`p${'a'.repeat(20)}`) && isDesigners(`k${'a'.repeat(52)}`))

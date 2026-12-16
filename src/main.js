@@ -203,13 +203,12 @@ const route = (request, { preview = false } = {}) => {
   const { pathname } = new URL(request.url, 'http://localhost')
   const [, first, second] = pathname.split('/')
   // A designer's prototype is behind an invitation's key, or, to them, its
-  // id. Templates and the schema's examples, with names, are public. A name
+  // id. Templates, with names, are public. A name
   // that looks like a key or an id is never a template's, as this comes
   // first, and tests/site.test.js holds that none does.
   if (first === 'prototypes' && isDesigners(second?.replace(/\.json$/, '') ?? '')) return handleGuests(request)
-  // This site's templates, public. The schema's own examples, served after
-  // them by the viewer's handler, are there for its offline cache, which
-  // keeps app.json and arcade.json; this site's copies of those come first.
+  // This site's templates, public, which the viewer's offline cache keeps.
+  // The schema's own examples aren't served.
   if (first === 'prototypes' && /^[a-z][a-z0-9-]*\.json$/.test(second ?? '') && existsSync(new URL(`../templates/${second}`, import.meta.url))) {
     return templates({ method: request.method, url: `/${second}` })
   }

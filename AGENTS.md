@@ -108,8 +108,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
 | `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
-| `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from the schema package's examples. Its navigation is Get started, Templates and Your account; the instructions for agents and the page on adding a prototype to a phone's home screen are linked from the footer, as David decided on 16 December 2026. `tests/site.test.js` holds both |
-| `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. `app.json` and `arcade.json` began as copies of the schema's examples, and are this site's to change. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. The schema's examples are served after them, unlisted, for the viewer's offline cache |
+| `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. Its templates page and `/templates.json` are drawn from `templates/`. Its navigation is Get started, Templates and Your account; the instructions for agents and the page on adding a prototype to a phone's home screen are linked from the footer, as David decided on 16 December 2026. `tests/site.test.js` holds both |
+| `templates/` | The templates, served publicly at `/prototypes/<name>.json` and listed at `/templates/` and `/templates.json`. There are two: the GOV.UK app, `app.json`, which began as a copy of the schema's example, and an empty screen, `empty-screen.json`. They're this site's to change. David decided on 16 December 2026 that these are the only two: a test holds the list to them, the GOV.UK app first. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. They're the prototypes the viewer comes with, which it keeps for working offline. The schema's own examples aren't served |
 | `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
 | `site/account/shell.njk` | The shell the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, and never served itself |
 | `site/assets/copy-link.js` | The button that copies a new link for an agent, on the page that shows it: a file, as no script may be inline |
@@ -546,8 +546,9 @@ The viewer is two things, kept apart by what each is for:
   a prototype does. Its checks (`src/domain/check.js`), the journey,
   drawing screens with the component library (`src/adapters/dom.js`),
   custom components' sandbox (`src/adapters/sandbox.js`, and its runtime
-  in `viewer/sandbox/`), and its `schema/`, `bank/`, `components/` and
-  example `prototypes/`. Served at the same addresses as before, so the
+  in `viewer/sandbox/`), and its `schema/`, `bank/` and `components/`,
+  but not its example `prototypes/`: the viewer comes with this site's
+  templates instead. Served at the same addresses as before, so the
   app imports it from `../src/…`. `main.js` imports every component the
   schema allows from the schema's own list, `src/adapters/components.js`,
   so a prototype can use whatever passes its checks, and only the library's

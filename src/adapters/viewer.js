@@ -15,9 +15,10 @@
  *
  * Which of the engine's directories are the schema package's own `files`
  * list: what a release installs is what the engine reads, which the schema's
- * tests hold to. Its `prototypes` are its examples, synthetic and public,
- * served here as they are. A designer's prototype, `/prototypes/<id>.json`
- * with an id the server made, is the guests' handler's, behind an invitation.
+ * tests hold to. All but its `prototypes`, its examples: the prototypes at
+ * `/prototypes/<name>.json` are this site's templates, which the server
+ * serves itself. A designer's prototype, `/prototypes/<id>.json` with an id
+ * the server made, is the guests' handler's, behind an invitation.
  *
  * The viewer's page states its own Content Security Policy, in a <meta> tag:
  * it needs more than the site's, such as its sandbox's runtime by its hash.
@@ -120,7 +121,7 @@ export async function viewer({ app, schema, library, titleOf, invitationIsLive, 
   const { files } = JSON.parse(await readFile(join(schema, 'package.json'), 'utf8'))
   const mounts = []
   for (const directory of LIBRARY_DIRECTORIES) mounts.push([`${LIBRARY}/${directory}`, await staticFiles(join(library, 'src', directory))])
-  for (const directory of files.filter(directory => directory !== 'viewer')) mounts.push([directory, await staticFiles(join(schema, directory))])
+  for (const directory of files.filter(directory => !['viewer', 'prototypes'].includes(directory))) mounts.push([directory, await staticFiles(join(schema, directory))])
   // The sandbox's runtime, before the app, which is around it.
   mounts.push([SANDBOX, await staticFiles(join(schema, SANDBOX))])
   mounts.push(['viewer', await staticFiles(app)])
