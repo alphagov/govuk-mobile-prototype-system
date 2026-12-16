@@ -171,7 +171,7 @@ export function openStore(path) {
       JOIN versions ON versions.prototype = prototypes.id
         AND versions.number = (SELECT MAX(number) FROM versions WHERE prototype = prototypes.id)
       ORDER BY versions.saved_at DESC, prototypes.id`),
-    versionsOf: db.prepare('SELECT number AS version, title, saved_at AS savedAt FROM versions WHERE prototype = ? ORDER BY number DESC'),
+    latestTitle: db.prepare('SELECT title FROM versions WHERE prototype = ? ORDER BY number DESC LIMIT 1'),
     addInvitation: db.prepare('INSERT INTO invitations (id, prototype, hash, label, created_at) VALUES (?, ?, ?, ?, ?)'),
     invitation: db.prepare(`${INVITATION} WHERE id = ?`),
     invitationByHash: db.prepare(`${INVITATION} WHERE hash = ?`),
@@ -242,8 +242,8 @@ export function openStore(path) {
     prototypesOf: designer => statements.prototypesOf.all(designer).map(row),
     /** Every designer's prototypes, deleted too, each with its latest version and its designer's address. */
     allPrototypes: () => statements.allPrototypes.all().map(row),
-    /** A prototype's versions, newest first, without their bodies. */
-    versionsOf: prototype => statements.versionsOf.all(prototype).map(row),
+    /** The title of a prototype's latest version, without reading its body. */
+    latestTitle: id => statements.latestTitle.get(id)?.title,
     addInvitation: ({ id, prototype, hash, label, createdAt }) => { statements.addInvitation.run(id, prototype, hash, label, createdAt) },
     invitation: id => row(statements.invitation.get(id)),
     invitationByHash: hash => row(statements.invitationByHash.get(hash)),

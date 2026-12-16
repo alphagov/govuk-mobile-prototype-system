@@ -1,5 +1,5 @@
 // A designer sees their prototypes in their account, with links to act on
-// each, and each one's versions;
+// each;
 // invites people to see one, and withdraws invitations; and deletes one,
 // which hides it and keeps it. As they do in a browser, against the server
 // as `npm start` runs it, with a fake GOV.UK Notify to sign in through, and
@@ -123,7 +123,7 @@ function listed(page) {
   }))
 }
 
-test('your prototypes are in your account, newest first: each one\'s title, latest version, and when it was saved, and no one else\'s', async () => {
+test('your prototypes are in your account, newest first: each one\'s title, and when it was last saved, and no one else\'s', async () => {
   const ada = await designer()
   const grace = await designer()
   const first = await saved(ada.token, 'First')
@@ -138,20 +138,20 @@ test('your prototypes are in your account, newest first: each one\'s title, late
   const file = db()
   const { savedAt } = file.prepare('SELECT saved_at AS savedAt FROM versions WHERE prototype = ? AND number = 2').get(first)
   file.close()
-  assert.match(list[0].value, /^Version 2, saved \d{1,2} [A-Z][a-z]+ \d{4} at /)
+  assert.match(list[0].value, /^Saved \d{1,2} [A-Z][a-z]+ \d{4} at /)
   assert.ok(list[0].html.includes(`<time datetime="${savedAt}">`))
-  assert.match(list[1].value, /^Version 1, saved /)
+  assert.match(list[1].value, /^Saved /)
+  assert.doesNotMatch(html, /Version/)
   assert.doesNotMatch(html, /Not hers/)
 })
 
-test('each of your prototypes has links to open it on the Build page, share it, see its versions and delete it, each naming it to a screen reader', async () => {
+test('each of your prototypes has links to open it on the Build page, share it and delete it, each naming it to a screen reader', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token, 'Fishing licence')
   const [row] = listed(await page('/account/', cookie))
   assert.deepEqual(row.links, [
     ['Open', `/build/${id}`, 'Open Fishing licence'],
     ['Share', `/account/prototypes/${id}#invitations`, 'Share Fishing licence'],
-    ['Versions', `/account/prototypes/${id}`, 'Versions of Fishing licence'],
     ['Delete', `/account/prototypes/${id}/delete`, 'Delete Fishing licence'],
   ])
   assert.match(row.html, /<ul class="govuk-summary-list__actions-list">/)
@@ -161,7 +161,7 @@ test('each of your prototypes has links to open it on the Build page, share it, 
   assert.match(await page(`/account/prototypes/${id}/delete`, cookie), /Are you sure you want to delete Fishing licence\?/)
 })
 
-test('the list has a stylesheet of its own, which gives its four links room on one line, from a file, as no style may be inline', async () => {
+test('the list has a stylesheet of its own, which gives its three links room on one line, from a file, as no style may be inline', async () => {
   const { cookie, token } = await designer()
   await saved(token, 'Styled')
   const html = await page('/account/', cookie)
@@ -192,25 +192,21 @@ test('your prototypes\' old address goes to your account, so old links still wor
   }
 })
 
-test('a prototype\'s page shows its title, its versions, newest first, and links to open it and to delete it', async () => {
+test('a prototype\'s page is for sharing it, by its latest title, with links to open it and to delete it, and says nothing of its versions', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token, 'Renew a licence')
   await savedAgain(token, id, 'Renew a licence, 2')
   await savedAgain(token, id, 'Renew a licence, 3')
 
   const html = await page(`/account/prototypes/${id}`, cookie)
-  assert.match(html, /<title>Renew a licence, 3 - GOV\.UK app prototyping system<\/title>/)
-  assert.match(html, /<h1 class="govuk-heading-l">Renew a licence, 3<\/h1>/)
-  assert.ok(html.includes(`<a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open it</a>`))
+  assert.match(html, /<title>Share Renew a licence, 3 - GOV\.UK app prototyping system<\/title>/)
+  assert.match(html, /<h1 class="govuk-heading-l">Share Renew a licence, 3<\/h1>/)
+  assert.match(html, /Anyone with an invitation's link can see the latest saved version, without an account, until you withdraw it\./)
+  assert.ok(html.includes(`<a href="/build/${id}" role="button" draggable="false" class="govuk-button govuk-button--secondary" data-module="govuk-button">Open it</a>`))
   assert.equal(await goingTo(`/build/${id}`, cookie), 303)
   assert.ok(html.includes(`href="/account/prototypes/${id}/delete"`))
-  assert.match(html, /<h2 class="govuk-heading-m">Versions<\/h2>/)
-  const versions = rows(html, 0)
-  assert.deepEqual(versions.map(row => row.cells[0]), ['3', '2', '1'])
-  const file = db()
-  const times = file.prepare('SELECT saved_at AS savedAt FROM versions WHERE prototype = ? ORDER BY number DESC').all(id).map(row => row.savedAt)
-  file.close()
-  versions.forEach((row, index) => assert.ok(row.html.includes(`<time datetime="${times[index]}">`)))
+  assert.doesNotMatch(html, /[Vv]ersions/)
+  assert.doesNotMatch(html, /Renew a licence, 2/)
   assert.match(html, /<a class="govuk-breadcrumbs__link" href="\/account\/">Your account<\/a>/)
   assert.doesNotMatch(html, /href="\/account\/prototypes\/"/)
 })
@@ -220,7 +216,7 @@ test('someone else\'s prototype, or one that doesn\'t exist, is not found, where
   const grace = await designer()
   const id = await saved(ada.token, 'Ada\'s')
   const { key } = await invite(ada.cookie, id, { label: 'Research' })
-  const invitation = rows(await page(`/account/prototypes/${id}`, ada.cookie), 1)[0].id
+  const invitation = rows(await page(`/account/prototypes/${id}`, ada.cookie))[0].id
 
   for (const target of [id, 'paaaaaaaaaaaaaaaaaaaa', 'nonsense']) {
     for (const response of [
@@ -236,7 +232,7 @@ test('someone else\'s prototype, or one that doesn\'t exist, is not found, where
   }
   assert.ok(await opens(key))
   assert.equal((await api('GET', `/${id}`, ada.token)).status, 200)
-  assert.equal(rows(await page(`/account/prototypes/${id}`, ada.cookie), 1).length, 1)
+  assert.equal(rows(await page(`/account/prototypes/${id}`, ada.cookie)).length, 1)
 })
 
 test('an invitation can be withdrawn only from its own prototype\'s page', async () => {
@@ -244,7 +240,7 @@ test('an invitation can be withdrawn only from its own prototype\'s page', async
   const one = await saved(token, 'One')
   const other = await saved(token, 'Other')
   const { key } = await invite(cookie, one)
-  const invitation = rows(await page(`/account/prototypes/${one}`, cookie), 1)[0].id
+  const invitation = rows(await page(`/account/prototypes/${one}`, cookie))[0].id
   for (const path of [`/account/prototypes/${other}/invitations/${invitation}/withdraw`, `/account/prototypes/${one}/invitations/inothing/withdraw`]) {
     assert.equal((await send(path, {}, { cookie })).status, 404, path)
   }
@@ -279,7 +275,7 @@ test('making an invitation shows its link once, on a page of its own, and the li
   assert.ok(html.includes(`<a class="govuk-link" href="/account/prototypes/${id}">Go back to Apply for a permit</a>`))
   assert.ok(await opens(made.key))
 
-  const listed = rows(await page(`/account/prototypes/${id}`, cookie), 1)
+  const listed = rows(await page(`/account/prototypes/${id}`, cookie))
   assert.equal(listed.length, 1)
   assert.match(listed[0].id, /^i[a-z2-7]{16}$/)
   assert.deepEqual([listed[0].cells[0], ...listed[0].cells.slice(2)], ['Research, 3 December', 'Live', 'BUTTON'])
@@ -293,7 +289,7 @@ test('an invitation made without a note says it has none, and is named by when i
   const id = await saved(token)
   await invite(cookie, id)
   const html = await page(`/account/prototypes/${id}`, cookie)
-  assert.equal(rows(html, 1)[0].cells[0], 'No note')
+  assert.equal(rows(html)[0].cells[0], 'No note')
   assert.match(html, /Withdraw<span class="govuk-visually-hidden"> the invitation made [^<]+<\/span>/)
 })
 
@@ -317,12 +313,12 @@ test('a label that\'s too long is refused, saying why, keeping what was typed', 
   const response = await send(`/account/prototypes/${id}/invitations`, { label }, { cookie })
   assert.equal(response.status, 422)
   const html = await assertGovukPage(response, error)
-  assert.match(html, /<title>Error: Hello - /)
+  assert.match(html, /<title>Error: Share Hello - /)
   assert.ok(html.includes(`<li><a href="#label">${error}</a></li>`))
   assert.ok(html.includes(`<span class="govuk-visually-hidden">Error:</span> ${error}</p>`))
   assert.ok(html.includes('name="label" ') && html.includes(`value="${label}"`))
   assert.doesNotMatch(html, /prototype=k[a-z2-7]{52}/)
-  assert.equal(rows(await page(`/account/prototypes/${id}`, cookie), 1).length, 0)
+  assert.equal(rows(await page(`/account/prototypes/${id}`, cookie)).length, 0)
 })
 
 test('withdrawing an invitation stops its link working at once, and no other, and keeps it, marked', async () => {
@@ -333,7 +329,7 @@ test('withdrawing an invitation stops its link working at once, and no other, an
   const before = await page(`/account/prototypes/${id}`, cookie)
   assert.match(before, /<th scope="col" class="govuk-table__header">Note<\/th>/)
   assert.match(before, /Withdraw<span class="govuk-visually-hidden"> the invitation with the note Gone<\/span>/)
-  const invitation = rows(before, 1).find(row => row.cells[0] === 'Gone').id
+  const invitation = rows(before).find(row => row.cells[0] === 'Gone').id
 
   const response = await send(`/account/prototypes/${id}/invitations/${invitation}/withdraw`, {}, { cookie })
   assert.equal(response.status, 303)
@@ -344,10 +340,10 @@ test('withdrawing an invitation stops its link working at once, and no other, an
   const html = await page(`/account/prototypes/${id}?withdrawn=${invitation}`, cookie)
   assert.match(html, /<div class="govuk-notification-banner govuk-notification-banner--success" role="alert"/)
   assert.match(html, /You have withdrawn the invitation with the note <strong>Gone<\/strong>\. Its link has stopped working\./)
-  const row = rows(html, 1).find(row => row.id === invitation)
+  const row = rows(html).find(row => row.id === invitation)
   assert.equal(row.cells[2], 'Withdrawn')
   assert.doesNotMatch(row.html, /<button/)
-  assert.doesNotMatch(await page(`/account/prototypes/${id}?withdrawn=${rows(html, 1).find(row => row.cells[0] === 'Kept').id}`, cookie), /govuk-notification-banner/)
+  assert.doesNotMatch(await page(`/account/prototypes/${id}?withdrawn=${rows(html).find(row => row.cells[0] === 'Kept').id}`, cookie), /govuk-notification-banner/)
 })
 
 test('an invitation given an end date before they were taken out still ends then, and says so once it has', async () => {
@@ -360,7 +356,7 @@ test('an invitation given an end date before they were taken out still ends then
   endAt.run(new Date(Date.now() - 1000).toISOString(), id, 'Ended')
   endAt.run(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), id, 'Ending')
   file.close()
-  const listed = rows(await page(`/account/prototypes/${id}`, cookie), 1)
+  const listed = rows(await page(`/account/prototypes/${id}`, cookie))
   const row = listed.find(each => each.cells[0] === 'Ended')
   assert.equal(row.cells[2], 'Ended')
   assert.doesNotMatch(row.html, /<button/)
@@ -391,7 +387,7 @@ test('a deleted prototype leaves every list, its invitations stop working at onc
   const id = await saved(token, 'Deleted')
   await savedAgain(token, id, 'Deleted, 2')
   const made = await invite(cookie, id, { label: 'Research' })
-  const invitation = rows(await page(`/account/prototypes/${id}`, cookie), 1)[0].id
+  const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   const other = await invite(cookie, kept)
   assert.equal(await goingTo(`/viewer/?prototype=${made.key}`), 200)
 
@@ -510,7 +506,7 @@ test('a form from another site, or one that doesn\'t say where it\'s from, invit
   const { cookie, token } = await designer()
   const id = await saved(token)
   const made = await invite(cookie, id)
-  const invitation = rows(await page(`/account/prototypes/${id}`, cookie), 1)[0].id
+  const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   for (const origin of ['https://evil.example.com', 'null', false]) {
     for (const path of [`/account/prototypes/${id}/invitations`, `/account/prototypes/${id}/invitations/${invitation}/withdraw`, `/account/prototypes/${id}/delete`]) {
       const response = await send(path, {}, { cookie, origin })
@@ -519,7 +515,7 @@ test('a form from another site, or one that doesn\'t say where it\'s from, invit
     }
   }
   assert.ok(await opens(made.key))
-  assert.equal(rows(await page(`/account/prototypes/${id}`, cookie), 1).length, 1)
+  assert.equal(rows(await page(`/account/prototypes/${id}`, cookie)).length, 1)
   assert.equal((await api('GET', `/${id}`, token)).status, 200)
 })
 
@@ -527,7 +523,7 @@ test('signed out, every page of your prototypes goes to the sign-in page, and no
   const { cookie, token } = await designer()
   const id = await saved(token)
   const made = await invite(cookie, id)
-  const invitation = rows(await page(`/account/prototypes/${id}`, cookie), 1)[0].id
+  const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   for (const response of [
     await get('/account/'),
     await get(`/account/prototypes/${id}`),

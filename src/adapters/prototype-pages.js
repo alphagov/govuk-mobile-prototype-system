@@ -6,7 +6,7 @@
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
  *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
  *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
- *   GET  /account/prototypes/<id>                 one: its versions, and its invitations
+ *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, and links to open and delete it
  *   POST /account/prototypes/<id>/invitations     invites people, and shows the link, once
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
  *                                                 withdraws one, then goes back to its page
@@ -48,7 +48,7 @@ import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html
  * `mcpCommand(token)` the command that connects Claude Code to the MCP
  * server with it. The rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, mcpCommand, startPrototype, agentConnected, allPrototypes, restorePrototype, prototypeVersions, deletePrototype, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, invitationUrl, readInvitationForm, templates, agentLink, mcpCommand, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const allPage = (all, { deleted, restored }) => {
     const gone = deleted && all.find(prototype => prototype.id === deleted && prototype.deletedAt)
@@ -72,7 +72,6 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
           <tr class="govuk-table__row">
             <th scope="col" class="govuk-table__header">Prototype</th>
             <th scope="col" class="govuk-table__header">Designer</th>
-            <th scope="col" class="govuk-table__header">Version</th>
             <th scope="col" class="govuk-table__header">Saved</th>
             <th scope="col" class="govuk-table__header">Status</th>
             <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
@@ -82,7 +81,6 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
           <tr class="govuk-table__row" id="${prototype.id}">
             <th scope="row" class="govuk-table__header">${prototype.deletedAt ? titled(prototype.title) : html`<a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a>`}</th>
             <td class="govuk-table__cell">${prototype.email}</td>
-            <td class="govuk-table__cell">${prototype.version}</td>
             <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
             <td class="govuk-table__cell">${prototype.deletedAt ? html`<strong class="govuk-tag govuk-tag--grey">Deleted</strong>` : html`<strong class="govuk-tag govuk-tag--green">Live</strong>`}</td>
             <td class="govuk-table__cell">${prototype.deletedAt ? html`
@@ -98,45 +96,22 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
   const invitationName = invitation => invitation.label ? html`with the note ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
 
   const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn } = {}) => {
-    const { id, title, versions } = found
+    const { id, title } = found
     const theirs = found.madeBy === designer.email
     const { invitations } = listInvitations(designer, id)
     const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
     const labelError = errors.find(error => error.field === 'label')
-    return page(status, `${errors.length > 0 ? 'Error: ' : ''}${titled(title)}`, html`
+    return page(status, `${errors.length > 0 ? 'Error: ' : ''}Share ${titled(title)}`, html`
       ${breadcrumbs(['Your account', '/account/'], ...(theirs ? [] : [['All prototypes', '/account/all-prototypes/']]))}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`with the note <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
           ${errors.length > 0 ? errorSummary(errors) : ''}
-          <h1 class="govuk-heading-l">${titled(title)}</h1>
+          <h1 class="govuk-heading-l">Share ${titled(title)}</h1>
           ${theirs ? '' : html`<p class="govuk-body">Made by ${found.madeBy}. You can see and change it because you are an admin.</p>`}
-          <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open it</a>
-          <h2 class="govuk-heading-m">Versions</h2>
-          <p class="govuk-body">Each time ${theirs ? 'your' : 'its designer\'s'} agent saves it, it's a new version. Open it to see the latest, and watch it change as ${theirs ? 'your' : 'their'} agent works on it.</p>
-        </div>
-      </div>
-      <table class="govuk-table">
-        <caption class="govuk-table__caption govuk-visually-hidden">Versions</caption>
-        <thead class="govuk-table__head">
-          <tr class="govuk-table__row">
-            <th scope="col" class="govuk-table__header">Version</th>
-            <th scope="col" class="govuk-table__header">Title</th>
-            <th scope="col" class="govuk-table__header">Saved</th>
-          </tr>
-        </thead>
-        <tbody class="govuk-table__body">${versions.map(version => html`
-          <tr class="govuk-table__row">
-            <th scope="row" class="govuk-table__header">${version.version}</th>
-            <td class="govuk-table__cell">${titled(version.title)}</td>
-            <td class="govuk-table__cell">${time(version.savedAt)}</td>
-          </tr>`)}
-        </tbody>
-      </table>
-      <div class="govuk-grid-row">
-        <div class="govuk-grid-column-two-thirds">
+          <p class="govuk-body">Invite people to see it. Anyone with an invitation's link can see the latest saved version, without an account, until you withdraw it.</p>
+          <a href="/build/${id}" role="button" draggable="false" class="govuk-button govuk-button--secondary" data-module="govuk-button">Open it</a>
           <h2 class="govuk-heading-m" id="invitations">Invitations</h2>
-          <p class="govuk-body">Anyone with an invitation's link can see the latest version, without an account, until you withdraw it.</p>
           ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
         </div>
       </div>
@@ -312,7 +287,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     const allowed = { '': ['GET'], invitations: ['POST'], withdraw: ['POST'], delete: ['GET', 'POST'], agent: ['GET'] }[what]
     if (!allowed.includes(method)) return onlyMethods(...allowed)
 
-    const found = prototypeVersions(designer, id).found
+    const found = findPrototype(designer, id).found
     if (!found) {
       request.resume()
       return notFound()
