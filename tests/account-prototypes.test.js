@@ -107,13 +107,6 @@ const goingTo = (path, cookie) => new Promise((resolve, reject) => {
 /** Whether an invitation's key still opens its prototype, as the viewer loads it. */
 const opens = async key => (await fetch(`${running.base}/prototypes/${key}.json`)).status === 200
 
-/** A day a number of days from today, in London, as [year, month, day]. */
-const dayFromToday = days => {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: 'numeric', day: 'numeric' })
-    .formatToParts(new Date(Date.now() + days * 24 * 60 * 60 * 1000)).map(({ type, value }) => [type, Number(value)]))
-  return [parts.year, parts.month, parts.day]
-}
-
 /**
  * Each prototype in the list in your account, in order: its id, its title,
  * what it says of it, and its links, each [text, address], with what a
@@ -258,7 +251,7 @@ test('an invitation can be withdrawn only from its own prototype\'s page', async
   assert.ok(await opens(key))
 })
 
-test('a prototype\'s page has a form to invite people, with a label and an end date, both optional', async () => {
+test('a prototype\'s page has a form to invite people, with an optional label, and no end date', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)
   const html = await page(`/account/prototypes/${id}`, cookie)
@@ -266,11 +259,7 @@ test('a prototype\'s page has a form to invite people, with a label and an end d
   assert.match(html, /No one has been invited yet\./)
   assert.ok(html.includes(`<form method="post" action="/account/prototypes/${id}/invitations" novalidate>`))
   assert.match(html, /<label class="govuk-label govuk-label--s" for="label">\s*Who is it for\? \(optional\)\s*<\/label>/)
-  assert.match(html, /<fieldset class="govuk-fieldset" role="group" aria-describedby="ends-hint">/)
-  assert.match(html, /When should it stop working\? \(optional\)/)
-  for (const part of ['day', 'month', 'year']) {
-    assert.match(html, new RegExp(`<input class="govuk-input govuk-date-input__input govuk-input--width-${part === 'year' ? 4 : 2}" id="ends-${part}" name="ends-${part}" type="text" inputmode="numeric"`))
-  }
+  assert.doesNotMatch(html, /govuk-date-input|govuk-fieldset|stop working|ends-/)
   assert.match(html, />\s*Make an invitation\s*<\/button>/)
 })
 
@@ -291,59 +280,37 @@ test('making an invitation shows its link once, on a page of its own, and the li
   const listed = rows(await page(`/account/prototypes/${id}`, cookie), 1)
   assert.equal(listed.length, 1)
   assert.match(listed[0].id, /^i[a-z2-7]{16}$/)
-  assert.deepEqual([listed[0].cells[0], ...listed[0].cells.slice(2)], ['Research, 3 December', 'No end date', 'Live', 'BUTTON'])
-  assert.doesNotMatch(await page(`/account/prototypes/${id}`, cookie), new RegExp(made.key))
+  assert.deepEqual([listed[0].cells[0], ...listed[0].cells.slice(2)], ['Research, 3 December', 'Live', 'BUTTON'])
+  const after = await page(`/account/prototypes/${id}`, cookie)
+  assert.doesNotMatch(after, new RegExp(made.key))
+  assert.doesNotMatch(after, /Stops working|No end date|until it stops working/)
 })
 
-test('an invitation given an end date works until the end of that day, in London', async () => {
+test('a form that still sends an end date, from a page opened before they were taken out, makes an invitation that never ends', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)
-  const [year, month, day] = dayFromToday(30)
-  const made = await invite(cookie, id, { 'ends-day': String(day), 'ends-month': String(month), 'ends-year': String(year) })
-  assert.match(made.html, /until the end of \d{1,2} [A-Z][a-z]+ \d{4}, or until you withdraw it\./)
+  const made = await invite(cookie, id, { label: 'Research', 'ends-day': '1', 'ends-month': '1', 'ends-year': '2027' })
+  assert.match(made.html, /without an account, until you withdraw it\./)
   const file = db()
   const { endsAt } = file.prepare('SELECT ends_at AS endsAt FROM invitations WHERE prototype = ?').get(id)
   file.close()
-  const london = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-    .formatToParts(new Date(endsAt)).map(({ type, value }) => [type, Number(value)]))
-  assert.deepEqual([london.year, london.month, london.day, london.hour, london.minute, london.second], [year, month, day, 23, 59, 59])
-  assert.match(endsAt, /\.999Z$/)
-  const row = rows(await page(`/account/prototypes/${id}`, cookie), 1)[0]
-  assert.ok(row.html.includes(`<time datetime="${endsAt}">`))
-  assert.match(row.cells[2], /at 11:59pm$/)
-
-  // Today works too, until tonight.
-  const [ty, tm, td] = dayFromToday(0)
-  const today = await invite(cookie, id, { 'ends-day': String(td), 'ends-month': String(tm), 'ends-year': String(ty) })
-  assert.ok(await opens(today.key))
+  assert.equal(endsAt, null)
+  assert.ok(await opens(made.key))
 })
 
-test('an end date that isn\'t one, or is past, or more than a year away, or a label that\'s too long, is refused, saying why, keeping what was typed', async () => {
+test('a label that\'s too long is refused, saying why, keeping what was typed', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)
-  const [year, month, day] = dayFromToday(0)
-  const [lastYear] = dayFromToday(-400)
-  const [nextYear] = dayFromToday(400)
-  const cases = [
-    [{ 'ends-day': '3', 'ends-month': '', 'ends-year': String(year) }, 'ends-month', 'The date it stops working must include a month'],
-    [{ 'ends-day': '', 'ends-month': '', 'ends-year': String(year) }, 'ends-day', 'The date it stops working must include a day and month'],
-    [{ 'ends-day': '31', 'ends-month': '2', 'ends-year': String(year) }, 'ends-day', 'The date it stops working must be a real date'],
-    [{ 'ends-day': 'x', 'ends-month': '2', 'ends-year': String(year) }, 'ends-day', 'The date it stops working must be a real date'],
-    [{ 'ends-day': '1', 'ends-month': '2', 'ends-year': '26' }, 'ends-year', 'Year must include 4 numbers'],
-    [{ 'ends-day': String(day), 'ends-month': String(month), 'ends-year': String(lastYear) }, 'ends-day', 'The date it stops working must be today or in the future'],
-    [{ 'ends-day': String(day), 'ends-month': String(month), 'ends-year': String(nextYear) }, 'ends-day', 'The date it stops working must be within a year'],
-    [{ label: 'x'.repeat(101) }, 'label', 'Who it is for must be 100 characters or fewer'],
-  ]
-  for (const [fields, field, error] of cases) {
-    const response = await send(`/account/prototypes/${id}/invitations`, fields, { cookie })
-    assert.equal(response.status, 422, error)
-    const html = await assertGovukPage(response, error)
-    assert.match(html, /<title>Error: Hello - /, error)
-    assert.ok(html.includes(`<li><a href="#${field}">${error}</a></li>`), `${error}\n${html.match(/govuk-error-summary__list[\s\S]*?<\/ul>/)?.[0]}`)
-    assert.ok(html.includes(`<span class="govuk-visually-hidden">Error:</span> ${error}</p>`), error)
-    for (const [name, value] of Object.entries(fields)) assert.ok(html.includes(`name="${name}" `) && html.includes(`value="${value}"`), `${error}: ${name}`)
-    assert.doesNotMatch(html, /prototype=k[a-z2-7]{52}/)
-  }
+  const label = 'x'.repeat(101)
+  const error = 'Who it is for must be 100 characters or fewer'
+  const response = await send(`/account/prototypes/${id}/invitations`, { label }, { cookie })
+  assert.equal(response.status, 422)
+  const html = await assertGovukPage(response, error)
+  assert.match(html, /<title>Error: Hello - /)
+  assert.ok(html.includes(`<li><a href="#label">${error}</a></li>`))
+  assert.ok(html.includes(`<span class="govuk-visually-hidden">Error:</span> ${error}</p>`))
+  assert.ok(html.includes('name="label" ') && html.includes(`value="${label}"`))
+  assert.doesNotMatch(html, /prototype=k[a-z2-7]{52}/)
   assert.equal(rows(await page(`/account/prototypes/${id}`, cookie), 1).length, 0)
 })
 
@@ -364,22 +331,28 @@ test('withdrawing an invitation stops its link working at once, and no other, an
   assert.match(html, /<div class="govuk-notification-banner govuk-notification-banner--success" role="alert"/)
   assert.match(html, /You have withdrawn the invitation for <strong>Gone<\/strong>\. Its link has stopped working\./)
   const row = rows(html, 1).find(row => row.id === invitation)
-  assert.equal(row.cells[3], 'Withdrawn')
+  assert.equal(row.cells[2], 'Withdrawn')
   assert.doesNotMatch(row.html, /<button/)
   assert.doesNotMatch(await page(`/account/prototypes/${id}?withdrawn=${rows(html, 1).find(row => row.cells[0] === 'Kept').id}`, cookie), /govuk-notification-banner/)
 })
 
-test('an invitation that has ended says so', async () => {
+test('an invitation given an end date before they were taken out still ends then, and says so once it has', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token)
-  const made = await invite(cookie, id)
+  const ended = await invite(cookie, id, { label: 'Ended' })
+  const ending = await invite(cookie, id, { label: 'Ending' })
   const file = db()
-  file.prepare('UPDATE invitations SET ends_at = ? WHERE prototype = ?').run(new Date(Date.now() - 1000).toISOString(), id)
+  const endAt = file.prepare('UPDATE invitations SET ends_at = ? WHERE prototype = ? AND label = ?')
+  endAt.run(new Date(Date.now() - 1000).toISOString(), id, 'Ended')
+  endAt.run(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), id, 'Ending')
   file.close()
-  const row = rows(await page(`/account/prototypes/${id}`, cookie), 1)[0]
-  assert.equal(row.cells[3], 'Ended')
+  const listed = rows(await page(`/account/prototypes/${id}`, cookie), 1)
+  const row = listed.find(each => each.cells[0] === 'Ended')
+  assert.equal(row.cells[2], 'Ended')
   assert.doesNotMatch(row.html, /<button/)
-  assert.equal(await opens(made.key), false)
+  assert.equal(await opens(ended.key), false)
+  assert.equal(listed.find(each => each.cells[0] === 'Ending').cells[2], 'Live')
+  assert.ok(await opens(ending.key))
 })
 
 test('deleting a prototype asks first, saying what will happen', async () => {

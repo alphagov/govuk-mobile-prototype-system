@@ -3,7 +3,6 @@
 // it, with tokens from `npm run token`.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { setTimeout as wait } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { startPrototype } from './helpers/prototypes.js'
@@ -59,11 +58,11 @@ const madeUp = `k${'a'.repeat(52)}`
 
 test('makes an invitation, with a link to send that\'s shown only now', async () => {
   const id = await saved(ada)
-  const made = await invitation(ada, id, { label: 'Research, 3 December', endsAt: '2027-01-01T00:00:00Z' })
+  const made = await invitation(ada, id, { label: 'Research, 3 December' })
   assert.match(made.url, new RegExp(`^${base}/viewer/\\?prototype=k[a-z2-7]{52}$`))
   assert.match(made.invitation.id, /^i[a-z2-7]{16}$/)
   assert.deepEqual({ ...made.invitation, id: undefined, createdAt: undefined }, {
-    id: undefined, createdAt: undefined, label: 'Research, 3 December', endsAt: '2027-01-01T00:00:00.000Z', withdrawnAt: null, live: true,
+    id: undefined, createdAt: undefined, label: 'Research, 3 December', withdrawnAt: null, live: true,
   })
 
   const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
@@ -128,14 +127,28 @@ test('withdrawing an invitation shuts people out at once', async () => {
   assert.equal(twice.withdrawnAt, withdrawn.withdrawnAt, 'withdrawing again changes nothing')
 })
 
-test('an invitation ends when it says it will', async () => {
+test('an invitation can\'t be given an end: asking for one is refused, saying what to do instead', async () => {
   const id = await saved(ada)
-  const made = await invitation(ada, id, { endsAt: new Date(Date.now() + 1500).toISOString() })
-  const key = keyOf(made.url)
-  assert.equal((await guest(key)).status, 200)
-  await wait(1600)
-  assert.equal((await guest(key)).status, 404)
-  assert.equal((await (await call('GET', `/${id}/invitations`, ada)).json())[0].live, false)
+  for (const endsAt of ['2027-01-01T00:00:00Z', null]) {
+    const response = await call('POST', `/${id}/invitations`, ada, { label: 'Research', endsAt })
+    assert.equal(response.status, 422)
+    assert.deepEqual(await response.json(), { errors: ['An invitation no longer has an end. Leave out endsAt, and withdraw the invitation when people should stop seeing the prototype'] })
+  }
+  assert.deepEqual(await (await call('GET', `/${id}/invitations`, ada)).json(), [])
+})
+
+test('an invitation given an end before they were taken out still ends then', async () => {
+  const id = await saved(ada)
+  const ended = await invitation(ada, id, { label: 'Ended' })
+  const ending = await invitation(ada, id, { label: 'Ending' })
+  const db = new DatabaseSync(storePath(store))
+  db.prepare('UPDATE invitations SET ends_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), ended.invitation.id)
+  db.prepare('UPDATE invitations SET ends_at = ? WHERE id = ?').run(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), ending.invitation.id)
+  db.close()
+  assert.equal((await guest(keyOf(ended.url))).status, 404)
+  assert.equal((await guest(keyOf(ending.url))).status, 200)
+  const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
+  assert.deepEqual(listed.map(({ label, live }) => ({ label, live })), [{ label: 'Ending', live: true }, { label: 'Ended', live: false }])
 })
 
 test('withdrawing one invitation leaves the others open', async () => {
@@ -164,7 +177,7 @@ test('only a prototype\'s designer can invite people to it, list or withdraw its
 
 test('says what\'s wrong with an invitation it won\'t make', async () => {
   const id = await saved(ada)
-  for (const asked of [{ label: 'x'.repeat(101) }, { endsAt: '2020-01-01T00:00:00Z' }, { endsAt: 'next week' }, { colour: 'blue' }, []]) {
+  for (const asked of [{ label: 'x'.repeat(101) }, { endsAt: 'next week' }, { colour: 'blue' }, []]) {
     const response = await call('POST', `/${id}/invitations`, ada, asked)
     assert.equal(response.status, 422, JSON.stringify(asked))
     assert.ok((await response.json()).errors.length > 0)

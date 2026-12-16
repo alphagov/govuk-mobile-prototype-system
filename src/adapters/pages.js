@@ -76,13 +76,6 @@ export function readableTime(iso) {
   return `${day} ${month} ${year} at ${at}`
 }
 
-const LONDON_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'long', year: 'numeric' })
-
-/** The day a time is in, in London, as GOV.UK writes it: "10 December 2026". */
-export function readableDate(iso) {
-  return LONDON_DAY.format(new Date(iso))
-}
-
 /** GOV.UK's error summary, for errors, each `{ field, text }`, linking to the field it's about. */
 export function errorSummary(errors) {
   return html`

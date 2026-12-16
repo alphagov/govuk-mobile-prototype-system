@@ -36,16 +36,13 @@
  * asking every couple of seconds, and goes to the Build page when it does.
  * Without the script, the page's button goes there.
  */
-import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableDate, readableTime, successBanner, time, titled, warning } from './pages.js'
-
-/** The fields of the form to invite people. */
-const INVITATION_FIELDS = ['label', 'ends-day', 'ends-month', 'ends-year']
+import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
 
 /**
  * The handler, for a request and the designer signed in. `shell` is the
  * site's shell. `invitationUrl(key)` is the link an invitation's key is sent
- * in. `readInvitationForm(form)` reads the form to invite people, at the
- * time it's sent. `templates` are the site's templates, each `{ name,
+ * in. `readInvitationForm(form)` reads the form to invite people.
+ * `templates` are the site's templates, each `{ name,
  * title, screens }`, as /templates.json lists them. `agentLink(token, id)`
  * is the link for an agent to work on the prototype `id` with a token, and
  * `mcpCommand(token)` the command that connects Claude Code to the MCP
@@ -104,16 +101,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
     const theirs = found.madeBy === designer.email
     const { invitations } = listInvitations(designer, id)
     const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
-    const dateError = errors.find(error => error.parts)
     const labelError = errors.find(error => error.field === 'label')
-    const value = name => fields[name] ?? ''
-    const datePart = (part, label, width) => html`
-              <div class="govuk-date-input__item">
-                <div class="govuk-form-group">
-                  <label class="govuk-label govuk-date-input__label" for="ends-${part}">${label}</label>
-                  <input class="govuk-input govuk-date-input__input govuk-input--width-${width}${dateError?.parts.includes(part) ? ' govuk-input--error' : ''}" id="ends-${part}" name="ends-${part}" type="text" inputmode="numeric" value="${value(`ends-${part}`)}">
-                </div>
-              </div>`
     return page(status, `${errors.length > 0 ? 'Error: ' : ''}${titled(title)}`, html`
       ${breadcrumbs(['Your account', '/account/'], ...(theirs ? [] : [['All prototypes', '/account/all-prototypes/']]))}
       <div class="govuk-grid-row">
@@ -147,7 +135,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           <h2 class="govuk-heading-m" id="invitations">Invitations</h2>
-          <p class="govuk-body">Anyone with an invitation's link can see the latest version, without an account, until it stops working or you withdraw it.</p>
+          <p class="govuk-body">Anyone with an invitation's link can see the latest version, without an account, until you withdraw it.</p>
           ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
         </div>
       </div>
@@ -158,7 +146,6 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
           <tr class="govuk-table__row">
             <th scope="col" class="govuk-table__header">Who it is for</th>
             <th scope="col" class="govuk-table__header">Made</th>
-            <th scope="col" class="govuk-table__header">Stops working</th>
             <th scope="col" class="govuk-table__header">Status</th>
             <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
           </tr>
@@ -167,7 +154,6 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
           <tr class="govuk-table__row" id="${invitation.id}">
             <th scope="row" class="govuk-table__header">${invitation.label ?? 'No label'}</th>
             <td class="govuk-table__cell">${time(invitation.createdAt)}</td>
-            <td class="govuk-table__cell">${invitation.endsAt ? time(invitation.endsAt) : 'No end date'}</td>
             <td class="govuk-table__cell">${invitation.live ? html`<strong class="govuk-tag govuk-tag--green">Live</strong>` : html`<strong class="govuk-tag govuk-tag--grey">${invitation.withdrawnAt ? 'Withdrawn' : 'Ended'}</strong>`}</td>
             <td class="govuk-table__cell">${invitation.live ? html`
               <form method="post" action="/account/prototypes/${id}/invitations/${invitation.id}/withdraw" novalidate>
@@ -186,18 +172,7 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
               </label>
               <div id="label-hint" class="govuk-hint">For example, Research, 3 December</div>
               ${labelError ? errorMessage('label', labelError.text) : ''}
-              <input class="govuk-input${labelError ? ' govuk-input--error' : ''}" id="label" name="label" type="text" aria-describedby="label-hint${labelError ? ' label-error' : ''}" value="${value('label')}">
-            </div>
-            <div class="govuk-form-group${dateError ? ' govuk-form-group--error' : ''}">
-              <fieldset class="govuk-fieldset" role="group" aria-describedby="ends-hint${dateError ? ' ends-error' : ''}">
-                <legend class="govuk-fieldset__legend govuk-fieldset__legend--s">
-                  When should it stop working? (optional)
-                </legend>
-                <div id="ends-hint" class="govuk-hint">It works until the end of that day. For example, 27 3 2027</div>
-                ${dateError ? errorMessage('ends', dateError.text) : ''}
-                <div class="govuk-date-input" id="ends">${datePart('day', 'Day', 2)}${datePart('month', 'Month', 2)}${datePart('year', 'Year', 4)}
-                </div>
-              </fieldset>
+              <input class="govuk-input${labelError ? ' govuk-input--error' : ''}" id="label" name="label" type="text" aria-describedby="label-hint${labelError ? ' label-error' : ''}" value="${fields.label ?? ''}">
             </div>
             <button type="submit" class="govuk-button" data-module="govuk-button">Make an invitation</button>
           </form>
@@ -207,9 +182,9 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
       </div>`)
   }
 
-  const newInvitation = (found, invitation, link) => page(200, 'Your invitation link', column(html`
+  const newInvitation = (found, link) => page(200, 'Your invitation link', column(html`
     <h1 class="govuk-heading-l">Your invitation link</h1>
-    <p class="govuk-body">Anyone with this link can see the latest version of <strong>${titled(found.title)}</strong>, without an account, ${invitation.endsAt ? `until the end of ${readableDate(invitation.endsAt)}, or ` : ''}until you withdraw it.</p>
+    <p class="govuk-body">Anyone with this link can see the latest version of <strong>${titled(found.title)}</strong>, without an account, until you withdraw it.</p>
     ${linkShownOnce(link, 'Send it to the people you want to see it.')}
     ${warning('Treat it as a secret. Anyone you send it to can send it on.')}
     <p class="govuk-body">We will not show it again. If it reaches someone it should not, withdraw it on the prototype's page.</p>
@@ -364,10 +339,10 @@ export function prototypePages({ shell, invitationUrl, readInvitationForm, templ
 
     const form = await readForm(request)
     if (form.refused) return form.refused
-    const fields = Object.fromEntries(INVITATION_FIELDS.map(name => [name, form.fields.get(name) ?? '']))
-    const read = readInvitationForm({ label: fields.label, day: fields['ends-day'], month: fields['ends-month'], year: fields['ends-year'] })
+    const fields = { label: form.fields.get('label') ?? '' }
+    const read = readInvitationForm(fields)
     if (read.errors) return prototypePage(422, designer, found, { fields, errors: read.errors })
     const made = invite(designer, id, read.asked)
-    return newInvitation(found, made.invitation, invitationUrl(made.key))
+    return newInvitation(found, invitationUrl(made.key))
   }
 }

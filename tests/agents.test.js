@@ -12,7 +12,6 @@
 //                  it in their account, from the app template, as
 //                  "Renew a passport"
 //   <invitation>   the invitation's id, from the answer that first shows it
-//   <ends>         a time within the year
 //
 // An answer once these are filled in must be exactly that: the same JSON, or
 // the same text. One with "…" in it, leaving things out, is checked for its
@@ -65,7 +64,7 @@ test('the instructions show requests and their answers, in pairs', () => {
 })
 
 test('every request in the instructions gets the answer they show', async () => {
-  const known = { '<token>': token, '<id>': id, '<ends>': new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() }
+  const known = { '<token>': token, '<id>': id }
   const fill = text => Object.entries(known).reduce((filled, [name, value]) => filled.replaceAll(name, value), text)
   const all = blocks()
 

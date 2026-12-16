@@ -20,9 +20,9 @@ import { mayOpenPrototype } from './prototypes.js'
 /** Makes an invitation to one of the designer's prototypes. */
 export function invite(designer, prototype, asked, { store, newInvitationKey, newInvitationId, hash, now }) {
   if (!mayOpenPrototype(designer, prototype, store)) return { notFound: true }
-  const time = now()
-  const read = readInvitation(asked, time)
+  const read = readInvitation(asked)
   if (read.errors) return read
+  const time = now()
   const key = newInvitationKey()
   const invitation = { id: newInvitationId(), prototype, ...read.invitation, createdAt: time, withdrawnAt: null }
   store.addInvitation({ ...invitation, hash: hash(key) })
@@ -48,7 +48,8 @@ export function withdraw(designer, prototype, id, { store, now }) {
 
 /**
  * The latest version of the prototype an invitation's key opens, or undefined
- * if the key is no invitation's, its invitation has ended or been withdrawn,
+ * if the key is no invitation's, its invitation has been withdrawn, or has
+ * reached the end an older one was given,
  * or its prototype has been deleted. Asked on every request, so withdrawing
  * and deleting work at once.
  */
@@ -60,6 +61,10 @@ export function prototypeForKey(key, { store, hash, now }) {
   return store.latestVersion(invitation.prototype)
 }
 
+/**
+ * An invitation as its designer sees it. An older one's end isn't shown, but
+ * still counts: once it's reached, it isn't `live`.
+ */
 function shown({ id, label, endsAt, createdAt, withdrawnAt }, time) {
-  return { id, label, createdAt, endsAt, withdrawnAt, live: isLive({ endsAt, withdrawnAt }, time) }
+  return { id, label, createdAt, withdrawnAt, live: isLive({ endsAt, withdrawnAt }, time) }
 }

@@ -31,9 +31,10 @@
  * prototypes, for now. Creating one, saving one whole, and checking one
  * whole are gone: each answers 410, saying how to work now.
  *
- * An invitation is `{ id, label, createdAt, endsAt, withdrawnAt, live }`. Its
- * `url` is the link to send, shown only when it's made: only a hash of the
- * secret in it is kept.
+ * An invitation is `{ id, label, createdAt, withdrawnAt, live }`. Its `url` is
+ * the link to send, shown only when it's made: only a hash of the secret in
+ * it is kept. It's asked for with `{ label }`, optional. It has no end: one
+ * asked for, with `endsAt`, is refused, saying to withdraw it instead.
  *
  * What's shown is `{ screen, component, caption }`, at least one: see
  * src/domain/show.js. It's shown on the Build pages open on the prototype at
@@ -58,7 +59,7 @@ import { PROTOTYPE_ID } from '../domain/prototype.js'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
-/** The most an invitation's request may be, in bytes: a label and a time. */
+/** The most an invitation's request may be, in bytes: a label, and room to spare. */
 const MAX_INVITATION_BYTES = 4096
 
 /** The most a request to show something may be, in bytes: a screen, a component, and a caption of 280 characters. */

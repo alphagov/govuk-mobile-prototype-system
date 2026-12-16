@@ -28,7 +28,7 @@ Open it from its icon on your home screen.
 ## What to expect
 
 - It always shows the latest version of the prototype. You don't need to add it again when it changes.
-- It stops working if the invitation ends or is withdrawn. It then says the prototype can't be shown. Ask the person who sent it for a new link, open that, and add it again.
+- It stops working if the invitation is withdrawn. It then says the prototype can't be shown. Ask the person who sent it for a new link, open that, and add it again.
 - Some prototypes have notes for the people looking at them. Shake your phone to show them, and again to hide them.
 - To remove it, press and hold its icon, then tap **Remove App** on an iPhone, or **Uninstall** or **Remove** on Android.
 

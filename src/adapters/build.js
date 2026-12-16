@@ -83,7 +83,7 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * that session may open the prototype with that id as their own.
  * `watch(session, id, watcher)` starts them watching it, `say(session,
  * id, asked)` sends their message, and `invite(session, id)` makes an
- * invitation to it, with no label or end, as the use cases do.
+ * invitation to it, with no label, as the use cases do.
  * `invitationUrl(key)` is the link an invitation's key is sent in. `draft(session,
  * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
