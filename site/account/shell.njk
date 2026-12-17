@@ -7,7 +7,9 @@ eleventyExcludeFromCollections: true
   The shell the server puts the sign-in and account pages in, as they depend
   on who's asking: the site's header, navigation and footer, with markers
   where each page's title and content go. See src/adapters/pages.js. It's
-  never served itself.
+  never served itself. Its navigation marks Your account. The pages of a
+  designer's prototypes have one of their own, the same but for marking
+  Prototypes: site/account/prototypes/shell.njk.
 #}
 {% extends "layouts/base.njk" %}
 {% block content %}<!-- ACCOUNT_PAGE_CONTENT -->{% endblock %}

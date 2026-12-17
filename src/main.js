@@ -119,7 +119,10 @@ const agentUseCases = {
 }
 const handleApi = api({ ...agentUseCases, invitationUrl })
 const handleMcp = mcp({ ...agentUseCases, origin: () => origin() })
+// The site's shell for the account's pages, and the one for a designer's
+// prototypes, under /account/prototypes/, whose navigation marks Prototypes.
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
+const prototypesShell = readFileSync(new URL('../_site/account/prototypes/shell.html', import.meta.url), 'utf8')
 // The templates a designer may start a prototype from, in their account:
 // the site's own, as /templates.json lists them.
 const startingPoints = JSON.parse(readFileSync(new URL('../_site/templates.json', import.meta.url), 'utf8'))
@@ -142,15 +145,16 @@ const handleAccount = account({
   makeToken: (designer, label) => makeToken(designer.email, label, ports),
   tokensOf: designer => tokensOf(designer, ports),
   withdrawToken: (designer, id) => withdrawOwnToken(designer, id, ports),
-  listPrototypes: designer => listPrototypes(designer, ports),
-  deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
   prototypePages: prototypePages({
-    shell,
+    shell: prototypesShell,
+    accountShell: shell,
     invitationUrl,
     readInvitationForm,
     templates: startingPoints,
     agentLink: (token, id) => linkFor(token, origin(), id),
     mcpCommand: token => mcpCommandFor(token, origin(), SERVER_NAME),
+    listPrototypes: designer => listPrototypes(designer, ports),
+    deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     agentConnected: (designer, id) => agentConnected(designer, id, ports),
     allPrototypes: designer => allPrototypes(designer, ports),
@@ -227,6 +231,12 @@ const handle = request => {
   if (pathname.split('/')[1] === 'api') return handleApi(request)
   if (pathname === '/mcp') return handleMcp(request)
   if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
+  // Where the templates were listed, before a designer's prototypes took
+  // its place in the navigation, on 17 December 2026. A 303, as a 301
+  // would be cached, so the address can be used again.
+  if (pathname === '/templates' || pathname === '/templates/') {
+    return { status: 303, headers: { Location: '/account/prototypes/', 'Cache-Control': 'no-store' } }
+  }
   if (pathname.split('/')[1] === 'build') return handleBuild(request).then(answer => answer ?? site({ method: request.method, url: '/no-such-page' }))
   // The viewer again, for previewing any template, under /preview/.
   if (pathname === '/preview' || pathname.startsWith('/preview/')) {

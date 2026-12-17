@@ -36,7 +36,7 @@ export function browser({ origin, base, notify }) {
   async function signInWith(path) {
     const response = await send(path)
     assert.equal(response.status, 303)
-    assert.equal(response.headers.get('location'), '/account/')
+    assert.equal(response.headers.get('location'), '/account/prototypes/')
     const cookie = response.headers.getSetCookie().find(header => header.startsWith('__Host-session='))
     assert.ok(cookie, 'no session cookie')
     return cookie.split(';')[0]

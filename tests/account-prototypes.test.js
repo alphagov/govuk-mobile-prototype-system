@@ -1,5 +1,5 @@
-// A designer sees their prototypes in their account, with links to act on
-// each;
+// A designer sees their prototypes, on a page of their own, which the
+// navigation calls Prototypes, with links to act on each;
 // invites people to see one, and withdraws invitations; and deletes one,
 // which hides it and keeps it. As they do in a browser, against the server
 // as `npm start` runs it, with a fake GOV.UK Notify to sign in through, and
@@ -123,7 +123,7 @@ function listed(page) {
   }))
 }
 
-test('your prototypes are in your account, newest first: each one\'s title, and when it was last saved, and no one else\'s', async () => {
+test('your prototypes are on a page of their own, newest first: each one\'s title, and when it was last saved, and no one else\'s', async () => {
   const ada = await designer()
   const grace = await designer()
   const first = await saved(ada.token, 'First')
@@ -131,8 +131,10 @@ test('your prototypes are in your account, newest first: each one\'s title, and 
   await saved(grace.token, 'Not hers')
   await savedAgain(ada.token, first, 'First, again')
 
-  const html = await page('/account/', ada.cookie)
-  assert.match(html, /<h2 class="govuk-heading-m">Your prototypes<\/h2>/)
+  const html = await page('/account/prototypes/', ada.cookie)
+  assert.match(html, /<title>Your prototypes - /)
+  assert.match(html, /<h1 class="govuk-heading-l">Your prototypes<\/h1>/)
+  assert.ok(html.includes('<a href="/account/prototypes/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype</a>'))
   const list = listed(html)
   assert.deepEqual(list.map(({ id, title }) => [id, title]), [[first, 'First, again'], [second, 'Second']])
   const file = db()
@@ -148,7 +150,7 @@ test('your prototypes are in your account, newest first: each one\'s title, and 
 test('each of your prototypes has links to open it on the Build page, share it and delete it, each naming it to a screen reader', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token, 'Fishing licence')
-  const [row] = listed(await page('/account/', cookie))
+  const [row] = listed(await page('/account/prototypes/', cookie))
   assert.deepEqual(row.links, [
     ['Open', `/build/${id}`, 'Open Fishing licence'],
     ['Share', `/account/prototypes/${id}#invitations`, 'Share Fishing licence'],
@@ -164,7 +166,7 @@ test('each of your prototypes has links to open it on the Build page, share it a
 test('the list has a stylesheet of its own, which gives its three links room on one line, from a file, as no style may be inline', async () => {
   const { cookie, token } = await designer()
   await saved(token, 'Styled')
-  const html = await page('/account/', cookie)
+  const html = await page('/account/prototypes/', cookie)
   assert.match(html, /<dl class="govuk-summary-list app-prototype-list">/)
   assert.match(html, /<link rel="stylesheet" href="\/assets\/prototype-list\.css">/)
   const served = await get('/assets/prototype-list.css')
@@ -173,22 +175,46 @@ test('the list has a stylesheet of its own, which gives its three links room on 
   assert.match(await served.text(), /\.app-prototype-list \.govuk-summary-list__actions \{\s*width: 35%;/)
 })
 
-test('with none, your account says you have none', async () => {
+test('with none, the page says you have none', async () => {
   const { cookie } = await designer()
-  const html = await page('/account/', cookie)
+  const html = await page('/account/prototypes/', cookie)
   assert.match(html, /You do not have any prototypes yet\./)
   assert.deepEqual(listed(html), [])
 })
 
-test('your prototypes\' old address goes to your account, so old links still work', async () => {
-  const { cookie } = await designer()
-  for (const path of ['/account/prototypes/', '/account/prototypes']) {
-    for (const who of [cookie, undefined]) {
-      const response = await get(path, { cookie: who })
-      assert.equal(response.status, 303, path)
-      assert.equal(response.headers.get('location'), '/account/', path)
-      assert.equal(response.headers.get('cache-control'), 'no-store', path)
-    }
+test('your account no longer lists your prototypes', async () => {
+  const { cookie, token } = await designer()
+  await saved(token, 'Only on its own page')
+  const html = await page('/account/', cookie)
+  assert.doesNotMatch(html, /Only on its own page|govuk-summary-list|Start a new prototype/)
+})
+
+test('without its last slash, the address goes to your prototypes', async () => {
+  const response = await get('/account/prototypes')
+  assert.equal(response.status, 301)
+  assert.equal(response.headers.get('location'), '/account/prototypes/')
+})
+
+test('where the templates were listed goes to your prototypes, so old links still work', async () => {
+  for (const path of ['/templates/', '/templates']) {
+    const response = await get(path)
+    assert.equal(response.status, 303, path)
+    assert.equal(response.headers.get('location'), '/account/prototypes/', path)
+    assert.equal(response.headers.get('cache-control'), 'no-store', path)
+  }
+})
+
+test('the navigation marks Prototypes on your prototypes and each of their pages, and Your account on the rest of your account', async () => {
+  const { cookie, token } = await designer()
+  const id = await saved(token, 'Marked')
+  const marked = html => [.../<ul class="govuk-service-navigation__list"[^>]*>([\s\S]*?)<\/ul>/.exec(html)[1].matchAll(/href="([^"]+)" aria-current="true"/g)].map(([, href]) => href)
+  for (const path of ['/account/prototypes/', '/account/prototypes/new', `/account/prototypes/${id}`, `/account/prototypes/${id}/delete`, '/account/prototypes/pnosuchprototypeatall2']) {
+    const response = await get(path, { cookie })
+    assert.deepEqual(marked(await response.text()), ['/account/prototypes/'], path)
+  }
+  assert.deepEqual(marked((await invite(cookie, id)).html), ['/account/prototypes/'])
+  for (const path of ['/account/', '/account/agents', '/sign-in/']) {
+    assert.deepEqual(marked(await page(path, cookie)), ['/account/'], path)
   }
 })
 
@@ -207,8 +233,8 @@ test('a prototype\'s page is for sharing it, by its latest title, with links to 
   assert.ok(html.includes(`href="/account/prototypes/${id}/delete"`))
   assert.doesNotMatch(html, /[Vv]ersions/)
   assert.doesNotMatch(html, /Renew a licence, 2/)
-  assert.match(html, /<a class="govuk-breadcrumbs__link" href="\/account\/">Your account<\/a>/)
-  assert.doesNotMatch(html, /href="\/account\/prototypes\/"/)
+  assert.match(html, /<a class="govuk-breadcrumbs__link" href="\/account\/prototypes\/">Your prototypes<\/a>/)
+  assert.doesNotMatch(html, /Your account<\/a>/)
 })
 
 test('someone else\'s prototype, or one that doesn\'t exist, is not found, wherever it\'s asked for, and nothing is done to it', async () => {
@@ -393,13 +419,13 @@ test('a deleted prototype leaves every list, its invitations stop working at onc
 
   const response = await send(`/account/prototypes/${id}/delete`, {}, { cookie })
   assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), `/account/?deleted=${id}`)
+  assert.equal(response.headers.get('location'), `/account/prototypes/?deleted=${id}`)
 
-  const list = await page(`/account/?deleted=${id}`, cookie)
+  const list = await page(`/account/prototypes/?deleted=${id}`, cookie)
   assert.match(list, /You have deleted <strong>Deleted, 2<\/strong>\./)
   assert.deepEqual(listed(list).map(row => row.title), ['Kept'])
-  assert.doesNotMatch(await page('/account/', cookie), /govuk-notification-banner|Deleted/)
-  assert.doesNotMatch(await page(`/account/?deleted=${kept}`, cookie), /govuk-notification-banner/)
+  assert.doesNotMatch(await page('/account/prototypes/', cookie), /govuk-notification-banner|Deleted/)
+  assert.doesNotMatch(await page(`/account/prototypes/?deleted=${kept}`, cookie), /govuk-notification-banner/)
 
   // The invitation's link, as the viewer loads it and as a browser goes to it.
   assert.equal(await opens(made.key), false)
@@ -526,6 +552,8 @@ test('signed out, every page of your prototypes goes to the sign-in page, and no
   const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   for (const response of [
     await get('/account/'),
+    await get('/account/prototypes/'),
+    await get('/account/prototypes/new'),
     await get(`/account/prototypes/${id}`),
     await get(`/account/prototypes/${id}/delete`),
     await send(`/account/prototypes/${id}/invitations`),
@@ -544,6 +572,7 @@ test('each address takes only its method', async () => {
   const id = await saved(token)
   for (const [path, allowed] of [
     ['/account/', 'GET'],
+    ['/account/prototypes/', 'GET'],
     [`/account/prototypes/${id}`, 'GET'],
     [`/account/prototypes/${id}/invitations`, 'POST'],
     [`/account/prototypes/${id}/invitations/iaaaaaaaaaaaaaaaa/withdraw`, 'POST'],
@@ -561,7 +590,7 @@ test('titles and labels are shown as text, never as HTML', async () => {
   const { cookie, token } = await designer()
   const id = await saved(token, '<script>alert(1)</script>')
   const made = await invite(cookie, id, { label: '<b>bold</b>' })
-  for (const html of [await page('/account/', cookie), await page(`/account/prototypes/${id}`, cookie), made.html, await page(`/account/prototypes/${id}/delete`, cookie)]) {
+  for (const html of [await page('/account/prototypes/', cookie), await page(`/account/prototypes/${id}`, cookie), made.html, await page(`/account/prototypes/${id}/delete`, cookie)]) {
     assert.ok(!html.includes('<script>alert(1)'))
     assert.ok(!html.includes('<b>bold'))
     assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
@@ -574,6 +603,7 @@ test('the pages are GOV.UK pages, never cached', async () => {
   await invite(cookie, id)
   const pages = [
     await get('/account/', { cookie }),
+    await get('/account/prototypes/', { cookie }),
     await get(`/account/prototypes/${id}`, { cookie }),
     await send(`/account/prototypes/${id}/invitations`, { label: 'Again' }, { cookie }),
     await get(`/account/prototypes/${id}/delete`, { cookie }),

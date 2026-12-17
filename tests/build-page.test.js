@@ -76,13 +76,13 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     try {
       // Signed in, as a designer does, from the link's page.
       await page.open(await askForLink(running, 'ada@dsit.gov.uk'))
-      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
+      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/prototypes/')
       await shown(page, `${running.base}/build/${id}`)
       await until(page, `document.querySelector('.viewer-build__version')?.textContent.startsWith('Latest version: 1, saved at ')`, 'the panel knowing version 1')
       assert.equal(await page.evaluate(`document.querySelector('h2.viewer-build__title').textContent`), 'Your details')
 
       // A link goes back to their prototypes.
-      assert.deepEqual(await page.evaluate(`[document.querySelector('.viewer-build__back').textContent, document.querySelector('.viewer-build__back').getAttribute('href')]`), ['Your prototypes', '/account/'])
+      assert.deepEqual(await page.evaluate(`[document.querySelector('.viewer-build__back').textContent, document.querySelector('.viewer-build__back').getAttribute('href')]`), ['Your prototypes', '/account/prototypes/'])
       assert.equal(await page.evaluate(`fetch(document.querySelector('.viewer-build__back').href).then(response => response.status)`), 200)
 
       // No agent has asked for anything yet: it's not connected.
@@ -232,7 +232,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     const { page, close } = await launch()
     try {
       await page.open(await askForLink(running, 'admin@dsit.gov.uk'))
-      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
+      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/prototypes/')
       await shown(page, `${running.base}/build/${id}`)
       await until(page, `document.querySelectorAll('.viewer-build__message').length === 1`, 'the agent\'s message')
       assert.deepEqual(await page.evaluate(`[
@@ -253,7 +253,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     const { page, close } = await launch()
     try {
       await page.open(await askForLink(running, 'ada@dsit.gov.uk'))
-      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
+      assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/prototypes/')
       await shown(page, `${running.base}/build/${id}`)
       await until(page, `document.querySelector('.viewer-share-toggle')`, 'the Share button')
 

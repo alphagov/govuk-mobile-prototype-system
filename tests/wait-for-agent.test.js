@@ -46,7 +46,7 @@ const WAITING = 'Waiting for your agent to connect. Paste the link into your age
 /** Signs in, starts a prototype from the form, and returns the page's link's token and the prototype's id. */
 async function started(page, email, title) {
   await page.open(await askForLink(running, email))
-  assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/')
+  assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/prototypes/')
   await page.open(`${running.base}/account/prototypes/new`)
   await page.evaluate(`(() => {
     document.querySelector('[value="empty-screen"]').checked = true

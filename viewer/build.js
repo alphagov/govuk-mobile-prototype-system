@@ -97,7 +97,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   // Back to the list it was opened from: the designer's own, or, for an
   // admin, everyone's, as the account's pages link to.
   const back = make('a', 'viewer-build__back', 'Your prototypes')
-  back.href = '/account/'
+  back.href = '/account/prototypes/'
   const name = make('h2', 'viewer-build__title', prototype.title)
   const status = make('p', 'viewer-build__status')
   status.setAttribute('role', 'status')
@@ -291,7 +291,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
       chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
       back.textContent = talk ? 'Your prototypes' : 'All prototypes'
-      back.href = talk ? '/account/' : '/account/all-prototypes/'
+      back.href = talk ? '/account/prototypes/' : '/account/all-prototypes/'
     },
 
     /**

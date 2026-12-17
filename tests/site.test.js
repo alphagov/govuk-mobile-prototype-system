@@ -26,7 +26,7 @@ function pages() {
 }
 
 test('has its pages', async () => {
-  for (const [path, says] of [['/', /Prototype the GOV\.UK app/], ['/get-started/', /Get started/], ['/templates/', /Templates/], ['/agents/', /Instructions for agents/], ['/home-screen/', /Add a prototype to your phone.s home screen/]]) {
+  for (const [path, says] of [['/', /Prototype the GOV\.UK app/], ['/get-started/', /Get started/], ['/agents/', /Instructions for agents/], ['/home-screen/', /Add a prototype to your phone.s home screen/]]) {
     const response = await fetch(`${running.base}${path}`)
     assert.equal(response.status, 200, path)
     assert.match(await response.text(), says, path)
@@ -40,12 +40,16 @@ test('the navigation has the three places designers go, and the footer the rest,
     const navigation = /<ul class="govuk-service-navigation__list"[^>]*>([\s\S]*?)<\/ul>/.exec(html)?.[1]
     if (navigation === undefined) continue
     navigations.push(file)
-    assert.deepEqual(links(navigation), ['/get-started/', '/templates/', '/account/'], file)
+    // David replaced Templates with Prototypes, a designer's own, on 17
+    // December 2026.
+    assert.deepEqual(links(navigation), ['/get-started/', '/account/prototypes/', '/account/'], file)
+    assert.deepEqual([...navigation.matchAll(/<a [^>]*>\s*(?:<strong[^>]*>)?([^<]+?)\s*</g)].map(([, text]) => text), ['Get started', 'Prototypes', 'Your account'], file)
     const footer = /<ul class="govuk-footer__inline-list">([\s\S]*?)<\/ul>/.exec(html)[1]
     assert.deepEqual(links(footer).slice(0, 2), ['/agents/', '/home-screen/'], file)
     assert.equal(links(footer).length, 5, file)
   }
   assert.ok(navigations.includes('account/shell.html'))
+  assert.ok(navigations.includes('account/prototypes/shell.html'))
   assert.ok(navigations.includes('agents/index.html'))
 })
 
@@ -55,11 +59,16 @@ test('the navigation marks the page it\'s on, and nothing on a page it doesn\'t 
     return [...navigation.matchAll(/href="([^"]+)" aria-current="true"/g)].map(([, href]) => href)
   }
   assert.deepEqual(marked('get-started/index.html'), ['/get-started/'])
-  assert.deepEqual(marked('templates/index.html'), ['/templates/'])
   assert.deepEqual(marked('account/shell.html'), ['/account/'])
+  assert.deepEqual(marked('account/prototypes/shell.html'), ['/account/prototypes/'])
   assert.deepEqual(marked('agents/index.html'), [])
   assert.deepEqual(marked('home-screen/index.html'), [])
   assert.deepEqual(marked('index.html'), [])
+})
+
+test('the shell for a designer\'s prototypes is the account\'s, but for what its navigation marks', () => {
+  const unmarked = file => readFileSync(`${ROOT}_site/${file}`, 'utf8').replace(/<ul class="govuk-service-navigation__list"[^>]*>[\s\S]*?<\/ul>/, '')
+  assert.equal(unmarked('account/prototypes/shell.html'), unmarked('account/shell.html'))
 })
 
 test('the instructions for agents are served as they\'re written, and as a page', async () => {
@@ -69,19 +78,22 @@ test('the instructions for agents are served as they\'re written, and as a page'
   assert.match(await (await fetch(`${running.base}/agents/`)).text(), /<h2[^>]*>Rules/)
 })
 
-test('lists this site\'s templates, each of which opens', async () => {
+test('lists this site\'s templates, each of which opens, and has no page of its own', async () => {
   const listed = await (await fetch(`${running.base}/templates.json`)).json()
   // The GOV.UK app, then the empty screen, and no other: David decided on
   // 16 December 2026 that these are the only two. The page to start a
   // prototype lists them as this does.
   assert.deepEqual(listed.map(({ name }) => name), ['app', 'empty-screen'])
   assert.deepEqual(readdirSync(`${ROOT}templates`).sort(), ['app.json', 'empty-screen.json'])
-  const page = await (await fetch(`${running.base}/templates/`)).text()
   for (const template of listed) {
     assert.equal((await fetch(`${running.base}${template.json}`)).status, 200, template.json)
     assert.equal((await fetch(`${running.base}${template.viewer}`)).status, 200, template.viewer)
-    assert.ok(page.includes(`href="${template.viewer}"`), template.name)
   }
+  // The page that listed them went on 17 December 2026: its address goes to
+  // a designer's prototypes, where they start one from a template.
+  const response = await fetch(`${running.base}/templates/`, { redirect: 'manual' })
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), '/account/prototypes/')
 })
 
 test('every inline script in the site is one its policy allows, by its hash', () => {
@@ -98,10 +110,10 @@ test('every inline script in the site is one its policy allows, by its hash', ()
 })
 
 test('every page has one main heading', () => {
-  // The shell the server puts the account pages in has none of its own:
+  // The shells the server puts the account pages in have none of their own:
   // each page it makes has one, which tests/sign-in.test.js checks.
   for (const [file, html] of pages()) {
-    if (file !== 'account/shell.html') assert.equal(html.match(/<h1[\s>]/g)?.length, 1, file)
+    if (!file.endsWith('shell.html')) assert.equal(html.match(/<h1[\s>]/g)?.length, 1, file)
   }
 })
 
