@@ -1,7 +1,10 @@
 /**
  * Invitations: how a designer lets people see a prototype. An invitation is a
- * link with a secret in it, its key. Anyone with the link can see the
- * prototype, without an account, until the designer withdraws it.
+ * link with a random key in it, which nobody can guess. Anyone with the link
+ * can see the prototype, without an account, until the designer withdraws it.
+ * The link belongs to the prototype, not to the people it's sent to, so its
+ * designer can see it, and share it again, whenever they like. David decided
+ * this on 17 December 2026: before then, a link was shown once.
  *
  * Invitations made before 16 December 2026 could be given an end, and still
  * end then: `endsAt`, kept in the store. New ones have none. David decided
@@ -11,7 +14,7 @@
  */
 
 /**
- * An invitation's key, the secret in its link: `k` and 52 characters of base
+ * An invitation's key, in its link: `k` and 52 characters of base
  * 32, 260 random bits. The link opens the viewer at `?prototype=<key>`, so a
  * key is a name the viewer takes: lower-case letters and digits, starting
  * with a letter.

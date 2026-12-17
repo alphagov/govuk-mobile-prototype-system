@@ -1,14 +1,14 @@
 /**
  * Sharing, on the Build page: a Share button, beside the notes', that opens
- * a small pop-up, where the designer makes a link to their prototype, and
+ * a small pop-up, where the designer gets the link to their prototype, and
  * copies it.
  *
- * The link is an invitation, made by /build/<id>/invitations
- * (src/adapters/build.js), as the account's form to invite people makes
- * one, with no label or end. Only its key's hash is kept, so the link is
- * shown once: it stays in the pop-up while the page is open. Each is listed,
- * and can be withdrawn, on the prototype's page in the account, which the
- * pop-up links to.
+ * The link belongs to the prototype, so it's the same each time:
+ * /build/<id>/invitations (src/adapters/build.js) gives the prototype's
+ * newest live invitation whose link can be shown, and makes one, with no
+ * label, only if it has none, as the account's form to invite people makes
+ * one. Each is listed, with its link, and can be withdrawn, on the
+ * prototype's page in the account, which the pop-up links to.
  *
  * The pop-up is the browser's own popover, so Escape, or pressing outside
  * it, closes it, and it's above everything else on the page.
@@ -38,7 +38,7 @@ export function createShare(document, { actions, id, clipboard }) {
   const title = make('h2', 'viewer-share__title', 'Share this prototype')
   title.id = 'viewer-share-title'
   const about = make('p', 'viewer-share__about', 'Anyone with the link can see the latest saved version, without an account.')
-  const create = make('button', 'viewer-share__button viewer-share__button--main', 'Create link')
+  const create = make('button', 'viewer-share__button viewer-share__button--main', 'Get link')
   create.type = 'button'
 
   const label = make('label', 'viewer-share__label', 'Link')
@@ -55,7 +55,7 @@ export function createShare(document, { actions, id, clipboard }) {
 
   const said = make('p', 'viewer-share__said')
   said.setAttribute('role', 'status')
-  const manage = make('a', 'viewer-share__manage', 'Withdraw links in your account')
+  const manage = make('a', 'viewer-share__manage', 'See and withdraw links in your account')
   manage.href = `/account/prototypes/${id}`
 
   pop.append(title, about, create, made, said, manage)
@@ -75,7 +75,7 @@ export function createShare(document, { actions, id, clipboard }) {
       if (clipboard) copy.focus()
       else field.select()
     } catch {
-      said.textContent = 'The link could not be made. Check your connection, then try again.'
+      said.textContent = 'The link could not be shown. Check your connection, then try again.'
     } finally {
       create.disabled = false
     }

@@ -15,7 +15,8 @@ import { createServer } from 'node:http'
  * Nothing is indexed: a page that looks like GOV.UK is what phishing looks
  * like, and a search engine is how strangers would find one.
  *
- * No referrer is sent, as an invitation's address is a secret.
+ * No referrer is sent, as an invitation's address has its key in it, which
+ * opens the prototype to anyone who has it.
  *
  * The one inline script allowed is GOV.UK Frontend's, by its hash, which its
  * documentation gives: it marks the page as having JavaScript. A test fails

@@ -7,8 +7,9 @@
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
  *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
  *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
- *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, and links to open and delete it
- *   POST /account/prototypes/<id>/invitations     invites people, and shows the link, once
+ *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, each live one with its
+ *                                                 link to copy, and links to open and delete it
+ *   POST /account/prototypes/<id>/invitations     invites people, then goes back to its page, where the link is listed
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
  *                                                 withdraws one, then goes back to its page
  *   GET  /account/prototypes/<id>/delete          asks if they're sure
@@ -36,6 +37,12 @@
  * /assets/wait-for-agent.js says it's waiting for the agent to connect,
  * asking every couple of seconds, and goes to the Build page when it does.
  * Without the script, the page's button goes there.
+ *
+ * An invitation's link belongs to the prototype, so it's shown on the
+ * prototype's page, in a row under the invitation's own, whenever it's live,
+ * with a button to copy it, by /assets/copy-link.js. David decided on 17 December 2026 that
+ * it isn't a secret given once. One made before then has only its key's
+ * hash, so its row says its link can't be shown.
  */
 import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
 
@@ -46,8 +53,7 @@ const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
  * The handler, for a request and the designer signed in. `shell` is the
  * site's shell for these pages, whose navigation marks Prototypes, and
  * `accountShell` the one for an admin's, which marks Your account, as they're
- * linked from there. `invitationUrl(key)` is the link an invitation's key is sent
- * in. `readInvitationForm(form)` reads the form to invite people.
+ * linked from there. `readInvitationForm(form)` reads the form to invite people.
  * `templates` are the site's templates, each `{ name,
  * title, screens, viewer }`, as /templates.json lists them, `viewer` being
  * where it opens to try it, under /preview/. `agentLink(token, id)`
@@ -55,7 +61,7 @@ const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
  * `mcpCommand(token)` the command that connects Claude Code to the MCP
  * server with it. The rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, accountShell, invitationUrl, readInvitationForm, templates, agentLink, mcpCommand, listPrototypes, deletedTitle, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, accountShell, readInvitationForm, templates, agentLink, mcpCommand, listPrototypes, deletedTitle, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const admins = pagesIn(accountShell)
 
@@ -141,21 +147,47 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
   // An invitation, by the designer's note on it, or when it was made.
   const invitationName = invitation => invitation.label ? html`with the note ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
 
-  const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn } = {}) => {
+  /**
+   * The row under a live invitation's own, across the table, so there's
+   * room on a phone: its link, to copy, or, for one made before links were
+   * kept, why it can't be shown, and what to do; and the button to withdraw
+   * it, in a group, which /assets/copy-link.js puts the button to copy it in.
+   */
+  const linkRow = (id, invitation) => html`
+          <tr class="govuk-table__row app-invitation-link" id="${invitation.id}-link">
+            <td class="govuk-table__cell" colspan="3">${invitation.url ? html`
+              <div class="govuk-form-group">
+                <label class="govuk-label govuk-label--s" for="link-${invitation.id}">
+                  Link<span class="govuk-visually-hidden"> for the invitation ${invitationName(invitation)}</span>
+                </label>
+                <textarea class="govuk-textarea" id="link-${invitation.id}" rows="2" readonly spellcheck="false" data-copy data-copy-context="for the invitation ${invitationName(invitation)}">${invitation.url}</textarea>
+              </div>` : html`
+              <p class="govuk-body">We cannot show this link, as it was made before we kept links. To share the prototype again, make a new invitation. You can withdraw this one.</p>`}
+              <div class="govuk-button-group">
+                <button type="submit" form="withdraw-${invitation.id}" class="govuk-button govuk-button--secondary" data-module="govuk-button">Withdraw<span class="govuk-visually-hidden"> the invitation ${invitationName(invitation)}</span></button>
+              </div>
+              <form id="withdraw-${invitation.id}" method="post" action="/account/prototypes/${id}/invitations/${invitation.id}/withdraw" novalidate></form>
+            </td>
+          </tr>`
+
+  const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn, made } = {}) => {
     const { id, title } = found
     const theirs = found.madeBy === designer.email
     const { invitations } = listInvitations(designer, id)
     const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
+    const added = made && invitations.find(invitation => invitation.id === made && invitation.url)
     const labelError = errors.find(error => error.field === 'label')
     return page(status, `${errors.length > 0 ? 'Error: ' : ''}Share ${titled(title)}`, html`
       ${theirs ? breadcrumbs(YOUR_PROTOTYPES) : breadcrumbs(['Your account', '/account/'], ['All prototypes', '/account/all-prototypes/'])}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`with the note <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
+          ${added ? successBanner(html`You have made an invitation${added.label ? html` with the note <strong>${added.label}</strong>` : ''}. Copy its link below, and send it to the people you want to see the prototype.`) : ''}
           ${errors.length > 0 ? errorSummary(errors) : ''}
           <h1 class="govuk-heading-l">Share ${titled(title)}</h1>
           ${theirs ? '' : html`<p class="govuk-body">Made by ${found.madeBy}. You can see and change it because you are an admin.</p>`}
           <p class="govuk-body">Invite people to see it. Anyone with an invitation's link can see the latest saved version, without an account, until you withdraw it.</p>
+          <p class="govuk-body">On a phone, they can <a class="govuk-link" href="/home-screen/">add it to their home screen</a>, to open it like an app.</p>
           <a href="/build/${id}" role="button" draggable="false" class="govuk-button govuk-button--secondary" data-module="govuk-button">Open it</a>
           <h2 class="govuk-heading-m" id="invitations">Invitations</h2>
           ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
@@ -169,7 +201,6 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
             <th scope="col" class="govuk-table__header">Note</th>
             <th scope="col" class="govuk-table__header">Made</th>
             <th scope="col" class="govuk-table__header">Status</th>
-            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
           </tr>
         </thead>
         <tbody class="govuk-table__body">${invitations.map(invitation => html`
@@ -177,13 +208,11 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
             <th scope="row" class="govuk-table__header">${invitation.label ?? 'No note'}</th>
             <td class="govuk-table__cell">${time(invitation.createdAt)}</td>
             <td class="govuk-table__cell">${invitation.live ? html`<strong class="govuk-tag govuk-tag--green">Live</strong>` : html`<strong class="govuk-tag govuk-tag--grey">${invitation.withdrawnAt ? 'Withdrawn' : 'Ended'}</strong>`}</td>
-            <td class="govuk-table__cell">${invitation.live ? html`
-              <form method="post" action="/account/prototypes/${id}/invitations/${invitation.id}/withdraw" novalidate>
-                <button type="submit" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-module="govuk-button">Withdraw<span class="govuk-visually-hidden"> the invitation ${invitationName(invitation)}</span></button>
-              </form>` : ''}</td>
-          </tr>`)}
+          </tr>${invitation.live ? linkRow(id, invitation) : ''}`)}
         </tbody>
-      </table>`}
+      </table>
+      <link rel="stylesheet" href="/assets/invitations.css">
+      ${invitations.some(invitation => invitation.url) ? COPY_LINK_SCRIPT : ''}`}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           <h2 class="govuk-heading-m">Invite people</h2>
@@ -192,7 +221,7 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
               <label class="govuk-label govuk-label--s" for="label">
                 Note for yourself (optional)
               </label>
-              <div id="label-hint" class="govuk-hint">People you invite will not see it. It helps you find this link if you need to withdraw it later. For example, user research, 3 December</div>
+              <div id="label-hint" class="govuk-hint">People you invite will not see it. It helps you find this link later, to share it again or withdraw it. For example, user research, 3 December</div>
               ${labelError ? errorMessage('label', labelError.text) : ''}
               <input class="govuk-input${labelError ? ' govuk-input--error' : ''}" id="label" name="label" type="text" aria-describedby="label-hint${labelError ? ' label-error' : ''}" value="${fields.label ?? ''}">
             </div>
@@ -203,16 +232,6 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
         </div>
       </div>`)
   }
-
-  const newInvitation = (found, link) => page(200, 'Your invitation link', column(html`
-    <h1 class="govuk-heading-l">Your invitation link</h1>
-    <p class="govuk-body">Anyone with this link can see the latest version of <strong>${titled(found.title)}</strong>, without an account, until you withdraw it.</p>
-    ${linkShownOnce(link, 'Send it to the people you want to see it.')}
-    ${warning('Treat it as a secret. Anyone you send it to can send it on.')}
-    <p class="govuk-body">On a phone, they can <a class="govuk-link" href="/home-screen/">add it to their home screen</a>, to open it like an app.</p>
-    <p class="govuk-body">We will not show it again. If it reaches someone it should not, withdraw it on the prototype's page.</p>
-    <p class="govuk-body"><a class="govuk-link" href="/account/prototypes/${found.id}">Go back to ${titled(found.title)}</a></p>
-    ${COPY_LINK_SCRIPT}`))
 
   const startForm = (status, { fields = {}, errors = [] } = {}) => {
     const errorFor = field => errors.find(error => error.field === field)
@@ -344,7 +363,7 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
       return notFound()
     }
 
-    if (!what) return prototypePage(200, designer, found, { withdrawn: searchParams.get('withdrawn') })
+    if (!what) return prototypePage(200, designer, found, { withdrawn: searchParams.get('withdrawn'), made: searchParams.get('made') })
 
     if (what === 'agent') {
       const { connected } = agentConnected(designer, id)
@@ -371,6 +390,6 @@ export function prototypePages({ shell, accountShell, invitationUrl, readInvitat
     const read = readInvitationForm(fields)
     if (read.errors) return prototypePage(422, designer, found, { fields, errors: read.errors })
     const made = invite(designer, id, read.asked)
-    return newInvitation(found, invitationUrl(made.key))
+    return goTo(`/account/prototypes/${id}?made=${made.invitation.id}`)
   }
 }

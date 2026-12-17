@@ -147,3 +147,34 @@ test('no two tokens can have the same id', () => {
   assert.throws(() => store.addToken({ ...token, hash: 'd'.repeat(64) }), /UNIQUE/)
   store.close()
 })
+
+test('an invitation made before keys were kept is still found by its hash, with no key', () => {
+  const old = testStore()
+  try {
+    // A file as the ninth version of the store made it, before invitations
+    // kept their keys.
+    const before = 9
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO prototypes (id, designer, created_at) VALUES ('pabcdefghijklmnopqrst', 1, '2026-11-30T00:00:00.000Z');
+      INSERT INTO invitations (id, prototype, hash, label, created_at) VALUES ('iabcdefghijklmnop', 'pabcdefghijklmnopqrst', '${'a'.repeat(64)}', 'Older', '2026-12-01T00:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    assert.deepEqual(updated.invitationByHash('a'.repeat(64)), {
+      id: 'iabcdefghijklmnop', prototype: 'pabcdefghijklmnopqrst', key: null, label: 'Older', endsAt: null, createdAt: '2026-12-01T00:00:00.000Z', withdrawnAt: null,
+    })
+    updated.addInvitation({ id: 'iqrstuvwxyz234567', prototype: 'pabcdefghijklmnopqrst', key: `k${'b'.repeat(52)}`, hash: 'c'.repeat(64), label: null, createdAt: '2026-12-17T00:00:00.000Z' })
+    assert.deepEqual(updated.invitationsTo('pabcdefghijklmnopqrst').map(({ id, key }) => ({ id, key })), [
+      { id: 'iqrstuvwxyz234567', key: `k${'b'.repeat(52)}` },
+      { id: 'iabcdefghijklmnop', key: null },
+    ])
+    updated.close()
+  } finally {
+    removeStore(old)
+  }
+})

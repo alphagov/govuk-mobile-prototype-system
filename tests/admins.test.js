@@ -207,8 +207,8 @@ test('an admin watches anyone\'s Build page, but can\'t talk to their agent: the
 test('an admin invites people to anyone\'s prototype, and withdraws invitations, as its designer would', async () => {
   const id = await saved(ada, 'Ada\'s to share')
   const made = await send(`/account/prototypes/${id}/invitations`, { label: 'From the admin' }, { cookie: admin.cookie })
-  assert.equal(made.status, 200)
-  const key = (await made.text()).match(/prototype=(k[a-z2-7]{52})/)[1]
+  assert.equal(made.status, 303)
+  const key = (await page(made.headers.get('location'), admin)).match(/prototype=(k[a-z2-7]{52})/)[1]
   assert.equal((await fetch(`${running.base}/prototypes/${key}.json`)).status, 200)
 
   // The designer sees it.
@@ -246,7 +246,7 @@ test('a deleted prototype is closed to admins too, until it\'s restored', async 
 test('an admin restores a deleted prototype: it\'s its designer\'s again, as it was, with its invitations', async () => {
   const id = await saved(ada, 'Back again')
   const made = await send(`/account/prototypes/${id}/invitations`, { label: 'Before' }, { cookie: ada.cookie })
-  const key = (await made.text()).match(/prototype=(k[a-z2-7]{52})/)[1]
+  const key = (await page(made.headers.get('location'), ada)).match(/prototype=(k[a-z2-7]{52})/)[1]
   await deleteAs(ada, id)
   assert.equal((await fetch(`${running.base}/prototypes/${key}.json`)).status, 404)
 

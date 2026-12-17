@@ -56,18 +56,38 @@ function guest(key) {
 
 const madeUp = `k${'a'.repeat(52)}`
 
-test('makes an invitation, with a link to send that\'s shown only now', async () => {
+test('makes an invitation, with its link, which the list gives again, as it belongs to the prototype', async () => {
   const id = await saved(ada)
   const made = await invitation(ada, id, { label: 'Research, 3 December' })
   assert.match(made.url, new RegExp(`^${base}/viewer/\\?prototype=k[a-z2-7]{52}$`))
   assert.match(made.invitation.id, /^i[a-z2-7]{16}$/)
   assert.deepEqual({ ...made.invitation, id: undefined, createdAt: undefined }, {
-    id: undefined, createdAt: undefined, label: 'Research, 3 December', withdrawnAt: null, live: true,
+    id: undefined, createdAt: undefined, label: 'Research, 3 December', withdrawnAt: null, live: true, url: made.url,
   })
 
   const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
   assert.deepEqual(listed, [made.invitation])
+})
+
+test('a withdrawn invitation\'s link isn\'t given', async () => {
+  const id = await saved(ada)
+  const made = await invitation(ada, id)
+  const withdrawn = await (await call('DELETE', `/${id}/invitations/${made.invitation.id}`, ada)).json()
+  assert.equal(withdrawn.url, null)
+  const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
+  assert.deepEqual(listed.map(({ live, url }) => ({ live, url })), [{ live: false, url: null }])
   assert.ok(!JSON.stringify(listed).includes(keyOf(made.url)))
+})
+
+test('an invitation made before its key was kept still opens the prototype, but its link can\'t be given', async () => {
+  const id = await saved(ada)
+  const made = await invitation(ada, id, { label: 'Older' })
+  const db = new DatabaseSync(storePath(store))
+  db.prepare('UPDATE invitations SET key = NULL WHERE id = ?').run(made.invitation.id)
+  db.close()
+  assert.equal((await guest(keyOf(made.url))).status, 200)
+  const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
+  assert.deepEqual(listed.map(({ label, live, url }) => ({ label, live, url })), [{ label: 'Older', live: true, url: null }])
 })
 
 test('the link opens the prototype in the viewer, for anyone, without an account', async () => {
@@ -148,7 +168,7 @@ test('an invitation given an end before they were taken out still ends then', as
   assert.equal((await guest(keyOf(ended.url))).status, 404)
   assert.equal((await guest(keyOf(ending.url))).status, 200)
   const listed = await (await call('GET', `/${id}/invitations`, ada)).json()
-  assert.deepEqual(listed.map(({ label, live }) => ({ label, live })), [{ label: 'Ending', live: true }, { label: 'Ended', live: false }])
+  assert.deepEqual(listed.map(({ label, live, url }) => ({ label, live, url })), [{ label: 'Ending', live: true, url: ending.url }, { label: 'Ended', live: false, url: null }])
 })
 
 test('withdrawing one invitation leaves the others open', async () => {
@@ -189,14 +209,15 @@ test('says what\'s wrong with an invitation it won\'t make', async () => {
   assert.deepEqual(await (await call('GET', `/${id}/invitations`, ada)).json(), [])
 })
 
-test('keeps only a hash of each invitation\'s key', async () => {
+test('keeps each invitation\'s key, so its link can be shown again, and finds it by its hash', async () => {
   const id = await saved(ada)
   const key = keyOf((await invitation(ada, id)).url)
   const db = new DatabaseSync(storePath(store), { readOnly: true })
-  const kept = JSON.stringify(db.prepare('SELECT * FROM invitations').all())
+  const kept = db.prepare('SELECT key, hash FROM invitations WHERE prototype = ?').get(id)
   db.close()
-  assert.ok(!kept.includes(key))
-  assert.match(kept, /"hash":"[0-9a-f]{64}"/)
+  assert.equal(kept.key, key)
+  assert.match(kept.hash, /^[0-9a-f]{64}$/)
+  assert.notEqual(kept.hash, key)
 })
 
 test('answers nothing but a prototype at /prototypes/, and only to GET', async () => {

@@ -31,10 +31,12 @@
  * prototypes, for now. Creating one, saving one whole, and checking one
  * whole are gone: each answers 410, saying how to work now.
  *
- * An invitation is `{ id, label, createdAt, withdrawnAt, live }`. Its `url` is
- * the link to send, shown only when it's made: only a hash of the secret in
- * it is kept. It's asked for with `{ label }`, optional. It has no end: one
- * asked for, with `endsAt`, is refused, saying to withdraw it instead.
+ * An invitation is `{ id, label, createdAt, withdrawnAt, live, url }`. Its
+ * `url` is the link to send, given whenever it's live, as it belongs to the
+ * prototype, so the list gives it again: null once it's withdrawn, or if it
+ * was made before links were kept, on 17 December 2026. It's asked for with
+ * `{ label }`, optional. It has no end: one asked for, with `endsAt`, is
+ * refused, saying to withdraw it instead.
  *
  * What's shown is `{ screen, component, caption }`, at least one: see
  * src/domain/show.js. It's shown on the Build pages open on the prototype at
@@ -73,11 +75,10 @@ export const MAX_MESSAGE_BYTES = 10_000
 
 /**
  * The API's handler. `authenticate(token)` finds the designer; the others are
- * the use cases, with their ports already given. `invitationUrl(key)` is the
- * link an invitation's key is sent in.
+ * the use cases, with their ports already given.
  */
 export function api(useCases) {
-  const { authenticate, invitationUrl } = useCases
+  const { authenticate } = useCases
 
   /** Each address, by the shape of its path, and what each method does there. */
   const routes = [
@@ -149,7 +150,7 @@ export function api(useCases) {
         const result = useCases.invite(designer, id, asked)
         if (result.notFound) return notFound()
         if (result.errors) return json(422, { errors: result.errors })
-        return json(201, { url: invitationUrl(result.key), invitation: result.invitation })
+        return json(201, { url: result.invitation.url, invitation: result.invitation })
       },
     },
     {

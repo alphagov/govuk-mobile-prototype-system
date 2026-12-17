@@ -1,0 +1,23 @@
+/*
+  A prototype's invitations, on its page in the account. A live invitation's
+  link, and the button to withdraw it, are in a row of their own, under the
+  invitation's, across the whole table, so they have room on a phone. This
+  joins the two rows, with no line between them. A file, as the site's
+  policy allows no style inline.
+*/
+.govuk-table__row:has(+ .app-invitation-link) > .govuk-table__header,
+.govuk-table__row:has(+ .app-invitation-link) > .govuk-table__cell {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.app-invitation-link .govuk-form-group {
+  margin-bottom: 15px;
+}
+
+.app-invitation-link .govuk-textarea {
+  margin-bottom: 0;
+  word-break: break-all;
+  /* As tall as the link, where the browser can, so all of it shows. */
+  field-sizing: content;
+}

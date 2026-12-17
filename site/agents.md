@@ -290,7 +290,7 @@ Ask again with `?after=<next>&wait=50`. It answers as soon as the designer says 
 
 ## 8. Share it
 
-To let other people see it, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version you saved, never the draft, without an account. The link is the invitation: treat it as a secret, like the token. Give it a `label`, a note for the designer of why, or who, it's for, so they can find it again to withdraw it. The people invited never see it. It works until it's withdrawn:
+To let other people see it, make an invitation, and give the designer its `url`. Anyone with the link sees the latest version you saved, never the draft, without an account. The link belongs to the prototype: anyone it's sent to can send it on, so share it only with people who should see the prototype. Give it a `label`, a note for the designer of why, or who, it's for, so they can find it again, to share it again or withdraw it. The people invited never see it. It works until it's withdrawn:
 
 ```http
 POST /api/prototypes/<id>/invitations
@@ -304,14 +304,14 @@ Content-Type: application/json
 HTTP/1.1 201 Created
 Content-Type: application/json
 
-{ "url": "…/viewer/?prototype=…", "invitation": { "id": "<invitation>", "label": "User research", "live": true, … } }
+{ "url": "…/viewer/?prototype=…", "invitation": { "id": "<invitation>", "label": "User research", "live": true, "url": "…/viewer/?prototype=…", … } }
 ```
 
-The `url` is shown only now: the site keeps no copy it can show again. Give it to the designer straight away. If it's lost, make another.
+If the prototype already has a live invitation, you can give the designer its `url` instead of making another: the list below gives each one's. The designer sees them all, with their links, on the prototype's page in their account.
 
 On a phone, anyone with the link can add the prototype to their home screen, to open it like an app. The site's page `/home-screen/` says how.
 
-A prototype's invitations, and whether each still works:
+A prototype's invitations, newest first, whether each still works, and its link, `url`. The `url` is `null` once it's withdrawn, and for one made before the site kept links, on 17 December 2026:
 
 ```http
 GET /api/prototypes/<id>/invitations
@@ -322,7 +322,7 @@ Authorization: Bearer <token>
 HTTP/1.1 200 OK
 Content-Type: application/json
 
-[{ "id": "<invitation>", "label": "User research", "live": true, … }]
+[{ "id": "<invitation>", "label": "User research", "live": true, "url": "…/viewer/?prototype=…", … }]
 ```
 
 To stop one working, at once:
@@ -336,7 +336,7 @@ Authorization: Bearer <token>
 HTTP/1.1 200 OK
 Content-Type: application/json
 
-{ "id": "<invitation>", "live": false, "withdrawnAt": "…", … }
+{ "id": "<invitation>", "live": false, "withdrawnAt": "…", "url": null, … }
 ```
 
 ## When something goes wrong
