@@ -248,7 +248,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     }
   })
 
-  test(`in ${browser}, Share, beside Notes, makes a link to the prototype, an invitation, which opens it without Share`, needs(browser, path), async () => {
+  test(`in ${browser}, Share, beside Notes, gives the prototype's link, an invitation, the same each time, which opens it without Share`, needs(browser, path), async () => {
     id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
     const { page, close } = await launch()
     try {
@@ -267,11 +267,22 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.equal(await page.evaluate(`document.getElementById('viewer-share-title').textContent`), 'Share this prototype')
       assert.equal(await page.evaluate(`document.querySelector('.viewer-share__manage').getAttribute('href')`), `/account/prototypes/${id}`)
 
-      // Pressing Create link makes an invitation, and shows its link.
+      // Pressing Get link makes an invitation, as there's none, and shows its link.
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-share__button').textContent`), 'Get link')
       await page.evaluate(`document.querySelector('.viewer-share__button').click()`)
       await until(page, `document.querySelector('.viewer-share__link').value !== ''`, 'the link')
       const url = await page.evaluate(`document.querySelector('.viewer-share__link').value`)
       assert.match(url, new RegExp(`^${running.base}/viewer/\\?prototype=`))
+      assert.equal((await (await api('GET', `/${id}/invitations`)).json()).length, 1)
+
+      // On the page opened again, it gives the same link, and makes no other.
+      await shown(page, `${running.base}/build/${id}`)
+      await until(page, `document.querySelector('.viewer-share-toggle')`, 'the Share button')
+      await page.evaluate(`document.querySelector('.viewer-share-toggle').click()`)
+      await until(page, `document.querySelector('.viewer-share').matches(':popover-open')`, 'the pop-up opening again')
+      await page.evaluate(`document.querySelector('.viewer-share__button').click()`)
+      await until(page, `document.querySelector('.viewer-share__link').value !== ''`, 'the link again')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-share__link').value`), url)
       assert.equal((await (await api('GET', `/${id}/invitations`)).json()).length, 1)
 
       // Copying it says whether it worked: a headless browser may not let it.

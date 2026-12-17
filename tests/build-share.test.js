@@ -1,9 +1,12 @@
 // Sharing from the Build page, against the server as `npm start` runs it:
-// its Share button makes an invitation, as the account's form to invite
-// people does, and is shown its link, once.
+// its Share button gives the prototype's newest live link, and makes an
+// invitation, as the account's form to invite people does, only if it has
+// none whose link can be shown.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { storePath } from '../src/adapters/sqlite.js'
 import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
 
@@ -40,7 +43,7 @@ const share = (id, { who = ada, origin = base, method = 'POST' } = {}) => fetch(
 /** The prototype's invitations, as its designer's agent lists them. */
 const invitations = async id => (await fetch(`${base}/api/prototypes/${id}/invitations`, { headers: { Authorization: `Bearer ${ada.token}` } })).json()
 
-test('the designer is given a new invitation\'s link, which opens the prototype, and is listed with the others', async () => {
+test('with no link, the designer is given a new invitation\'s link, which opens the prototype, and is listed with the others', async () => {
   const id = fresh()
   const response = await share(id)
   assert.equal(response.status, 201)
@@ -51,15 +54,54 @@ test('the designer is given a new invitation\'s link, which opens the prototype,
   assert.equal(invitation.label, null)
   assert.equal('endsAt' in invitation, false)
   assert.equal(invitation.live, true)
+  assert.equal(invitation.url, url)
 
   // It opens the prototype, to anyone, as any invitation does.
   assert.equal((await fetch(`${base}/prototypes/${key}.json`)).status, 200)
   assert.deepEqual((await invitations(id)).map(each => each.id), [invitation.id])
+})
 
-  // Each press makes another, so each can be withdrawn by itself.
-  const again = await (await share(id)).json()
-  assert.notEqual(again.url, url)
-  assert.equal((await invitations(id)).length, 2)
+test('pressing Share again gives the same link, as it\'s the prototype\'s, and makes no other', async () => {
+  const id = fresh()
+  const first = await (await share(id)).json()
+  const again = await share(id)
+  assert.equal(again.status, 200)
+  assert.equal(again.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await again.json(), first)
+  assert.equal((await invitations(id)).length, 1)
+})
+
+test('Share gives the newest live link, whoever made it, and a new one once those are withdrawn', async () => {
+  const id = fresh()
+  const call = (method, path, body) => fetch(`${base}/api/prototypes/${id}/invitations${path}`, {
+    method, headers: { Authorization: `Bearer ${ada.token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+  })
+  const older = await (await call('POST', '', { label: 'Older' })).json()
+  const newer = await (await call('POST', '', { label: 'Newer' })).json()
+  assert.equal((await (await share(id)).json()).url, newer.url)
+
+  await call('DELETE', `/${newer.invitation.id}`)
+  assert.equal((await (await share(id)).json()).url, older.url)
+
+  await call('DELETE', `/${older.invitation.id}`)
+  const made = await share(id)
+  assert.equal(made.status, 201)
+  const { url } = await made.json()
+  assert.ok(![older.url, newer.url].includes(url))
+  assert.equal((await invitations(id)).length, 3)
+})
+
+test('a live link made before links were kept, which can\'t be shown, is passed over, and a new one made', async () => {
+  const id = fresh()
+  const { url: older } = await (await share(id)).json()
+  const db = new DatabaseSync(storePath(store))
+  db.prepare('UPDATE invitations SET key = NULL WHERE prototype = ?').run(id)
+  db.close()
+  const response = await share(id)
+  assert.equal(response.status, 201)
+  const { url } = await response.json()
+  assert.notEqual(url, older)
+  assert.deepEqual((await invitations(id)).map(({ live, url }) => ({ live, url })), [{ live: true, url }, { live: true, url: null }])
 })
 
 test('an admin may share any designer\'s prototype, as they may invite people to it in the account', async () => {

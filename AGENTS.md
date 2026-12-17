@@ -92,12 +92,12 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button makes an invitation, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
@@ -112,8 +112,9 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json`, listed at `/templates.json`, and opened to try at `/preview/viewer/?prototype=<name>`, which the page to start a prototype links to. There are two: the GOV.UK app, `app.json`, which began as a copy of the schema's example, and an empty screen, `empty-screen.json`. They're this site's to change. David decided on 16 December 2026 that these are the only two: a test holds the list to them, the GOV.UK app first. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. They're the prototypes the viewer comes with, which it keeps for working offline. The schema's own examples aren't served |
 | `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
 | `site/account/shell.njk`, `site/account/prototypes/shell.njk` | The shells the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, whose navigation marks Your account, and `_site/account/prototypes/shell.html`, for the pages of a designer's prototypes, which marks Prototypes. A test holds them the same but for that. Never served themselves |
-| `site/assets/copy-link.js` | The button that copies a new link for an agent, on the page that shows it: a file, as no script may be inline |
+| `site/assets/copy-link.js` | The buttons that copy a link: a new one for an agent, on the page that shows it, and each live invitation's, on a prototype's page, where there may be several. A file, as no script may be inline |
 | `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
+| `site/assets/invitations.css` | On a prototype's page, what joins each live invitation's row to the row under it, with its link and the button to withdraw it |
 | `site/assets/prototype-list.css` | On a designer's list of their prototypes, what gives the three links beside each prototype room on one line, as GOV.UK's summary list gives its actions a fifth of the row |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
@@ -163,12 +164,30 @@ Bearer` header, never a cookie. `src/adapters/api.js` lists its addresses.
   act on.
 - **A version is kept exactly as its draft was**, after being checked.
 - **A designer shares a prototype with invitations**, each a link to the
-  viewer with a secret in it, the invitation's key:
+  viewer with a key in it, the invitation's:
   `/viewer/?prototype=<key>`. The viewer loads `/prototypes/<key>.json`, and
-  the key decides which prototype that is. It's shown once, as only its hash
-  is kept. There's no cookie: a phone's home screen keeps the key in the
-  address it starts at. Each invitation has a key of its own, never the
-  prototype's id, so one can be withdrawn without the others.
+  the key decides which prototype that is. There's no cookie: a phone's home
+  screen keeps the key in the address it starts at. Each invitation has a
+  key of its own, never the prototype's id, so one can be withdrawn without
+  the others.
+- **A link belongs to the prototype, not to the people it's sent to**, so
+  it isn't a secret, shown once. David decided this on 17 December 2026:
+  "We want links to belong to prototypes - not the user who they are sent
+  to so they're not secret any more." So the store keeps each invitation's
+  key, in `invitations.key`, and a live one's link, `url`, is given
+  whenever it's asked for: in the API's list of invitations, on the
+  prototype's page, and by the Build page's Share button. A designer can
+  share it again at any time, rather than make another. Until then, only
+  a key's hash was kept, and the link was shown once. An invitation made
+  before then still has only its hash, so its `url` is `null`, and its
+  row on the prototype's page says so: it still works, until it's
+  withdrawn. A withdrawn or ended invitation's `url` is `null` too.
+- **A key is still random and unguessable**: 260 bits from `node:crypto`,
+  so nobody finds a prototype by trying addresses. It's still found by its
+  hash, `invitations.hash`, as before, so a lookup is no slower, and the
+  same for old and new. It's still in the address, so no referrer is sent,
+  nothing logs addresses, and answers to it are never cached. Never log a
+  link.
 - **An invitation has no end.** It works until it's withdrawn. It's asked
   for with a `label`, optional: the designer's note to themselves, which
   the people invited never see. One asked for with `endsAt` is refused,
@@ -318,13 +337,22 @@ form to invite people, a button to open it on its Build page, at
 - **Inviting people** uses the same use cases as the API, in
   `src/use-cases/invitations.js`. The form asks only for a note, which is
   optional: a reminder of why, or who, the link was made for, so the
-  designer can find it again to withdraw it. The people invited never see
-  it. The page calls it a note everywhere, though the form's field, the
-  API and the store call it `label`. An invitation works until it's
-  withdrawn: there's no date for it to stop. The list of invitations says
-  when each was made, and whether it's live, withdrawn or ended. The link
-  is shown once, as an agent's link is. The Build page's Share button
-  makes one too, with no note: see "The Build page", below.
+  designer can find it again, to share it again or withdraw it. The people
+  invited never see it. The page calls it a note everywhere, though the
+  form's field, the API and the store call it `label`. An invitation works
+  until it's withdrawn: there's no date for it to stop. Making one goes
+  back to the prototype's page, with a banner saying so.
+- **The list of invitations shows each live one's link**, as it's the
+  prototype's, not a secret: see "The API", above. It's a table, of each
+  one's note, when it was made, and whether it's live, withdrawn or ended.
+  Under a live one's row, a row across the whole table holds its link, in
+  a field to select it from, with a button to copy it, by
+  `/assets/copy-link.js`, and the button to withdraw it, so the table fits
+  a phone. Each button names its invitation to a screen reader. Without
+  the script, the link is there to select and copy. A live one made before
+  links were kept says its link can't be shown, and to make a new one, and
+  withdraw this one. A withdrawn or ended one shows no link. The Build
+  page's Share button gives one too: see "The Build page", below.
 - **Deleting a prototype asks first**, on a page of its own, then hides it,
   and keeps it: `prototypes.deleted_at` marks it. A deleted prototype leaves
   every list, its invitations stop working at once, and the API and the
@@ -536,16 +564,19 @@ lists its addresses.
   to wait in the background, as Claude Code's background commands can,
   which wake it when the wait ends, and to ask without waiting between
   steps. They were tested by following them, against a local server.
-- **Share makes a link to the prototype,** from a button beside Notes,
+- **Share gives the prototype's link,** from a button beside Notes,
   for anyone who may open it, admins too. Its pop-up, the browser's own
-  popover, makes an invitation, with no note, by `POST` to
+  popover, has a Get link button, which asks for it by `POST` to
   `/build/<id>/invitations`, checked for `Origin` and then the session, as
-  the designer's messages are. It shows the link, once, as only its key's
-  hash is kept, with a button to copy it, and links to the prototype's page
-  in the account, where it's listed with the others, and withdrawn. Each
-  press of Create link, on a page opened again, makes another. Shaun decided
-  this on 15 December 2026, for now: the invitation system is to be
-  revisited, to be more about sharing a link to a prototype.
+  the designer's messages are. That gives the prototype's newest live
+  invitation whose link can be shown, `200`, whoever made it, and makes one,
+  with no note, `201`, only if there's none, so it's the same link each
+  time. It's `linkToShare`, in `src/use-cases/invitations.js`. The pop-up
+  shows the link, with a button to copy it, and links to the prototype's
+  page in the account, where it's listed with the others, and withdrawn.
+  Shaun decided on 15 December 2026 that the invitation system was to be
+  more about sharing a link to a prototype. Until David's decision of 17
+  December, each press made another.
 - **On a window as narrow as a phone's,** it's just the viewer.
 
 ## The viewer
@@ -818,7 +849,10 @@ the backup, against the server as `npm run serve` runs it.
   other, or any inline style or event handler. The viewer's pages are sent
   the policy the viewer's page states.
 - **A secret is stored only as a hash**, compared in constant time. That
-  includes invitations' keys, sign-in links, sessions and API tokens.
+  includes sign-in links, sessions and API tokens. An invitation's key isn't
+  a secret since 17 December 2026: it's the prototype's link to share, so
+  it's kept, to be shown to its designer, and admins, again. It's still
+  random, over 255 bits, and still found by its hash. See "The API", above.
 - **A session is in a cookie only browsers on this site send**:
   `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`. The API never
   reads it. Every account page is `Cache-Control: no-store`.
@@ -842,7 +876,8 @@ the backup, against the server as `npm run serve` runs it.
   own. Nothing after a `#` is sent to a site, so it isn't logged on the way.
   A token can be withdrawn, and is kept, marked, as an invitation is.
 - **An invitation's key is in its address**, so no referrer is ever sent,
-  nothing logs addresses, and answers to it are never cached.
+  nothing logs addresses, and answers to it are never cached. Anyone with
+  the link can see the prototype, and send it on, until it's withdrawn.
 - **Prototypes are never indexed.**
 - **Hosted only on an address we're sure of.** A GOV.UK-looking page with
   fields, on an address that isn't gov.uk, was flagged as phishing within
@@ -857,9 +892,10 @@ the backup, against the server as `npm run serve` runs it.
   real edge cases. Integration tests only where a cross-layer interaction is
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
-  `tests/components.test.js`, `tests/build-page.test.js` and
-  `tests/wait-for-agent.test.js` drive the installed Chrome, and Firefox
-  for the looks, the Build page and waiting for an agent, against
+  `tests/components.test.js`, `tests/build-page.test.js`,
+  `tests/wait-for-agent.test.js` and `tests/invitation-links.test.js` drive
+  the installed Chrome, and Firefox for the looks, the Build page, waiting
+  for an agent, and a prototype's invitations' links, against
   the server as it's really run. They're skipped where a browser isn't
   installed, except in CI, which installs both and fails without them. Run
   them here before changing `viewer/`.
