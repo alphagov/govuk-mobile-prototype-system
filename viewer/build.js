@@ -275,6 +275,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       })
       if (response.ok) {
         box.value = ''
+        fit()
         wrong(undefined)
       } else {
         const { errors } = await response.json().catch(() => ({}))
@@ -287,6 +288,19 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       box.focus()
     }
   })
+  /**
+   * Fits the box to what's written in it, as it's written: two lines
+   * empty, so the conversation keeps the room, and growing a line at a
+   * time, up to its max-height (viewer.css), after which it scrolls.
+   */
+  function fit() {
+    box.style.height = ''
+    if (box.value === '') return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
+  }
+  box.addEventListener('input', fit)
+
   // Enter sends it, as in any chat; Shift and Enter starts a new line.
   box.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {

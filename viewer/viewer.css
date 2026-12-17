@@ -457,10 +457,13 @@
     margin: 0;
   }
 
+  /* Two lines empty, growing as it's written (build.js), to at most
+     two-fifths of the window, then scrolling. */
   .viewer-build__box {
     min-height: 60px;
+    max-height: 40vh;
     margin: 0;
-    resize: vertical;
+    resize: none;
   }
 
   .viewer-build__footer {
