@@ -46,7 +46,7 @@ function fakeDocument() {
     body,
     createElement: element,
     classes: () => [...classes],
-    inputs: () => body.children[0].children.slice(1).map(label => label.children[0]),
+    inputs: () => body.children[0].children[0].children[1].children.map(item => item.children[0]),
   }
 }
 

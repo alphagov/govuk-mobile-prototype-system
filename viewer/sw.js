@@ -37,6 +37,12 @@ const FILES = [
   'share.js',
   'viewer.css',
   'looks.css',
+  // GOV.UK Frontend, as the site builds it for this page, and its fonts, as
+  // woff2, the format every browser the viewer runs in takes. From the
+  // root of the site, as the page loads them, under /preview/ too.
+  '/assets/viewer.css',
+  '/assets/fonts/bold-b542beb274-v2.woff2',
+  '/assets/fonts/light-94a07e06a1-v2.woff2',
   'fonts/patrick-hand.woff2',
   'manifest.webmanifest',
   'icon.svg',

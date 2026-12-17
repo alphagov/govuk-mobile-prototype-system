@@ -220,7 +220,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
       // An empty message isn't sent: the page says so.
       await page.evaluate(`document.querySelector('.viewer-build__send').click()`)
-      await until(page, `document.querySelector('.viewer-build__error').textContent === 'Write a message' && document.querySelector('.viewer-build__box').getAttribute('aria-invalid') === 'true'`, 'the error for an empty message')
+      await until(page, `document.querySelector('.viewer-build__error').textContent === 'Error: Write a message' && document.querySelector('.viewer-build__box').getAttribute('aria-invalid') === 'true'`, 'the error for an empty message')
     } finally {
       await close()
     }

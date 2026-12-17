@@ -40,7 +40,8 @@ function listed() {
 /**
  * Every file `address` loads, and those they load in turn: a script's
  * imports and the files it names with new URL(…, import.meta.url), and a
- * stylesheet's url(…)s, each fetched from the server. The prototypes and the
+ * stylesheet's url(…)s, each fetched from the server. A font's woff, after
+ * its woff2, is never fetched: every browser the viewer runs in takes woff2. The prototypes and the
  * schema are loaded by name, so they're listed apart.
  */
 async function loads(address, found = new Set()) {
@@ -51,7 +52,7 @@ async function loads(address, found = new Set()) {
   const source = await response.text()
   const references = address.endsWith('.js')
     ? [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/gm), ...source.matchAll(/new URL\(\s*['"]([^'"]+)['"],\s*import\.meta\.url\s*\)/g)]
-    : address.endsWith('.css') ? [...source.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)] : []
+    : address.endsWith('.css') ? [...source.replace(/,\s*url\([^)]*\)\s*format\(['"]woff['"]\)/g, '').matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)] : []
   for (const [, reference] of references) {
     // Another site's, a data: URL, or something in the page, such as an SVG filter.
     if (/^[a-z]+:|^#/.test(reference)) continue
@@ -74,6 +75,8 @@ test('the service worker keeps exactly what the viewer loads', async () => {
   const imported = new Set()
   await loads(new URL('main.js', viewer).href, imported)
   await loads(new URL('looks.css', viewer).href, imported)
+  // GOV.UK Frontend, which the site builds for the viewer, and its fonts.
+  await loads(new URL('/assets/viewer.css', viewer).href, imported)
   const expected = [...new Set([...[...page, ...loadedByName].map(file => new URL(file, viewer).href), ...imported])].sort()
   assert.ok(expected.length > 100, `found only ${expected.length} files`)
   assert.deepEqual(listed().sort(), expected)

@@ -114,6 +114,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/account/shell.njk`, `site/account/prototypes/shell.njk` | The shells the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, whose navigation marks Your account, and `_site/account/prototypes/shell.html`, for the pages of a designer's prototypes, which marks Prototypes. A test holds them the same but for that. Never served themselves |
 | `site/assets/copy-link.js` | The button that copies a new link for an agent, on the page that shows it: a file, as no script may be inline |
 | `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
+| `site/assets/viewer.scss` | GOV.UK Frontend for the viewer's page, built by Eleventy to `/assets/viewer.css`: only the components the viewer uses, no global styles, in a cascade layer under the viewer's own. See "The viewer", below |
 | `site/assets/prototype-list.css` | On a designer's list of their prototypes, what gives the three links beside each prototype room on one line, as GOV.UK's summary list gives its actions a fifth of the row |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
@@ -596,6 +597,24 @@ What carries over from the schema repo, where each was decided:
   schema's pin to a release that needs another file means adding it.
 - **Its caches are called `viewer-` and a number,** and it touches no
   others. The number goes up when phones must drop what they kept before.
+- **What's around the phone is GOV.UK Frontend's,** as the rest of the
+  site is: the Build page's panel, Share, the notes, the look's control,
+  the notice and the card about shaking. Their type, buttons, fields,
+  radios, details, error messages and inset text are its components, by
+  its classes. `site/assets/viewer.scss` builds only those, with no global
+  styles, so nothing in it styles an element by name, and nothing reaches
+  inside `<govuk-app>`, whose components have classes of their own,
+  `govuk-app-`. Eleventy builds it with the site, to `/assets/viewer.css`,
+  which the page loads from the site's root, so it's the same file under
+  `/preview/`. It's in a cascade layer, `govuk`, under the viewer's own,
+  `viewer`, so `viewer/viewer.css` places its components without
+  `!important`. That file draws only what GOV.UK has no component for: the
+  conversation's messages, the agent working, whether it's connected, and
+  the notes' markers, in GOV.UK's colours, by its custom properties. It's
+  light only, as GOV.UK is; the app on the phone keeps its own light and
+  dark. Shaun asked for it on 17 December 2026. The service worker keeps
+  it and its fonts, as woff2: every browser the viewer runs in takes that
+  format, and the server serves no other.
 - **The phone fills the viewer's stage, not the window.** The library's
   frame is fixed to the window; the stage contains its layout, so the frame
   fits the phone to the room the notes leave, without the viewer styling

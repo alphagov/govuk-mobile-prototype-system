@@ -24,7 +24,7 @@ export function createNotes(document, { app, actions, on = false, remember = () 
     return element
   }
 
-  const toggle = make('button', 'viewer-notes-toggle', 'Notes')
+  const toggle = make('button', 'govuk-button govuk-button--secondary viewer-notes-toggle', 'Notes')
   toggle.type = 'button'
   toggle.setAttribute('aria-controls', 'viewer-notes')
 
@@ -32,14 +32,14 @@ export function createNotes(document, { app, actions, on = false, remember = () 
   panel.id = 'viewer-notes'
   panel.setAttribute('aria-labelledby', 'viewer-notes-title')
   const header = make('div', 'viewer-notes__header')
-  const title = make('h2', 'viewer-notes__title', 'Notes')
+  const title = make('h2', 'govuk-heading-m viewer-notes__title', 'Notes')
   title.id = 'viewer-notes-title'
-  const close = make('button', 'viewer-notes__close', 'Hide')
+  const close = make('button', 'govuk-button govuk-button--secondary viewer-notes__close', 'Hide')
   close.type = 'button'
   header.append(title, close)
-  const about = make('p', 'viewer-notes__about')
-  const list = make('ol', 'viewer-notes__list')
-  const none = make('p', 'viewer-notes__none', 'No notes on this screen.')
+  const about = make('p', 'govuk-body viewer-notes__about')
+  const list = make('ol', 'govuk-body viewer-notes__list')
+  const none = make('p', 'govuk-body viewer-notes__none', 'No notes on this screen.')
   panel.append(header, about, list, none)
 
   // The markers, and the outline of the component a note is about while it's
@@ -151,11 +151,11 @@ export function createNotes(document, { app, actions, on = false, remember = () 
     const card = make('div', 'viewer-shake')
     card.setAttribute('role', 'dialog')
     card.setAttribute('aria-labelledby', 'viewer-shake-text')
-    const text = make('p', 'viewer-shake__text', 'This prototype has notes. Shake your phone to show them, and again to hide them.')
+    const text = make('p', 'govuk-body viewer-shake__text', 'This prototype has notes. Shake your phone to show them, and again to hide them.')
     text.id = 'viewer-shake-text'
     const actions = make('div', 'viewer-shake__actions')
     const button = (label, main) => {
-      const element = make('button', `viewer-shake__button${main ? ' viewer-shake__button--main' : ''}`, label)
+      const element = make('button', `govuk-button${main ? '' : ' govuk-button--secondary'} viewer-shake__button`, label)
       element.type = 'button'
       return element
     }
