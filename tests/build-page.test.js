@@ -168,15 +168,31 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `!document.querySelector('.viewer-build__working')`, 'the agent working going when it replies')
       assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
 
+      // The box grows as the designer writes, line by line, to two-fifths
+      // of the window, then scrolls.
+      const empty = await page.evaluate(`document.querySelector('.viewer-build__box').getBoundingClientRect().height`)
+      const heightWith = lines => page.evaluate(`(() => {
+        const box = document.querySelector('.viewer-build__box')
+        box.value = Array.from({ length: ${lines} }, (_, line) => 'Line ' + line).join('\\n')
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+        return box.getBoundingClientRect().height
+      })()`)
+      const six = await heightWith(6)
+      assert.ok(six > empty + 60, `six lines are ${six}px, empty ${empty}px`)
+      assert.ok(await heightWith(100) <= await page.evaluate('innerHeight * 0.4') + 1, 'the box no taller than two-fifths of the window')
+
       // The designer writes, on two lines, and presses Enter, with no agent
       // waiting: it waits to be read. The browser says it comes from this
       // site, or the server would refuse it.
       await page.evaluate(`(() => {
         const box = document.querySelector('.viewer-build__box')
         box.value = 'Make the heading shorter\\nPlease'
+        box.dispatchEvent(new Event('input', { bubbles: true }))
         box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
       })()`)
       await until(page, `document.querySelector('.viewer-build__box').value === '' && document.querySelectorAll('.viewer-build__message').length === 2`, 'the message appearing')
+      // Sent, it's as small as it was empty.
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__box').getBoundingClientRect().height`), empty)
       assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => [item.className, item.querySelector('.viewer-build__text').textContent, item.querySelector('.viewer-build__state')?.textContent ?? 'none'])`), [
         ['viewer-build__message viewer-build__message--agent', 'I made the details screen', 'none'],
         ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease', 'Not read yet'],
@@ -220,7 +236,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
       // An empty message isn't sent: the page says so.
       await page.evaluate(`document.querySelector('.viewer-build__send').click()`)
-      await until(page, `document.querySelector('.viewer-build__error').textContent === 'Write a message' && document.querySelector('.viewer-build__box').getAttribute('aria-invalid') === 'true'`, 'the error for an empty message')
+      await until(page, `document.querySelector('.viewer-build__error').textContent === 'Error: Write a message' && document.querySelector('.viewer-build__box').getAttribute('aria-invalid') === 'true'`, 'the error for an empty message')
     } finally {
       await close()
     }

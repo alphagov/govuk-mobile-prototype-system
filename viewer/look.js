@@ -50,31 +50,36 @@ export function createLook(document, { look, remember = () => {} }) {
   let current = lookNamed(look)
   const root = document.documentElement
 
-  // A choice of three, as the library's segmented control is, but the
-  // browser's own radio buttons, so it's a choice to the keyboard and a
-  // screen reader without any script of ours.
-  // A group labelled "Look", not a <fieldset>: Safari won't lay a fieldset's
-  // <legend> out beside its options.
+  // A choice of four: GOV.UK's small radios, in a fieldset, so it's a
+  // choice to the keyboard and a screen reader without any script of ours.
+  // One above another, so it fits beside the phone.
   const control = document.createElement('div')
   control.className = 'viewer-look'
-  control.setAttribute('role', 'radiogroup')
-  control.setAttribute('aria-labelledby', 'viewer-look-label')
-  const legend = document.createElement('span')
-  legend.className = 'viewer-look__legend'
-  legend.id = 'viewer-look-label'
+  const fieldset = document.createElement('fieldset')
+  fieldset.className = 'govuk-fieldset'
+  const legend = document.createElement('legend')
+  legend.className = 'govuk-fieldset__legend govuk-fieldset__legend--s viewer-look__legend'
   legend.textContent = 'Look'
-  control.append(legend)
+  const radios = document.createElement('div')
+  radios.className = 'govuk-radios govuk-radios--small viewer-look__options'
+  fieldset.append(legend, radios)
+  control.append(fieldset)
   const options = [[undefined, 'App'], ...Object.entries(LOOKS)].map(([name, label]) => {
-    const option = document.createElement('label')
-    option.className = 'viewer-look__option'
+    const item = document.createElement('div')
+    item.className = 'govuk-radios__item'
     const input = document.createElement('input')
     input.type = 'radio'
     input.name = 'viewer-look'
     input.value = name ?? ''
-    input.className = 'viewer-look__input'
+    input.id = `viewer-look-${name ?? 'app'}`
+    input.className = 'govuk-radios__input'
     input.addEventListener('change', () => { if (input.checked) set(name) })
-    option.append(input, label)
-    control.append(option)
+    const option = document.createElement('label')
+    option.className = 'govuk-label govuk-radios__label viewer-look__option'
+    option.htmlFor = input.id
+    option.append(label)
+    item.append(input, option)
+    radios.append(item)
     return input
   })
   document.body.append(control)

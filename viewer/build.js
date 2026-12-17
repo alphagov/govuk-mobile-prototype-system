@@ -96,25 +96,25 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const header = make('div', 'viewer-build__header')
   // Back to the list it was opened from: the designer's own, or, for an
   // admin, everyone's, as the account's pages link to.
-  const back = make('a', 'viewer-build__back', 'Your prototypes')
+  const back = make('a', 'govuk-back-link viewer-build__back', 'Your prototypes')
   back.href = '/account/prototypes/'
-  const name = make('h2', 'viewer-build__title', prototype.title)
-  const status = make('p', 'viewer-build__status')
+  const name = make('h2', 'govuk-heading-m viewer-build__title', prototype.title)
+  const status = make('p', 'govuk-body-s viewer-build__status')
   status.setAttribute('role', 'status')
   const light = make('span', 'viewer-build__light')
   light.setAttribute('aria-hidden', 'true')
   const connected = make('span')
   status.append(light, connected)
   // Only when something's wrong with the connection.
-  const connection = make('p', 'viewer-build__connection', 'Connecting…')
+  const connection = make('p', 'govuk-body-s viewer-build__connection', 'Connecting…')
   connection.setAttribute('role', 'status')
   header.append(back, name, status, connection)
 
   // The conversation fills the rest, with what's happened to the prototype
   // between its messages: each version saved, and what the agent shows.
-  const chatTitle = make('h3', 'viewer-build__hidden', 'Your conversation with your agent')
+  const chatTitle = make('h3', 'govuk-visually-hidden', 'Your conversation with your agent')
   chatTitle.id = 'viewer-build-chat'
-  const log = make('ol', 'viewer-build__messages')
+  const log = make('ol', 'govuk-body-s viewer-build__messages')
   log.setAttribute('role', 'log')
   log.setAttribute('aria-labelledby', 'viewer-build-chat')
   log.tabIndex = 0
@@ -130,41 +130,50 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
   // Whether the agent has changed it since the latest version, and whether
   // what's on show is the latest change.
-  const changing = make('p', 'viewer-build__draft')
+  const changing = make('p', 'govuk-body-s viewer-build__draft')
   changing.setAttribute('role', 'status')
   changing.hidden = true
 
-  const form = make('form', 'viewer-build__say')
+  const form = make('form', 'govuk-form-group viewer-build__say')
+  form.id = 'viewer-build-say'
   form.noValidate = true
   form.hidden = true
-  const label = make('label', 'viewer-build__label', 'Message your agent')
+  const label = make('label', 'govuk-label govuk-label--s viewer-build__label', 'Message your agent')
   label.htmlFor = 'viewer-build-message'
-  const box = make('textarea', 'viewer-build__box')
+  const box = make('textarea', 'govuk-textarea viewer-build__box')
   box.id = 'viewer-build-message'
   box.name = 'text'
   box.rows = 2
   box.setAttribute('aria-describedby', 'viewer-build-hint')
-  const hint = make('span', 'viewer-build__hidden', 'Enter sends it. Shift and Enter starts a new line.')
+  const hint = make('span', 'govuk-visually-hidden', 'Enter sends it. Shift and Enter starts a new line.')
   hint.id = 'viewer-build-hint'
-  const problem = make('p', 'viewer-build__error')
+  const problem = make('p', 'govuk-error-message viewer-build__error')
   problem.id = 'viewer-build-error'
   problem.hidden = true
-  const send = make('button', 'viewer-build__send', 'Send')
+  const send = make('button', 'govuk-button viewer-build__send', 'Send')
   send.type = 'submit'
-  form.append(label, hint, problem, box, send)
+  // Under the box, on the right, after "About this page", so the conversation keeps
+  // the room: outside the form, and part of it by its `form` attribute.
+  send.setAttribute('form', form.id)
+  form.append(label, hint, problem, box)
   // For an admin, in the box's place.
-  const watching = make('p', 'viewer-build__watching', 'Only the designer can talk to their agent.')
+  const watching = make('p', 'govuk-body-s viewer-build__watching', 'Only the designer can talk to their agent.')
   watching.hidden = true
 
-  // What's useful only now and then.
-  const about = make('details', 'viewer-build__about')
-  const aboutSummary = make('summary', '', 'About this page')
-  const version = make('p', 'viewer-build__version')
-  about.append(aboutSummary, version,
-    make('p', '', 'Each change the agent makes appears on the phone as it makes it. The agent saves a version when a piece of work is done.'),
-    make('p', '', 'Enter sends a message. Shift and Enter starts a new line.'))
+  // What's useful only now and then: GOV.UK's details component.
+  const about = make('details', 'govuk-details viewer-build__about')
+  const aboutSummary = make('summary', 'govuk-details__summary')
+  aboutSummary.append(make('span', 'govuk-details__summary-text', 'About this page'))
+  const aboutText = make('div', 'govuk-details__text')
+  const version = make('p', 'govuk-body-s viewer-build__version')
+  aboutText.append(version,
+    make('p', 'govuk-body-s', 'Each change the agent makes appears on the phone as it makes it. The agent saves a version when a piece of work is done.'),
+    make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
+  about.append(aboutSummary, aboutText)
 
-  panel.append(header, chatTitle, log, changing, form, watching, about)
+  const footer = make('div', 'viewer-build__footer')
+  footer.append(about, send)
+  panel.append(header, chatTitle, log, changing, form, watching, footer)
 
   document.body.append(panel)
   document.documentElement.classList.add('viewer--build')
@@ -213,11 +222,11 @@ export function createBuild(document, { id, prototype, app, reload, open, events
           paragraph.append(piece.text)
           continue
         }
-        const link = make('a', 'viewer-build__link', piece.link)
+        const link = make('a', 'govuk-link viewer-build__link', piece.link)
         link.href = piece.link
         link.target = '_blank'
         link.rel = 'noopener noreferrer'
-        link.append(make('span', 'viewer-build__hidden', ' (opens in new tab)'))
+        link.append(make('span', 'govuk-visually-hidden', ' (opens in new tab)'))
         paragraph.append(link)
       }
       drawn.append(paragraph)
@@ -244,8 +253,11 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
   /** Says what's wrong with a message, or nothing. */
   function wrong(text) {
-    problem.textContent = text ?? ''
+    // As GOV.UK's error message: "Error:" before it, for a screen reader.
+    problem.replaceChildren(...(text === undefined ? [] : [make('span', 'govuk-visually-hidden', 'Error: '), text]))
     problem.hidden = text === undefined
+    form.classList.toggle('govuk-form-group--error', text !== undefined)
+    box.classList.toggle('govuk-textarea--error', text !== undefined)
     if (text === undefined) box.removeAttribute('aria-invalid')
     else box.setAttribute('aria-invalid', 'true')
     box.setAttribute('aria-describedby', text === undefined ? 'viewer-build-hint' : 'viewer-build-hint viewer-build-error')
@@ -263,6 +275,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       })
       if (response.ok) {
         box.value = ''
+        fit()
         wrong(undefined)
       } else {
         const { errors } = await response.json().catch(() => ({}))
@@ -275,6 +288,19 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       box.focus()
     }
   })
+  /**
+   * Fits the box to what's written in it, as it's written: two lines
+   * empty, so the conversation keeps the room, and growing a line at a
+   * time, up to its max-height (viewer.css), after which it scrolls.
+   */
+  function fit() {
+    box.style.height = ''
+    if (box.value === '') return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
+  }
+  box.addEventListener('input', fit)
+
   // Enter sends it, as in any chat; Shift and Enter starts a new line.
   box.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -287,6 +313,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     /** Whether they may talk to the agent: the designer may; an admin only watches. */
     talk({ talk }) {
       form.hidden = !talk
+      send.hidden = !talk
       watching.hidden = talk
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
       chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
@@ -337,7 +364,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (said.has(number)) return
       said.add(number)
       const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
-      item.append(make('span', 'viewer-build__who viewer-build__hidden', from === 'designer' ? who.designer : who.agent), drawText(text))
+      item.append(make('span', 'viewer-build__who govuk-visually-hidden', from === 'designer' ? who.designer : who.agent), drawText(text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
@@ -372,7 +399,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (screen !== undefined && Object.hasOwn(screens, screen)) open(screen)
       if (component !== undefined) scrollTo(component)
       if (words === undefined && component === undefined) return
-      const item = make('li', 'viewer-build__shown')
+      const item = make('li', 'govuk-inset-text viewer-build__shown')
       item.append(
         make('span', 'viewer-build__who', `${who.agent} is showing ${who.designer === 'You' ? 'you' : 'them'}:`),
         make('p', 'viewer-build__caption', words ?? 'This, on the screen'),

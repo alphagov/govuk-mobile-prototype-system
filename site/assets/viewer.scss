@@ -1,0 +1,37 @@
+// GOV.UK Frontend, for the viewer's page around the phone: the Build page's
+// panel, the notes, Share, the look's control and the notice. Built to
+// /assets/viewer.css, which viewer/index.html links, as the site's own
+// stylesheet is built, so the viewer's page looks like the rest of the site.
+//
+// Only what the viewer uses, and no global styles, so nothing here styles an
+// element by its name: nothing reaches inside <govuk-app>, whose components
+// are the library's, with classes of their own, `govuk-app-`.
+//
+// In a cascade layer, `govuk`, under the viewer's own, `viewer`
+// (viewer/viewer.css), so the viewer can place GOV.UK's components without
+// `!important`.
+@use "sass:meta";
+
+@use "pkg:govuk-frontend/dist/govuk/base" with (
+  $govuk-assets-path: "/assets/",
+  $govuk-global-styles: false
+);
+
+@layer govuk, viewer;
+
+@layer govuk {
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/custom-properties");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/core");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/objects/form-group");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/back-link");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/button");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/details");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/error-message");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/fieldset");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/input");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/inset-text");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/label");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/radios");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/components/textarea");
+  @include meta.load-css("pkg:govuk-frontend/dist/govuk/utilities");
+}

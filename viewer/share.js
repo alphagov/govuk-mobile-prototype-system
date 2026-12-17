@@ -31,31 +31,31 @@ export function createShare(document, { actions, id, clipboard }) {
   pop.setAttribute('role', 'dialog')
   pop.setAttribute('aria-labelledby', 'viewer-share-title')
 
-  const toggle = make('button', 'viewer-share-toggle', 'Share')
+  const toggle = make('button', 'govuk-button govuk-button--secondary viewer-share-toggle', 'Share')
   toggle.type = 'button'
   toggle.setAttribute('popovertarget', pop.id)
 
-  const title = make('h2', 'viewer-share__title', 'Share this prototype')
+  const title = make('h2', 'govuk-heading-m viewer-share__title', 'Share this prototype')
   title.id = 'viewer-share-title'
-  const about = make('p', 'viewer-share__about', 'Anyone with the link can see the latest saved version, without an account.')
-  const create = make('button', 'viewer-share__button viewer-share__button--main', 'Get link')
+  const about = make('p', 'govuk-body viewer-share__about', 'Anyone with the link can see the latest saved version, without an account.')
+  const create = make('button', 'govuk-button viewer-share__button', 'Get link')
   create.type = 'button'
 
-  const label = make('label', 'viewer-share__label', 'Link')
+  const label = make('label', 'govuk-label govuk-label--s viewer-share__label', 'Link')
   label.htmlFor = 'viewer-share-link'
-  const field = make('input', 'viewer-share__link')
+  const field = make('input', 'govuk-input viewer-share__link')
   field.id = 'viewer-share-link'
   field.type = 'text'
   field.readOnly = true
-  const copy = make('button', 'viewer-share__button viewer-share__button--main', 'Copy link')
+  const copy = make('button', 'govuk-button govuk-button--secondary viewer-share__button', 'Copy link')
   copy.type = 'button'
-  const made = make('div', 'viewer-share__made')
+  const made = make('div', 'govuk-form-group viewer-share__made')
   made.append(label, field, ...(clipboard ? [copy] : []))
   made.hidden = true
 
-  const said = make('p', 'viewer-share__said')
+  const said = make('p', 'govuk-body viewer-share__said')
   said.setAttribute('role', 'status')
-  const manage = make('a', 'viewer-share__manage', 'See and withdraw links in your account')
+  const manage = make('a', 'govuk-link govuk-body viewer-share__manage', 'See and withdraw links in your account')
   manage.href = `/account/prototypes/${id}`
 
   pop.append(title, about, create, made, said, manage)
