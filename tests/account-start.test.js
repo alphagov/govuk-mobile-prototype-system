@@ -64,13 +64,13 @@ async function start(cookie, fields) {
   return { response, page, link: link.replaceAll('&amp;', '&'), token, id }
 }
 
-test('your account has a button to start a new prototype, whether you have any or not', async () => {
+test('your prototypes have a button to start a new one, whether you have any or not', async () => {
   const cookie = await designer()
-  const page = await (await get('/account/', { cookie })).text()
+  const page = await (await get('/account/prototypes/', { cookie })).text()
   assert.match(page, /<a href="\/account\/prototypes\/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype<\/a>/)
 
   await start(cookie, { template: 'empty-screen', title: 'One of mine' })
-  const again = await (await get('/account/', { cookie })).text()
+  const again = await (await get('/account/prototypes/', { cookie })).text()
   assert.match(again, /href="\/account\/prototypes\/new"[^>]*>Start a new prototype<\/a>/)
 })
 
@@ -93,6 +93,12 @@ test('the page to start one asks which of the site\'s templates to start from, e
   assert.equal(radios[0][1], 'template')
   for (const [, id, , forId] of radios) assert.equal(id, forId)
   for (const { screens } of listed) assert.ok(page.includes(`${screens} screens`))
+  // Each can be tried first, in a new tab, where any template opens.
+  for (const { viewer } of listed) {
+    assert.ok(page.includes(`<a class="govuk-link" href="${viewer}" target="_blank" rel="noreferrer noopener">Try it (opens in new tab)</a>`), viewer)
+    assert.match(viewer, /^\/preview\/viewer\/\?prototype=/)
+    assert.equal((await get(viewer)).status, 200, viewer)
+  }
 
   assert.match(page, /<label class="govuk-label govuk-label--m" for="title">\s*What is it called\?\s*<\/label>/)
   assert.match(page, /<input class="govuk-input" id="title" name="title" type="text" aria-describedby="title-hint" value="">/)
@@ -118,7 +124,7 @@ test('starting one saves version 1 as yours: the template, with your title, and 
   assert.deepEqual([listed.id, listed.version, listed.title], [id, 1, 'Apply for a fishing licence'])
 
   // It's yours, in your prototypes, and on the Build page.
-  const account = await (await get('/account/', { cookie })).text()
+  const account = await (await get('/account/prototypes/', { cookie })).text()
   assert.ok(account.includes(`<dt class="govuk-summary-list__key">Apply for a fishing licence</dt>`))
   assert.ok(account.includes(`href="/account/prototypes/${id}#invitations">Share<span class="govuk-visually-hidden"> Apply for a fishing licence</span></a>`))
   assert.equal((await get(`/build/${id}`, { cookie })).status, 303)

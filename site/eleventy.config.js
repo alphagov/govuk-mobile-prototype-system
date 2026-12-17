@@ -20,7 +20,7 @@ export default async function (eleventyConfig) {
     serviceNavigation: {
       navigation: [
         { text: 'Get started', href: '/get-started/' },
-        { text: 'Templates', href: '/templates/' },
+        { text: 'Prototypes', href: '/account/prototypes/' },
         { text: 'Your account', href: '/account/' },
       ],
     },
@@ -38,6 +38,17 @@ export default async function (eleventyConfig) {
     },
   })
   await eleventyConfig.addPlugin(RenderPlugin)
+  // The navigation marks the one place a page is in: the item with the
+  // longest address the page's starts with. The plugin's own rule, its
+  // `currentPage` filter, marks every such item, so a designer's prototypes,
+  // under /account/prototypes/, would be marked as Your account too. This
+  // replaces it: a plugin, so it's added after the GOV.UK plugin's filters.
+  // tests/site.test.js checks what each page marks.
+  eleventyConfig.addPlugin(config => config.addFilter('currentPage', (items, url) => {
+    const within = href => url === href || url.startsWith(href)
+    const current = items.filter(({ href }) => within(href)).sort((a, b) => b.href.length - a.href.length)[0]
+    return items.map(item => ({ ...item, active: item === current }))
+  }))
 
   // The instructions for agents: rendered as a page at /agents/, and served
   // as they're written at /agents.md, for an agent to read.
@@ -50,7 +61,7 @@ export default async function (eleventyConfig) {
   // What says the page that shows it is waiting for the agent to connect,
   // and goes to the Build page when it does.
   eleventyConfig.addPassthroughCopy({ 'site/assets/wait-for-agent.js': 'assets/wait-for-agent.js', 'site/assets/wait-for-agent.css': 'assets/wait-for-agent.css' })
-  // What gives the links beside each prototype, in a designer's account, room on one line.
+  // What gives the links beside each prototype, in a designer's list of them, room on one line.
   eleventyConfig.addPassthroughCopy({ 'site/assets/prototype-list.css': 'assets/prototype-list.css' })
   // The skills agents build prototypes with, as written, at /skills/.
   eleventyConfig.addPassthroughCopy({ skills: 'skills' })

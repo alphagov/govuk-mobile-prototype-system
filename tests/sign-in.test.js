@@ -144,6 +144,12 @@ test('signed in, your account says who you are signed in as, with a button to si
   assert.match(page, />Sign out<\/button>/)
 })
 
+test('signing in goes to your prototypes', async () => {
+  const response = await send(await askForLink(someone()))
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), '/account/prototypes/')
+})
+
 test('not signed in, your account goes to the sign-in page', async () => {
   for (const cookie of [undefined, '__Host-session=cnotone', `__Host-session=c${'a'.repeat(52)}`]) {
     const response = await get('/account/', { cookie })
@@ -155,7 +161,7 @@ test('not signed in, your account goes to the sign-in page', async () => {
 
 test('there\'s nothing else under /account/', async () => {
   const cookie = await signIn('mary@dsit.gov.uk')
-  for (const path of ['/account/shell.html', '/account/other', '/account']) {
+  for (const path of ['/account/shell.html', '/account/prototypes/shell.html', '/account/other', '/account']) {
     const response = await get(path, { cookie })
     assert.ok([301, 404].includes(response.status), path)
   }
@@ -320,7 +326,7 @@ test('account pages send their address only to this site, as a referrer, so form
   for (const path of ['/sign-in/', '/sign-in/check-your-email', await askForLink(someone()), '/account/']) {
     assert.equal((await get(path, { cookie })).headers.get('referrer-policy'), 'same-origin', path)
   }
-  for (const path of ['/', '/templates/', '/agents/', '/agents.md', '/viewer/?prototype=app', '/preview/viewer/?prototype=app', '/api/prototypes', '/no-such-page']) {
+  for (const path of ['/', '/get-started/', '/agents/', '/agents.md', '/viewer/?prototype=app', '/preview/viewer/?prototype=app', '/api/prototypes', '/no-such-page']) {
     assert.equal((await get(path, { cookie })).headers.get('referrer-policy'), SECURITY_HEADERS['Referrer-Policy'], path)
   }
   assert.equal(SECURITY_HEADERS['Referrer-Policy'], 'no-referrer')

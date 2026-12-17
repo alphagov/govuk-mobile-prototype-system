@@ -6,16 +6,15 @@
  *   POST /sign-in/                    sends a link to it, then goes to:
  *   GET  /sign-in/check-your-email    says where it went
  *   GET  /sign-in/<secret>            the link: a page with a button to sign in
- *   POST /sign-in/<secret>            signs in, then goes to:
- *   GET  /account/                    your prototypes, newest first, with links to act on
- *                                     each, and who you're signed in as
+ *   POST /sign-in/<secret>            signs in, then goes to your prototypes, at /account/prototypes/
+ *   GET  /account/                    who you're signed in as, with links to your agents' links,
+ *                                     and an admin's to all prototypes, and signing out
  *   GET  /account/agents              your agents' links
  *   POST /account/agents              makes a link for an agent, and shows it, once
  *   POST /account/agents/<id>/withdraw
  *                                     withdraws one, then goes back to your agents' links
  *   POST /sign-out                    signs out, then goes to the home page
- *   /account/prototypes/              where your prototypes were listed: goes to /account/
- *   /account/prototypes/...           each of your prototypes: see prototype-pages.js
+ *   /account/prototypes/...           your prototypes, and each of them: see prototype-pages.js
  *   /account/all-prototypes/...       every designer's, for an admin: see prototype-pages.js
  *
  * A link for an agent is the instructions for agents with a token after
@@ -42,7 +41,7 @@
  */
 import { LINK_MINUTES, SESSION_DAYS } from '../domain/sign-in.js'
 import { SESSION_COOKIE, cookie } from './cookies.js'
-import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
+import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, readForm, readableTime, successBanner, time, warning } from './pages.js'
 
 /** Where a link was sent, for the page that says so: an address is never put in an address. */
 const EMAIL_COOKIE = '__Host-sign-in-email'
@@ -53,10 +52,10 @@ const COOKIE = 'HttpOnly; Secure; SameSite=Lax; Path=/'
  * which a form's Origin must be. `available` is whether links can be sent.
  * `allowedDomains` are those addresses may be at. `agentLink(token)` is the
  * link a token is given to an agent in. `prototypePages(request, designer)`
- * answers for the pages of each of a designer's prototypes. The rest are the use
+ * answers for the pages of a designer's prototypes. The rest are the use
  * cases, with their ports given. `log` is told why a link couldn't be sent.
  */
-export function account({ shell, origin, available, allowedDomains, agentLink, askForLink, findLink, signIn, designerForSession, signOut, makeToken, tokensOf, withdrawToken, listPrototypes, deletedTitle, prototypePages, log = console.error }) {
+export function account({ shell, origin, available, allowedDomains, agentLink, askForLink, findLink, signIn, designerForSession, signOut, makeToken, tokensOf, withdrawToken, prototypePages, log = console.error }) {
   const { page, goTo, moved, onlyMethods, notFound } = pagesIn(shell)
 
   const domains = allowedDomains.join(' or ')
@@ -103,57 +102,18 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
       <p class="govuk-body"><a class="govuk-link" href="/sign-in/">Get another link</a></p>`))
   }
 
-  const accountPage = (designer, deleted) => {
-    const prototypes = listPrototypes(designer)
-    const gone = deleted ? deletedTitle(designer, deleted) : undefined
-    return page(200, 'Your account', html`
-      <div class="govuk-grid-row">
-        <div class="govuk-grid-column-two-thirds">
-          ${gone !== undefined ? successBanner(html`You have deleted <strong>${titled(gone)}</strong>.`) : ''}
-          <h1 class="govuk-heading-l">Your account</h1>
-          <p class="govuk-body">Signed in as <strong>${designer.email}</strong>.</p>
-          <h2 class="govuk-heading-m">Your prototypes</h2>
-          ${prototypes.length === 0 ? html`<p class="govuk-body">You do not have any prototypes yet.</p>` : ''}
-          <a href="/account/prototypes/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype</a>
-        </div>
-      </div>
-      ${prototypes.length === 0 ? '' : html`
-      <dl class="govuk-summary-list app-prototype-list">${prototypes.map(prototypeRow)}
-      </dl>
-      <link rel="stylesheet" href="/assets/prototype-list.css">`}
-      <div class="govuk-grid-row">
-        <div class="govuk-grid-column-two-thirds">
-          <h2 class="govuk-heading-m">Your agents</h2>
-          <p class="govuk-body"><a class="govuk-link" href="/account/agents">Links for your agents</a></p>
-          ${designer.admin ? html`
-          <h2 class="govuk-heading-m">Every designer's prototypes</h2>
-          <p class="govuk-body">You are an admin, so you can open every designer's prototypes, invite people to see them, delete them, and restore any that have been deleted.</p>
-          <p class="govuk-body"><a class="govuk-link" href="/account/all-prototypes/">See all prototypes</a></p>` : ''}
-          <form method="post" action="/sign-out" novalidate>
-            <button type="submit" class="govuk-button govuk-button--secondary" data-module="govuk-button">Sign out</button>
-          </form>
-        </div>
-      </div>`)
-  }
-
-  /** A prototype in the account's list, with a link for each thing to do to it, each naming it to a screen reader. */
-  const prototypeRow = ({ id, title, savedAt }) => {
-    const action = (text, href, hidden) => html`
-            <li class="govuk-summary-list__actions-list-item"><a class="govuk-link" href="${href}">${text}<span class="govuk-visually-hidden"> ${hidden}</span></a></li>`
-    return html`
-        <div class="govuk-summary-list__row" id="${id}">
-          <dt class="govuk-summary-list__key">${titled(title)}</dt>
-          <dd class="govuk-summary-list__value">Saved ${time(savedAt)}</dd>
-          <dd class="govuk-summary-list__actions">
-            <ul class="govuk-summary-list__actions-list">${[
-              action('Open', `/build/${id}`, titled(title)),
-              action('Share', `/account/prototypes/${id}#invitations`, titled(title)),
-              action('Delete', `/account/prototypes/${id}/delete`, titled(title)),
-            ]}
-            </ul>
-          </dd>
-        </div>`
-  }
+  const accountPage = designer => page(200, 'Your account', column(html`
+    <h1 class="govuk-heading-l">Your account</h1>
+    <p class="govuk-body">Signed in as <strong>${designer.email}</strong>.</p>
+    <h2 class="govuk-heading-m">Your agents</h2>
+    <p class="govuk-body"><a class="govuk-link" href="/account/agents">Links for your agents</a></p>
+    ${designer.admin ? html`
+    <h2 class="govuk-heading-m">Every designer's prototypes</h2>
+    <p class="govuk-body">You are an admin, so you can open every designer's prototypes, invite people to see them, delete them, and restore any that have been deleted.</p>
+    <p class="govuk-body"><a class="govuk-link" href="/account/all-prototypes/">See all prototypes</a></p>` : ''}
+    <form method="post" action="/sign-out" novalidate>
+      <button type="submit" class="govuk-button govuk-button--secondary" data-module="govuk-button">Sign out</button>
+    </form>`))
 
   const agentsPage = (status, designer, { value = '', error, withdrawn } = {}) => {
     const tokens = tokensOf(designer)
@@ -240,11 +200,7 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
 
     if (pathname === '/sign-in') return moved('/sign-in/')
     if (pathname === '/account') return moved('/account/')
-    // Where their prototypes were listed, before their account listed them.
-    if (pathname === '/account/prototypes' || pathname === '/account/prototypes/') {
-      request.resume()
-      return goTo('/account/')
-    }
+    if (pathname === '/account/prototypes') return moved('/account/prototypes/')
 
     if (pathname === '/sign-in/') {
       if (!available) return notYet(method === 'GET' ? 200 : 503)
@@ -281,7 +237,7 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
       request.resume()
       const result = signIn(secret)
       if (!result.session) return linkProblem(result)
-      return goTo('/account/', { 'Set-Cookie': `${SESSION_COOKIE}=${result.session}; ${COOKIE}; Max-Age=${SESSION_DAYS * 24 * 60 * 60}` })
+      return goTo('/account/prototypes/', { 'Set-Cookie': `${SESSION_COOKIE}=${result.session}; ${COOKIE}; Max-Age=${SESSION_DAYS * 24 * 60 * 60}` })
     }
 
     if (pathname === '/sign-out') {
@@ -316,7 +272,7 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
 
     if (ofPrototypes) return prototypePages(request, designer)
 
-    if (pathname === '/account/') return accountPage(designer, searchParams.get('deleted'))
+    if (pathname === '/account/') return accountPage(designer)
 
     if (withdrawing) {
       request.resume()
