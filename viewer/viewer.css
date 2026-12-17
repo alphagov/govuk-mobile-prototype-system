@@ -20,7 +20,7 @@
 @layer viewer {
   :root {
     --viewer-notes-width: 360px;
-    --viewer-build-width: 320px;
+    --viewer-build-width: 400px;
     --viewer-raised: 0 2px 6px rgb(0 0 0 / 0.2);
   }
 
@@ -51,13 +51,13 @@
   /* Where the window's too narrow for the look's control and the buttons
      in the other corner (.viewer-actions), Share and Notes, or Share and
      the open notes, to be side by side, the control goes below them. */
-  @media (max-width: 700px) {
+  @media (max-width: 780px) {
     .viewer--build .viewer-look {
       top: 75px;
     }
   }
 
-  @media (max-width: 960px) {
+  @media (max-width: 1040px) {
     .viewer--build.viewer--notes .viewer-look {
       top: 75px;
     }
@@ -247,9 +247,9 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 10px;
     width: var(--viewer-build-width);
-    padding: 0 15px 15px;
+    padding: 0 20px 15px;
     overflow-y: auto;
     border-right: 1px solid var(--govuk-border-colour);
     background: var(--govuk-body-background-colour);
@@ -259,6 +259,10 @@
   .viewer-build__header {
     padding-bottom: 10px;
     border-bottom: 1px solid var(--govuk-border-colour);
+  }
+
+  .viewer-build__back {
+    margin-bottom: 10px;
   }
 
   .viewer-build__title {
@@ -444,30 +448,35 @@
     color: var(--govuk-secondary-text-colour);
   }
 
-  /* The box, with Send beside it: GOV.UK's form group, label, error
-     message, textarea and button. */
+  /* The box, the panel's width: GOV.UK's form group, label, error
+     message and textarea. Send is under it, as in GOV.UK's forms, beside
+     "About this page", so the conversation keeps the room. */
   .viewer-build__say {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0 10px;
-    align-items: end;
+    justify-items: start;
     margin: 0;
-  }
-
-  .viewer-build__label,
-  .viewer-build__error {
-    grid-column: 1 / -1;
   }
 
   .viewer-build__box {
-    min-height: 56px;
+    min-height: 60px;
     margin: 0;
     resize: vertical;
+  }
+
+  .viewer-build__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px 20px;
   }
 
   .viewer-build__send {
     width: auto;
     margin: 0 0 2px;
+  }
+
+  .viewer-build__send[hidden] {
+    display: none;
   }
 
   .viewer-build__watching {
@@ -476,8 +485,10 @@
   }
 
   /* What's useful only now and then, folded away: GOV.UK's details. */
+  /* Level with Send's words, and opening beside it. */
   .viewer-build__about {
-    margin: 0;
+    flex: 1 1 150px;
+    margin: 8px 0 0;
   }
 
   .viewer-build__about .govuk-body-s:last-child {

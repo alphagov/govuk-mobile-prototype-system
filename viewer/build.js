@@ -135,6 +135,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   changing.hidden = true
 
   const form = make('form', 'govuk-form-group viewer-build__say')
+  form.id = 'viewer-build-say'
   form.noValidate = true
   form.hidden = true
   const label = make('label', 'govuk-label govuk-label--s viewer-build__label', 'Message your agent')
@@ -151,7 +152,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   problem.hidden = true
   const send = make('button', 'govuk-button viewer-build__send', 'Send')
   send.type = 'submit'
-  form.append(label, hint, problem, box, send)
+  // Under the box, beside "About this page", so the conversation keeps
+  // the room: outside the form, and part of it by its `form` attribute.
+  send.setAttribute('form', form.id)
+  form.append(label, hint, problem, box)
   // For an admin, in the box's place.
   const watching = make('p', 'govuk-body-s viewer-build__watching', 'Only the designer can talk to their agent.')
   watching.hidden = true
@@ -167,7 +171,9 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
   about.append(aboutSummary, aboutText)
 
-  panel.append(header, chatTitle, log, changing, form, watching, about)
+  const footer = make('div', 'viewer-build__footer')
+  footer.append(send, about)
+  panel.append(header, chatTitle, log, changing, form, watching, footer)
 
   document.body.append(panel)
   document.documentElement.classList.add('viewer--build')
@@ -293,6 +299,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     /** Whether they may talk to the agent: the designer may; an admin only watches. */
     talk({ talk }) {
       form.hidden = !talk
+      send.hidden = !talk
       watching.hidden = talk
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
       chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
