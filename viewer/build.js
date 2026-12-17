@@ -152,7 +152,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   problem.hidden = true
   const send = make('button', 'govuk-button viewer-build__send', 'Send')
   send.type = 'submit'
-  // Under the box, beside "About this page", so the conversation keeps
+  // Under the box, on the right, after "About this page", so the conversation keeps
   // the room: outside the form, and part of it by its `form` attribute.
   send.setAttribute('form', form.id)
   form.append(label, hint, problem, box)
@@ -172,7 +172,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   about.append(aboutSummary, aboutText)
 
   const footer = make('div', 'viewer-build__footer')
-  footer.append(send, about)
+  footer.append(about, send)
   panel.append(header, chatTitle, log, changing, form, watching, footer)
 
   document.body.append(panel)

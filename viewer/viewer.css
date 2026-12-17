@@ -449,8 +449,8 @@
   }
 
   /* The box, the panel's width: GOV.UK's form group, label, error
-     message and textarea. Send is under it, as in GOV.UK's forms, beside
-     "About this page", so the conversation keeps the room. */
+     message and textarea. Send is under it, on the right, after "About
+     this page", so the conversation keeps the room. */
   .viewer-build__say {
     display: grid;
     justify-items: start;
@@ -472,7 +472,7 @@
 
   .viewer-build__send {
     width: auto;
-    margin: 0 0 2px;
+    margin: 0 0 2px auto;
   }
 
   .viewer-build__send[hidden] {
@@ -485,7 +485,7 @@
   }
 
   /* What's useful only now and then, folded away: GOV.UK's details. */
-  /* Level with Send's words, and opening beside it. */
+  /* Level with Send's words, and opening beside it, on the left. */
   .viewer-build__about {
     flex: 1 1 150px;
     margin: 8px 0 0;
