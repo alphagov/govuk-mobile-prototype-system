@@ -9,9 +9,10 @@
  *                               the page to run: JSON, if it passes the checks
  *   POST /build/<id>/messages   the designer says something to their agent:
  *                               { text }, answered 201 { id }
- *   POST /build/<id>/invitations   makes an invitation to it, from the page's
- *                               Share button, answered 201 { url, invitation },
- *                               as the API's is: the link, shown once
+ *   POST /build/<id>/invitations   the prototype's link, for the page's Share
+ *                               button: its newest live invitation whose link
+ *                               can be shown, 200 { url, invitation }, or, if
+ *                               none, a new one, 201, as the API's is
  *
  * Each is for the designer whose prototype it is, signed in, alone. To
  * anyone else, each is a page that doesn't exist, as an id that isn't in use
@@ -82,14 +83,14 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * The handler. `owns(session, id)` is whether the designer signed in with
  * that session may open the prototype with that id as their own.
  * `watch(session, id, watcher)` starts them watching it, `say(session,
- * id, asked)` sends their message, and `invite(session, id)` makes an
- * invitation to it, with no label, as the use cases do.
- * `invitationUrl(key)` is the link an invitation's key is sent in. `draft(session,
+ * id, asked)` sends their message, and `linkToShare(session, id)` gives its
+ * link to share, making an invitation, with no label, only if it has none,
+ * as the use cases do. `draft(session,
  * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
-export function build({ owns, watch, say, invite, invitationUrl, draft, origin, repeat = every }) {
+export function build({ owns, watch, say, linkToShare, draft, origin, repeat = every }) {
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
@@ -121,12 +122,13 @@ export function build({ owns, watch, say, invite, invitationUrl, draft, origin, 
     }
 
     // Whatever's sent with it is ignored: the Share button asks for no
-    // label or end, which the account's form to invite people can give.
+    // label, which the account's form to invite people can give. A POST, as
+    // it makes an invitation if the prototype has no link to share.
     if (rest === 'invitations') {
       request.resume()
-      const result = invite(session, id)
+      const result = linkToShare(session, id)
       if (result.notFound) return NO_SUCH
-      return json(201, { url: invitationUrl(result.key), invitation: result.invitation })
+      return json(result.made ? 201 : 200, { url: result.invitation.url, invitation: result.invitation })
     }
 
     if (rest === 'messages') {

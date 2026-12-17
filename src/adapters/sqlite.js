@@ -1,7 +1,8 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, marked if deleted, each one's draft, invitations, and the hashes of sign-in links and sessions, in one
- * SQLite file, with node:sqlite.
+ * each, marked if deleted, each one's draft, invitations, with their keys,
+ * and the hashes of sign-in links and sessions, in one SQLite file, with
+ * node:sqlite.
  *
  * node:sqlite doesn't obey Node's permission model: it can open or create a
  * file anywhere. So it's kept to its one file here instead. The path comes
@@ -102,11 +103,16 @@ export const MIGRATIONS = [
     body TEXT NOT NULL,
     changed_at TEXT NOT NULL
   );`,
+  // An invitation's key, so its link can be shown again: it's the
+  // prototype's link to share, not a secret given once, as David decided on
+  // 17 December 2026. It's still found by its hash. One made before has no
+  // key, only its hash, so its link can't be shown.
+  'ALTER TABLE invitations ADD COLUMN key TEXT;',
 ]
 
-/** An invitation's columns, as the use cases name them. Never its hash. */
+/** An invitation's columns, as the use cases name them, with its key, if it was kept. Never its hash. */
 const INVITATION = `
-  SELECT id, prototype, label, ends_at AS endsAt, created_at AS createdAt, withdrawn_at AS withdrawnAt
+  SELECT id, prototype, key, label, ends_at AS endsAt, created_at AS createdAt, withdrawn_at AS withdrawnAt
   FROM invitations`
 
 /** Opens the store in the file at `path`, making or updating its tables. */
@@ -172,7 +178,7 @@ export function openStore(path) {
         AND versions.number = (SELECT MAX(number) FROM versions WHERE prototype = prototypes.id)
       ORDER BY versions.saved_at DESC, prototypes.id`),
     latestTitle: db.prepare('SELECT title FROM versions WHERE prototype = ? ORDER BY number DESC LIMIT 1'),
-    addInvitation: db.prepare('INSERT INTO invitations (id, prototype, hash, label, created_at) VALUES (?, ?, ?, ?, ?)'),
+    addInvitation: db.prepare('INSERT INTO invitations (id, prototype, key, hash, label, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
     invitation: db.prepare(`${INVITATION} WHERE id = ?`),
     invitationByHash: db.prepare(`${INVITATION} WHERE hash = ?`),
     invitationsTo: db.prepare(`${INVITATION} WHERE prototype = ? ORDER BY created_at DESC, id`),
@@ -244,9 +250,11 @@ export function openStore(path) {
     allPrototypes: () => statements.allPrototypes.all().map(row),
     /** The title of a prototype's latest version, without reading its body. */
     latestTitle: id => statements.latestTitle.get(id)?.title,
-    addInvitation: ({ id, prototype, hash, label, createdAt }) => { statements.addInvitation.run(id, prototype, hash, label, createdAt) },
+    /** Adds an invitation, with its key, and its key's hash, which it's found by. */
+    addInvitation: ({ id, prototype, key, hash, label, createdAt }) => { statements.addInvitation.run(id, prototype, key, hash, label, createdAt) },
     invitation: id => row(statements.invitation.get(id)),
     invitationByHash: hash => row(statements.invitationByHash.get(hash)),
+    /** A prototype's invitations, newest first. */
     invitationsTo: prototype => statements.invitationsTo.all(prototype).map(row),
     withdrawInvitation: (id, at) => { statements.withdrawInvitation.run(at, id) },
     addLink: ({ hash, email, createdAt, expiresAt }) => { statements.addLink.run(hash, email, createdAt, expiresAt) },

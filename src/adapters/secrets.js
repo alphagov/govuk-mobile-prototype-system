@@ -5,7 +5,9 @@
  * over 255 random bits, so a fast hash is
  * enough to keep it by: there's nothing to guess, and nothing a slow hash
  * would protect. Each is looked up by its hash, so the time a lookup takes
- * says nothing about it.
+ * says nothing about it. An invitation's key is kept too, since 17 December
+ * 2026, so its link can be shown again, as it's the prototype's link, not a
+ * secret: it's still found by its hash.
  */
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -31,7 +33,7 @@ export function newPrototypeId() {
   return 'p' + base32(20)
 }
 
-/** A new invitation's key, the secret in its link: `k` and 52 characters of base 32, 260 random bits. */
+/** A new invitation's key, in its link: `k` and 52 characters of base 32, 260 random bits. */
 export function newInvitationKey() {
   return 'k' + base32(52)
 }

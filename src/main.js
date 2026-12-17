@@ -49,7 +49,7 @@ import { edits } from './adapters/edits.js'
 import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
 import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
-import { invite, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
+import { invite, linkToShare, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
@@ -77,8 +77,11 @@ const check = prototype => {
   return errors.length > 0 ? errors : checkTables(prototype, bank, validateTable)
 }
 
+// The link an invitation's key is in: the prototype's link to share.
+const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
+
 const ports = {
-  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, newToken, newTokenId, hash, now,
+  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, newToken, newTokenId, hash, now,
   newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
   // The Build pages open on each prototype, and what's said on them, in
   // memory: so one server task.
@@ -93,9 +96,6 @@ ports.conversations = conversations({ onChange: (id, agent) => ports.watching.te
 // viewer's page, the prototype it loads, and the Build page.
 const designerFor = session => designerForSession(session, ports)
 const owns = (session, id) => mayOpenPrototype(designerFor(session), id, store)
-
-// The link an invitation's key is sent in.
-const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
 // What an agent can do, with a token: through the API, and as the MCP
 // server's tools, the same use cases.
@@ -117,7 +117,7 @@ const agentUseCases = {
   hearUnread: (designer, id, wait, signal) => hearUnread(designer, id, wait, signal, ports),
   worked: (designer, id) => worked(designer, id, ports),
 }
-const handleApi = api({ ...agentUseCases, invitationUrl })
+const handleApi = api(agentUseCases)
 const handleMcp = mcp({ ...agentUseCases, origin: () => origin() })
 // The site's shell for the account's pages, and the one for a designer's
 // prototypes, under /account/prototypes/, whose navigation marks Prototypes.
@@ -148,7 +148,6 @@ const handleAccount = account({
   prototypePages: prototypePages({
     shell: prototypesShell,
     accountShell: shell,
-    invitationUrl,
     readInvitationForm,
     templates: startingPoints,
     agentLink: (token, id) => linkFor(token, origin(), id),
@@ -174,8 +173,7 @@ const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: (session, id, asked) => say(designerFor(session), id, asked, ports),
-  invite: (session, id) => invite(designerFor(session), id, {}, ports),
-  invitationUrl,
+  linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
   draft: (session, id) => draftFor(designerFor(session), id, ports).found?.body,
   origin: () => origin(),
 })

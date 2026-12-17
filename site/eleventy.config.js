@@ -55,14 +55,16 @@ export default async function (eleventyConfig) {
   eleventyConfig.ignores.add('site/agents.md')
   eleventyConfig.addPassthroughCopy({ 'site/agents.md': 'agents.md' })
   eleventyConfig.addPassthroughCopy({ 'site/robots.txt': 'robots.txt' })
-  // The button to copy a new link for an agent, on the page that shows it.
-  // A file, as the site's policy allows no script inline.
+  // The buttons to copy a link, for an agent or to a prototype, on the pages
+  // that show them. A file, as the site's policy allows no script inline.
   eleventyConfig.addPassthroughCopy({ 'site/assets/copy-link.js': 'assets/copy-link.js' })
   // What says the page that shows it is waiting for the agent to connect,
   // and goes to the Build page when it does.
   eleventyConfig.addPassthroughCopy({ 'site/assets/wait-for-agent.js': 'assets/wait-for-agent.js', 'site/assets/wait-for-agent.css': 'assets/wait-for-agent.css' })
   // What gives the links beside each prototype, in a designer's list of them, room on one line.
   eleventyConfig.addPassthroughCopy({ 'site/assets/prototype-list.css': 'assets/prototype-list.css' })
+  // What joins each invitation's link to its row, on a prototype's page.
+  eleventyConfig.addPassthroughCopy({ 'site/assets/invitations.css': 'assets/invitations.css' })
   // The skills agents build prototypes with, as written, at /skills/.
   eleventyConfig.addPassthroughCopy({ skills: 'skills' })
   // The home screen icons, which tools/icons.js draws.
