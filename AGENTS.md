@@ -78,7 +78,10 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
   `src/`, `tools/` and `data/`, and write only `data/`. Widening any of them
   is a decision for the owner. A test checks the flags. David widened it to
   read `viewer/` on 10 December 2026, when the viewer app moved here: it
-  replaces reading the same files from the schema's package.
+  replaces reading the same files from the schema's package. Shaun widened
+  it to read and write `data/` on 18 December 2026, to move to Node
+  26.15.1, which fixes a critical security flaw: see below. It's for David
+  to review.
 - **`node:sqlite` obeys the permission model**, since Node 26.15.1, so the
   server, the token tool and the backup may read and write `data/`, where
   the store is, and nowhere else. Before, it could open or create a file
