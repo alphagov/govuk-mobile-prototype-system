@@ -1,11 +1,11 @@
-# The server, as an image to host anywhere: Node 26, with no npm package at
+# The server, as an image to host anywhere: Node 26.15.1, with no npm package at
 # runtime but the two libraries. Its store is the volume at /app/data, which
 # the host keeps, and backs up with npm run backup.
 #
 # Two stages: the first builds the site, with Eleventy, which the second
 # doesn't have. No package's install script runs in either.
 
-FROM docker.io/library/node:26-alpine AS site
+FROM docker.io/library/node:26.15.1-alpine AS site
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --ignore-scripts
@@ -14,7 +14,7 @@ COPY templates templates
 COPY skills skills
 RUN npm run build
 
-FROM docker.io/library/node:26-alpine
+FROM docker.io/library/node:26.15.1-alpine
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
