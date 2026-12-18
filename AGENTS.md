@@ -64,18 +64,28 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 - **No npm package at runtime.** Node's own modules, and the two libraries.
 - **No package's install script runs.** `.npmrc` sets `ignore-scripts`, so
   `npm install` and `npm ci` skip them, here and in CI.
+- **Node is one exact release, the same everywhere**: `.nvmrc`, both of the
+  `Dockerfile`'s images, and `engines`, which a test holds together. A
+  floating `26` would leave the release deployed to whenever the image was
+  last built. It's never older than 26.15.1, as every 26.x before it can be
+  made to run an attacker's code by malformed JSON (CVE-2026-143945), and
+  the server parses whatever agents send. Move it with each security
+  release: nothing moves it for us.
 - **The server runs under `--permission`**: `npm run serve` lets it read
-  only `src/`, the built site, `templates/`, `viewer/` and the two libraries' packages, write nothing, and use
-  the network, which is why it
-  needs Node 26. Widening it is a decision for the owner. A test checks the
-  flags. David widened it to read `viewer/` on 10 December 2026, when the
-  viewer app moved here: it replaces reading the same files from the
-  schema's package.
-- **`node:sqlite` doesn't obey the permission model.** It can open or create
-  a file anywhere, so the store holds itself to its one file in `data/`: its
-  path is only ever a plain name there, `ATTACH` is refused, defensive mode is
-  on, and SQL never contains what a request sent, only parameters. Tests
-  check each of these.
+  only `src/`, the built site, `templates/`, `viewer/`, the two libraries'
+  packages and `data/`, write only `data/`, and use the network, which is
+  why it needs Node 26. `npm run token` and `npm run backup` may read only
+  `src/`, `tools/` and `data/`, and write only `data/`. Widening any of them
+  is a decision for the owner. A test checks the flags. David widened it to
+  read `viewer/` on 10 December 2026, when the viewer app moved here: it
+  replaces reading the same files from the schema's package.
+- **`node:sqlite` obeys the permission model**, since Node 26.15.1, so the
+  server, the token tool and the backup may read and write `data/`, where
+  the store is, and nowhere else. Before, it could open or create a file
+  anywhere. The store still holds itself to its one file there: its path is
+  only ever a plain name, `ATTACH` is refused, defensive mode is on, and SQL
+  never contains what a request sent, only parameters. Tests check each of
+  these.
 
 ## Layout
 
@@ -104,7 +114,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are drawn (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
-| `Dockerfile` | The server as an image: Node 26, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
+| `Dockerfile` | The server as an image: Node, at the release `.nvmrc` names, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
 | `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
 | `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
@@ -678,7 +688,7 @@ What carries over from the schema repo, where each was decided:
 
 ## Commands
 
-With Node 26, as `.nvmrc` says: `nvm use`.
+With Node 26.15.1, as `.nvmrc` says: `nvm use`.
 
 ```
 npm install  # install scripts never run

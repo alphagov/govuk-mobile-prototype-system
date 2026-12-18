@@ -1,5 +1,5 @@
-// The store is kept to its one file. node:sqlite doesn't obey Node's
-// permission model, so these are what hold it there.
+// The store is kept to its one file. Node's permission model keeps
+// node:sqlite to data/, and these are what hold it to the one file there.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'

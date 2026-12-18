@@ -4,8 +4,8 @@
  * and the hashes of sign-in links and sessions, in one SQLite file, with
  * node:sqlite.
  *
- * node:sqlite doesn't obey Node's permission model: it can open or create a
- * file anywhere. So it's kept to its one file here instead. The path comes
+ * node:sqlite obeys Node's permission model since Node 26.15.1, which lets it
+ * reach only `data/`. It's kept to its one file there too. The path comes
  * only from the composition root; `ATTACH` is refused, so SQL can't open
  * another; defensive mode refuses SQL that could corrupt the file; and no SQL
  * is ever made from what a request sends, only given it as parameters.
