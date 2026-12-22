@@ -71,6 +71,62 @@ test('replaces only text that\'s there exactly once', () => {
   assert.deepEqual(replaceOnce('aaa', 'aa', 'b'), { errors: ['old is in the draft 2 times. Make it longer, with more of the text around it, so it\'s there once'] })
 })
 
+test('finds what a simple search does, in many small random texts', () => {
+  // The same texts each time: a small generator, from a fixed seed.
+  let seed = 1
+  const random = below => {
+    seed = (seed * 48271) % 2147483647
+    return seed % below
+  }
+  const some = (letters, length) => Array.from({ length }, () => letters[random(letters.length)]).join('')
+  // Few letters, so matches are common, and overlap. '\u{1F600}' and
+  // '\u{1F601}' are each two characters to JavaScript, and share the first.
+  // 'a' and 'š' are U+0061 and U+0161, the same but for their first byte.
+  const alphabets = [['a', 'b'], ['a', 'b', '\n'], ['a', 'š'], ['語', '\u{1F600}', '\u{1F601}']]
+  const seen = { none: 0, once: 0, more: 0 }
+  for (let round = 0; round < 20_000; round++) {
+    const letters = alphabets[round % alphabets.length]
+    const text = some(letters, random(25))
+    const old = some(letters, 1 + random(6))
+    const places = []
+    for (let at = text.indexOf(old); at !== -1; at = text.indexOf(old, at + 1)) places.push(at)
+    const result = replaceOnce(text, old, 'new')
+    const inputs = `text ${JSON.stringify(text)}, old ${JSON.stringify(old)}`
+    if (places.length === 1) {
+      seen.once++
+      assert.equal(result.text, `${text.slice(0, places[0])}new${text.slice(places[0] + old.length)}`, inputs)
+    } else {
+      seen[places.length === 0 ? 'none' : 'more']++
+      assert.match(result.errors?.[0] ?? 'replaced', places.length === 0 ? /^old isn't in the draft\./ : new RegExp(`^old is in the draft ${places.length} times\\.`), inputs)
+    }
+  }
+  assert.ok(Math.min(...Object.values(seen)) > 1000, `each is tried often: ${JSON.stringify(seen)}`)
+})
+
+test('finds text quickly in the biggest draft, however repetitive', () => {
+  const HALF = 30_000
+  const a = 'a'.repeat(MAX_BYTES)
+  const long = 'a'.repeat(HALF)
+  const missing = /^old isn't in the draft\./
+  const cases = [
+    ['a different letter in the middle', a, `${long}b${long}`, missing],
+    ['a different letter at the start', a, `b${long}${long}`, missing],
+    ['a different letter at the end', a, `${long}${long}b`, missing],
+    ['all one letter', a, `${long}${long}`, new RegExp(`^old is in the draft ${MAX_BYTES - 2 * HALF + 1} times\\.`)],
+    ['one letter alone', a, 'a', new RegExp(`^old is in the draft ${MAX_BYTES} times\\.`)],
+    ['near misses, one after another', `${long}c`.repeat(Math.floor(MAX_BYTES / (HALF + 1))), `${long}b`, missing],
+    ['near misses that repeat in pairs', 'ab'.repeat(MAX_BYTES / 2), `${'ab'.repeat(HALF)}b`, missing],
+  ]
+  for (const [name, text, old, expected] of cases) {
+    const started = performance.now()
+    const { errors } = replaceOnce(text, old, 'x')
+    const took = performance.now() - started
+    assert.match(errors[0], expected, name)
+    // It takes well under a tenth of this.
+    assert.ok(took < 2000, `${name}: took ${Math.round(took)}ms`)
+  }
+})
+
 test('reads a replacement, refusing anything else', () => {
   assert.deepEqual(readReplace({ old: 'a', new: '' }), { old: 'a', new: '' })
   assert.match(readReplace([]).errors[0], /^Send a JSON object, such as \{ "old": /)

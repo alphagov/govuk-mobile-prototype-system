@@ -89,10 +89,8 @@ export function readReplace(asked) {
  * that now hold the replacement, or `{ errors }`.
  */
 export function replaceOnce(text, old, replacement) {
-  const at = text.indexOf(old)
-  if (at === -1) return { errors: ['old isn\'t in the draft. View the draft again, and copy the text exactly, with its spaces and line breaks'] }
-  let times = 1
-  for (let next = text.indexOf(old, at + 1); next !== -1; next = text.indexOf(old, next + 1)) times++
+  const { at, times } = find(text, old)
+  if (times === 0) return { errors: ['old isn\'t in the draft. View the draft again, and copy the text exactly, with its spaces and line breaks'] }
   if (times > 1) return { errors: [`old is in the draft ${times} times. Make it longer, with more of the text around it, so it's there once`] }
   const from = lineAt(text, at)
   return {
@@ -146,6 +144,46 @@ export function tooManyEdits(times, now) {
 
 /** What to say when too many edits have been made. */
 export const SLOW_DOWN = `This draft has been changed ${EDITS_A_MINUTE} times in the last minute. Wait a moment, then send it again`
+
+/**
+ * Where `old`, which is never empty, is first in `text`, and how many times
+ * it's there, counting ones that overlap: `{ at, times }`, `at` being -1 if
+ * it isn't.
+ *
+ * This is the Knuth-Morris-Pratt algorithm. It reads `text` once, never
+ * going back, keeping `matched`: how many characters of `old`, from its
+ * start, the text just read ends with. When the next character doesn't fit,
+ * that text may still end with a shorter start of `old`, and `shorter`,
+ * worked out first from `old` alone, says how long that is. So it carries on
+ * from there, rather than reading any of `text` again.
+ *
+ * `indexOf` isn't used, as in very repetitive text it can compare most of
+ * `old` again at each position. This takes time in proportion to the length
+ * of `text` and `old`, whatever they are.
+ */
+function find(text, old) {
+  // For the first i + 1 characters of old: the length of the longest start
+  // of old that they also end with, other than all of them.
+  const shorter = new Int32Array(old.length)
+  for (let i = 1, matched = 0; i < old.length; i++) {
+    while (matched > 0 && old.charCodeAt(i) !== old.charCodeAt(matched)) matched = shorter[matched - 1]
+    if (old.charCodeAt(i) === old.charCodeAt(matched)) matched++
+    shorter[i] = matched
+  }
+
+  let at = -1
+  let times = 0
+  for (let i = 0, matched = 0; i < text.length; i++) {
+    while (matched > 0 && text.charCodeAt(i) !== old.charCodeAt(matched)) matched = shorter[matched - 1]
+    if (text.charCodeAt(i) === old.charCodeAt(matched)) matched++
+    if (matched === old.length) {
+      if (times === 0) at = i - old.length + 1
+      times++
+      matched = shorter[matched - 1] // The next match may overlap this one.
+    }
+  }
+  return { at, times }
+}
 
 /** The line `at`, a position in `text`, is on, counted from 1. */
 function lineAt(text, at) {
