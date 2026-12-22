@@ -85,8 +85,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 - **`node:sqlite` obeys the permission model**, since Node 26.15.1, so the
   server, the token tool and the backup may read and write `data/`, where
   the store is, and nowhere else. Before, it could open or create a file
-  anywhere. The store still holds itself to its one file there: its path is
-  only ever a plain name, `ATTACH` is refused, defensive mode is on, and SQL
+  anywhere. The store still holds itself to its one file there, and the
+  copies made of it: each path is only ever a plain name, `ATTACH` is refused, defensive mode is on, and SQL
   never contains what a request sent, only parameters. Tests check each of
   these.
 
@@ -95,8 +95,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
-| `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there |
+| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; when the nightly copy of the store is due; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
+| `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there; making the nightly copy of the store, one at a time, and logging how it went |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`, and the page where they make and withdraw their agents' links, `/account/agents`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
@@ -110,15 +110,16 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
+| `src/adapters/nightly-files.js` | The nightly copy's files, in `data/`: made as `part-nightly.db`, checked, and only then renamed over `nightly.db` |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
 | `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are drawn (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
-| `tools/backup.js` | Copies the store, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs |
+| `tools/backup.js` | Copies the store by hand, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs. Never to `nightly.db`, which is the server's. Run only on the server's own machine: see "Hosting" |
 | `Dockerfile` | The server as an image: Node, at the release `.nvmrc` names, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
-| `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, the nightly backup, and `deploy.sh`, which the Deploy workflow runs |
+| `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, AWS Backup's daily copy of it, and `deploy.sh`, which the Deploy workflow runs |
 | `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. `/templates.json` is drawn from `templates/`. Its navigation is Get started, Prototypes and Your account; the instructions for agents and the page on adding a prototype to a phone's home screen are linked from the footer, as David decided on 16 December 2026. On 17 December he replaced Templates with Prototypes, a designer's own: the templates page went, and `/templates/` goes to `/account/prototypes/`, with a `303`. The navigation marks the one item with the longest address a page's starts with, a filter in `site/eleventy.config.js` that replaces the GOV.UK plugin's, which would mark Your account on a prototype's pages too. `tests/site.test.js` holds all of it |
@@ -130,6 +131,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/assets/viewer.scss` | GOV.UK Frontend for the viewer's page, built by Eleventy to `/assets/viewer.css`: only the components the viewer uses, no global styles, in a cascade layer under the viewer's own. See "The viewer", below |
 | `site/assets/invitations.css` | On a prototype's page, what joins each live invitation's row to the row under it, with its link and the button to withdraw it |
 | `site/assets/prototype-list.css` | On a designer's list of their prototypes, what gives the three links beside each prototype room on one line, as GOV.UK's summary list gives its actions a fifth of the row |
+| `docs/restore.md` | How to restore the store, from `nightly.db` or from AWS Backup, first as a rehearsal, and what of it hasn't been tried |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
 | `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Began as copies of the schema repo's. Each stops its browser if it doesn't start |
@@ -724,6 +726,9 @@ npm run icons  # draws the home screen icons again, after changing tools/icons.j
 npm run backup -- [name]  # copies the store to data/<name>, while it runs
 ```
 
+Run `npm run token` and `npm run backup` only on the server's own machine:
+hosted, inside its running task. See "Hosting", below.
+
 `PORT` and `HOST` change where it listens. It listens only on this machine
 unless `HOST` says otherwise. `STORE` names the store's file in `data/`,
 `system.db` unless it says otherwise. `ORIGIN` is the address people reach
@@ -744,12 +749,16 @@ says otherwise.
 
 The `Dockerfile` makes an image of the server. Whatever runs it needs to:
 
-- **keep `/app/data`**, the volume the store is in, and copy `npm run backup`'s
-  copies somewhere else, on a schedule;
+- **keep `/app/data`**, the volume the store is in, and copy it somewhere
+  else each day, after 01:17 in London, when the server copies the store to
+  `nightly.db` there;
+- **run one server, and open the store nowhere else**: see "The store is only
+  ever opened on the server's own machine", below;
 - **ask `/health`** whether it's working: `200` if it and its store answer,
   `503` if the store doesn't;
 - **stop it with a signal, `SIGTERM`**: it finishes requests under way, closes
-  the store, and exits with `0`, within ten seconds;
+  the store, and exits with `0`, within ten seconds. A nightly copy under way
+  is given up, and made when a server next starts;
 - **set `ORIGIN`** to the address people reach it at, over HTTPS, as
   invitation and sign-in links start with it, and forms must come from it;
 - **give it `NOTIFY_API_KEY` as a secret**, and `NOTIFY_TEMPLATE_ID`, to
@@ -784,9 +793,32 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   task stops before the new one starts, so each deploy is a short outage,
   and ends every conversation. Don't run more than one without moving the
   store off SQLite, and who's watching and conversations out of memory.
-- **The store is on EFS**, at `/app/data`. Every night a task of its own runs
-  `npm run backup -- nightly.db`, and AWS Backup keeps a daily copy of the
-  whole file system for 35 days.
+- **The store is on EFS**, at `/app/data`. The server copies it there each
+  night, to `nightly.db`, and AWS Backup keeps a daily copy of the whole file
+  system for 35 days. To restore it, see [docs/restore.md](docs/restore.md).
+- **The store is only ever opened on the server's own machine.** It uses
+  SQLite's write-ahead log, which [needs every process that has it open to be
+  on one machine](https://sqlite.org/wal.html), and EFS can be mounted on
+  any. So nothing in `infra/` starts a second task, which a test checks. Run
+  `npm run token` and `npm run backup` inside the running task, with ECS Exec,
+  never in a task of their own.
+- **The server makes the nightly copy itself**, through its own open store,
+  at 01:17 in London (`src/domain/nightly-copy.js`), and as soon as it starts
+  if one was missed. It's made under another name, checked, and only then
+  renamed over the last, so there's always a good one. One that fails is
+  logged, as `Couldn't make the nightly copy`, and tried again in an hour:
+  nothing else tells anyone. It never stops the server, or fails `/health`.
+  One that works is logged as `Made the nightly copy`.
+- **The check of a copy mustn't hold up the server.** SQLite's integrity
+  check runs in one go on the main thread, for longer the bigger the store,
+  and a thread or process of its own would need the `--permission` flags
+  widened. So the small tables have SQLite's check, and the two that hold
+  whole prototypes, `versions` and `drafts`, are read through, every row, 10
+  milliseconds at a time (`checkCopy`, in `src/adapters/sqlite.js`). A new
+  table with a `body` must be read that way too, which a test checks. That
+  finds a page that's missing or spoilt, but not everything SQLite's check
+  of those two would, such as rows out of order: `docs/restore.md` runs
+  SQLite's own in full, before a copy is used.
 - **Nothing logs addresses.** The load balancer's access logs are off.
 - **The Notify API key is in Parameter Store**, a SecureString named
   `/govuk-mobile-prototype-system/notify-api-key`, made by hand. Terraform
@@ -862,8 +894,9 @@ gds aws once-training-sandbox-admin -- terraform plan -var image_tag=<the tag de
 `gds aws once-training-sandbox-admin -- terraform apply`. The deploy role
 can't change it.
 
-CI builds it on every pull request. `tests/hosting.test.js` checks the health check, the clean stop and
-the backup, against the server as `npm run serve` runs it.
+CI builds it on every pull request. `tests/hosting.test.js` checks the
+health check, the clean stop, the nightly copy and the backup by hand,
+against the server as `npm run serve` runs it.
 
 ## Security
 

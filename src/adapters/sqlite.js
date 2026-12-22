@@ -11,6 +11,7 @@
  * is ever made from what a request sends, only given it as parameters.
  */
 import { DatabaseSync, backup } from 'node:sqlite'
+import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 /**
@@ -109,6 +110,13 @@ export const MIGRATIONS = [
   // key, only its hash, so its link can't be shown.
   'ALTER TABLE invitations ADD COLUMN key TEXT;',
 ]
+
+/**
+ * How many pages a backup copies at a step, of 4KB each. A query waits for
+ * the step under way, so it's fewer than SQLite's usual 100, for a slow disk
+ * such as a network's. More steps take longer, which matters less.
+ */
+const BACKUP_PAGES = 10
 
 /** An invitation's columns, as the use cases name them, with its key, if it was kept. Never its hash. */
 const INVITATION = `
@@ -280,9 +288,70 @@ export function openStore(path) {
     /**
      * Copies the store, as it is at one moment, to another file, with SQLite's
      * own backup, which is safe while the server is saving: `path` is from
-     * storePath, never from a request.
+     * storePath, never from a request. It's made off the main thread, a few
+     * pages at a time, but a query waits for the step under way. `signal`
+     * gives it up between steps, leaving the file part made. Returns how many
+     * pages it copied.
      */
-    backupTo: path => backup(db, path),
+    backupTo: (path, { signal } = {}) => backup(db, path, { rate: BACKUP_PAGES, progress: () => signal?.throwIfAborted() }),
     close: () => db.close(),
+  }
+}
+
+/**
+ * How to read the whole of each table that holds whole prototypes, so nearly
+ * all of the store: each row's body, and what's kept after it.
+ */
+export const SLICED = {
+  versions: 'SELECT length(body) + length(saved_at) FROM versions NOT INDEXED',
+  drafts: 'SELECT length(body) + length(changed_at) FROM drafts NOT INDEXED',
+}
+
+/** The longest the check of a copy holds up the server at once, but for one row, in milliseconds. */
+const SLICE_MS = 10
+
+/**
+ * Checks a copy of the store is whole, and throws if it isn't. It only reads
+ * it: it's never migrated, nor its journal mode changed. SQLite may leave
+ * files beside it, `-wal` and `-shm`, with nothing in them.
+ *
+ * SQLite's integrity check runs on the main thread, in one go, and takes
+ * longer the bigger the store: too long, for a big one, for a server that's
+ * answering requests, and a thread or process of its own would need more
+ * permissions. So each table is checked by itself, and those in SLICED,
+ * which are nearly all of it, aren't given to it. Every row of theirs is
+ * read instead, which fails on a page that's missing or spoilt, a slice at a
+ * time, resting as long between slices, and their index is checked to have
+ * as many rows. `signal` stops it at the next rest.
+ */
+export async function checkCopy(path, { signal, sliceMs = SLICE_MS } = {}) {
+  const rest = () => setTimeout(sliceMs, undefined, { signal })
+  const db = new DatabaseSync(path, { readOnly: true, defensive: true, limits: { attach: 0 } })
+  try {
+    // An empty file is a sound database, with nothing in it.
+    const { user_version: version } = db.prepare('PRAGMA user_version').get()
+    if (version !== MIGRATIONS.length) throw new Error(`the copy isn't whole: it's of version ${version}, not ${MIGRATIONS.length}`)
+
+    const integrity = db.prepare('SELECT integrity_check AS result FROM pragma_integrity_check(?)')
+    for (const { name } of db.prepare(`SELECT name FROM sqlite_schema WHERE type = 'table'`).all()) {
+      await rest()
+      if (!SLICED[name]) {
+        const { result } = integrity.get(name)
+        if (result !== 'ok') throw new Error(`the copy isn't whole: SQLite's check of ${name} failed`)
+        continue
+      }
+      let rows = 0
+      let started = performance.now()
+      for (const _ of db.prepare(SLICED[name]).iterate()) {
+        rows++
+        if (performance.now() - started < sliceMs) continue
+        await rest()
+        started = performance.now()
+      }
+      const { indexed } = db.prepare(`SELECT COUNT(*) AS indexed FROM ${name} INDEXED BY sqlite_autoindex_${name}_1`).get()
+      if (indexed !== rows) throw new Error(`the copy isn't whole: ${name} has ${rows} rows, and its index ${indexed}`)
+    }
+  } finally {
+    db.close()
   }
 }

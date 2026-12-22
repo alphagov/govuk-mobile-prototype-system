@@ -13,9 +13,15 @@ export function testStore() {
   return `test-${randomBytes(6).toString('hex')}.db`
 }
 
-/** Removes a store's files. */
+/** What a server on a store of this name calls its nightly copy, and one part made. */
+export const nightlyOf = name => `nightly-${name}`
+export const partOf = name => `part-${nightlyOf(name)}`
+
+/** Removes a store's files, and its nightly copy's, which every server started on it makes. */
 export function removeStore(name) {
-  for (const suffix of ['', '-wal', '-shm']) rmSync(`${ROOT}data/${name}${suffix}`, { force: true })
+  for (const file of [name, nightlyOf(name), partOf(name)]) {
+    for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(`${ROOT}data/${file}${suffix}`, { force: true })
+  }
 }
 
 /**
