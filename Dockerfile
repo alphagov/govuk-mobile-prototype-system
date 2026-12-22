@@ -1,6 +1,8 @@
 # The server, as an image to host anywhere: Node 26.15.1, with no npm package at
 # runtime but the two libraries. Its store is the volume at /app/data, which
-# the host keeps, and backs up with npm run backup.
+# the host keeps. The server copies the store there each night, to nightly.db,
+# for the host to keep a copy of somewhere else. Only one container may ever
+# have the store open.
 #
 # Two stages: the first builds the site, with Eleventy, which the second
 # doesn't have. No package's install script runs in either.

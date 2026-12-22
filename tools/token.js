@@ -10,6 +10,11 @@
 // Nothing after a # is ever sent to a site, so it isn't logged on the way.
 // It's shown once, and only the token's hash is kept. STORE names the store,
 // and ORIGIN the site's address, as for the server.
+//
+// Run it only on the server's own machine: hosted, inside the server's running
+// task, never in a task of its own. SQLite's write-ahead log needs every
+// process that has the store open to be on one machine:
+// https://sqlite.org/wal.html
 import { hash, newToken, newTokenId } from '../src/adapters/secrets.js'
 import { openStore, storePath } from '../src/adapters/sqlite.js'
 import { linkFor, makeToken, withdrawToken, withdrawTokensOf } from '../src/use-cases/designers.js'

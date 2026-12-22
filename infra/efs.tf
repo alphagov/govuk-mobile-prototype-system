@@ -1,5 +1,7 @@
 # The store: one SQLite file in /app/data, on EFS so it outlives any task.
 # The service runs a single task, so there's only ever one server writing.
+# SQLite's write-ahead log needs every process that has the store open to be on
+# one machine, so nothing else may: no other task may open it.
 
 resource "aws_efs_file_system" "data" {
   encrypted = true
@@ -36,8 +38,10 @@ resource "aws_efs_access_point" "data" {
 }
 
 # AWS Backup copies the whole file system daily, and keeps each copy for 35
-# days. That includes data/nightly.db, the consistent copy backup.tf makes
-# first.
+# days. That includes nightly.db, the consistent copy of the store the server
+# makes itself, at 01:17 each night. Restore from that, not from the store's own
+# file, which may have been copied part way through a change: see
+# docs/restore.md.
 resource "aws_efs_backup_policy" "data" {
   file_system_id = aws_efs_file_system.data.id
 

@@ -4,10 +4,9 @@
  *
  * `npm start` runs it under Node's permission model, allowed to read only
  * `src/`, the built site in `_site/`, `templates/`, the viewer app in
- * `viewer/`, and the schema's and component library's packages, to
- * write nothing, and to use the network. SQLite isn't
- * held by the permission model, so the store keeps itself to its one file in
- * `data/`: see src/adapters/sqlite.js.
+ * `viewer/`, the schema's and component library's packages, and `data/`, to
+ * write only `data/`, and to use the network. The store is there, and its
+ * nightly copy: see src/adapters/sqlite.js.
  *
  * PORT is the port to listen on, 8002 if not set, and 0 for any free one.
  * HOST is the address to listen on, 127.0.0.1 if not set, so it's reachable
@@ -38,6 +37,7 @@ import { SERVER_NAME, mcp } from './adapters/mcp.js'
 import { build } from './adapters/build.js'
 import { guests, isDesigners } from './adapters/guests.js'
 import { server } from './adapters/http.js'
+import { nightlyFiles } from './adapters/nightly-files.js'
 import { notify } from './adapters/notify.js'
 import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret, newToken, newTokenId } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
@@ -50,6 +50,7 @@ import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDra
 import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, linkToShare, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
+import { nightlyCopy } from './use-cases/nightly-copy.js'
 import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
@@ -63,8 +64,11 @@ const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || 'dsit.gov.uk').spli
 const admins = (process.env.ADMINS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
 const sendLink = linkSender()
 
-const store = openStore(storePath(process.env.STORE ?? 'system.db'))
+const storeName = process.env.STORE ?? 'system.db'
+const store = openStore(storePath(storeName))
 const now = () => new Date().toISOString()
+// The store's nightly copy, which this server makes itself.
+const nightly = nightlyCopy({ files: nightlyFiles(store, storeName), now, log: line => console.log(line), logError: line => console.error(line) })
 
 // The schema's own checks, exactly as its viewer makes them, from the
 // schema's files and the bank's tables in its package.
@@ -267,12 +271,17 @@ const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address(
 const listening = server(handle).listen(port, host, () => {
   const { port } = listening.address()
   console.log(`Listening on http://${host}:${port}/`)
+  // Whether a copy is due is asked each minute, and now, in case one was
+  // missed while no server was running.
+  nightly.check()
+  setInterval(nightly.check, 60_000)
 })
 
 // Asked to stop, as a host does before replacing it: stop taking requests,
-// finish those under way, then close the store, so its file is whole, and
-// stop cleanly. Each save is one statement, made at once, so none is ever
-// half made. Ten seconds is the most it waits for a slow request.
+// finish those under way, give up any nightly copy being made, then close
+// the store, so its file is whole, and stop cleanly. Each save is one
+// statement, made at once, so none is ever half made. Ten seconds is the most
+// it waits.
 let stopping = false
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
@@ -280,10 +289,12 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     stopping = true
     console.log(`Stopping, as asked (${signal})`)
     setTimeout(() => {
-      console.error('Stopped with requests unfinished, after 10 seconds')
+      console.error('Stopped with requests or the nightly copy unfinished, after 10 seconds')
       process.exit(1)
     }, 10_000).unref()
-    listening.close(() => {
+    const copyStopped = nightly.stop()
+    listening.close(async () => {
+      await copyStopped
       store.close()
       process.exit(0)
     })

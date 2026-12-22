@@ -32,6 +32,21 @@ test('keeps the store\'s volume at /app/data', () => {
   assert.match(ecs, /data_dir\s*=\s*"\/app\/data"/)
 })
 
+test('only the server\'s own task opens the store: nothing in infra/ starts another', () => {
+  // SQLite's WAL needs every process using the store to be on one machine,
+  // and the store's volume can be mounted on any. The server makes its
+  // nightly copy itself, and AWS Backup keeps it.
+  const files = readdirSync(new URL('../infra/', import.meta.url)).filter(file => file.endsWith('.tf'))
+  assert.ok(files.includes('ecs.tf'))
+  const all = files.map(file => read(`infra/${file}`)).join('\n')
+  assert.doesNotMatch(all, /aws_scheduler_schedule|aws_cloudwatch_event|ecs:RunTask/)
+  assert.equal(all.match(/resource "aws_ecs_task_definition"/g).length, 1)
+  assert.equal(all.match(/resource "aws_ecs_service"/g).length, 1)
+  assert.match(ecs, /desired_count\s*= 1$/m)
+  assert.match(ecs, /deployment_maximum_percent\s*= 100$/m)
+  assert.match(read('infra/efs.tf'), /resource "aws_efs_backup_policy" "data" {[^}]*backup_policy {\s*status = "ENABLED"/)
+})
+
 test('never logs addresses, as invitation keys are in them', () => {
   assert.doesNotMatch(alb, /access_logs/)
 })
