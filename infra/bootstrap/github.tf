@@ -2,9 +2,10 @@
 # workflows running on the main branch of the repository can assume it.
 #
 # Its permissions are limited to the services the app's Terraform uses, in
-# var.region. Any role it creates or edits must carry the permissions boundary
-# below, which caps that role at what the running app needs, so the deploy role
-# cannot be used to create a more powerful role.
+# var.region. In DNS and ECS, they're limited to this service's own records and
+# resources, wherever AWS can. Any role it creates or edits must carry the
+# permissions boundary below, which caps that role at what the running app
+# needs, so the deploy role cannot be used to create a more powerful role.
 
 # The repository's OIDC subject uses GitHub's immutable form, with the owner's
 # and repository's numeric ids, so a renamed or recreated repository can't
@@ -18,6 +19,14 @@ variable "github_subject_prefix" {
 variable "hosted_zone_name" {
   type    = string
   default = "sandbox.training.once.service.gov.uk"
+}
+
+# The service's address, the only name the deploy role may change in the zone,
+# with its certificate's validation records. It must be infra/'s
+# var.domain_name: tests/infra.test.js checks.
+variable "domain_name" {
+  type    = string
+  default = "app-prototypes.sandbox.training.once.service.gov.uk"
 }
 
 locals {
@@ -221,11 +230,64 @@ data "aws_iam_policy_document" "github_deploy" {
   statement {
     sid = "AppServices"
     actions = [
-      "ecs:*",
       "elasticfilesystem:*",
       "elasticloadbalancing:*",
       "acm:*",
       "scheduler:*",
+    ]
+    resources = ["*"]
+
+    condition {
+      test     = local.region_scoped.test
+      variable = local.region_scoped.variable
+      values   = local.region_scoped.values
+    }
+  }
+
+  # The cluster, the service and the task definition in infra/ecs.tf: what
+  # Terraform's AWS provider calls to make, read, change, tag and delete them,
+  # and to wait for a deployment to finish. People run commands in the task
+  # with their own access, and the backup's own role starts its task, so
+  # neither is here.
+  statement {
+    sid = "EcsApp"
+    actions = [
+      "ecs:CreateCluster",
+      "ecs:DescribeClusters",
+      "ecs:UpdateCluster",
+      "ecs:DeleteCluster",
+      "ecs:CreateService",
+      "ecs:DescribeServices",
+      "ecs:UpdateService",
+      "ecs:DeleteService",
+      "ecs:ListServiceDeployments",
+      "ecs:DescribeServiceDeployments",
+      "ecs:RegisterTaskDefinition",
+      "ecs:ListTagsForResource",
+      "ecs:TagResource",
+      "ecs:UntagResource",
+    ]
+    resources = [
+      "arn:aws:ecs:${var.region}:${local.account_id}:cluster/${var.project_name}",
+      "arn:aws:ecs:${var.region}:${local.account_id}:service/${var.project_name}/${var.project_name}",
+      "arn:aws:ecs:${var.region}:${local.account_id}:service-deployment/${var.project_name}/${var.project_name}/*",
+      "arn:aws:ecs:${var.region}:${local.account_id}:task-definition/${var.project_name}:*",
+    ]
+
+    condition {
+      test     = local.region_scoped.test
+      variable = local.region_scoped.variable
+      values   = local.region_scoped.values
+    }
+  }
+
+  # On "*" as AWS can't limit these two to a resource: its service
+  # authorization reference lists no resource type for either.
+  statement {
+    sid = "EcsTaskDefinitionsAnyResource"
+    actions = [
+      "ecs:DescribeTaskDefinition",
+      "ecs:DeregisterTaskDefinition",
     ]
     resources = ["*"]
 
@@ -263,8 +325,7 @@ data "aws_iam_policy_document" "github_deploy" {
     ]
   }
 
-  # The app's address and its certificate's validation records, in the
-  # account's one zone.
+  # Reading the account's one zone, and the records in it.
   statement {
     sid = "DnsRead"
     actions = [
@@ -281,9 +342,74 @@ data "aws_iam_policy_document" "github_deploy" {
       "route53:GetHostedZone",
       "route53:ListResourceRecordSets",
       "route53:ListTagsForResource",
-      "route53:ChangeResourceRecordSets",
     ]
     resources = [data.aws_route53_zone.main.arn]
+  }
+
+  # Changing only this service's records: its address, an A record, and its
+  # certificate's validation records, CNAMEs at _<something>.<domain_name>.
+  # Route 53 gives the names in lower case, without the dot at the end.
+  #
+  # ForAllValues checks every record in a request, but is also true if the
+  # request has no such key, so each key must be there too: Null, false.
+  statement {
+    sid       = "DnsAppAddress"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [data.aws_route53_zone.main.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = [var.domain_name]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["A"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["false"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "DnsCertificateValidation"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [data.aws_route53_zone.main.arn]
+
+    condition {
+      test     = "ForAllValues:StringLike"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["_*.${var.domain_name}"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["CNAME"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["false"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["false"]
+    }
   }
 
   # --- IAM: app roles only, and only with the boundary attached ---

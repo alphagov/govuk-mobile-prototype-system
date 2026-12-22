@@ -848,10 +848,16 @@ gh workflow run deploy.yml --ref main
 ```
 
 It signs in to AWS as the `github-deploy-govuk-mobile-prototype-system` role.
-Only this repository's `main` can use it. The role can change only what this
-service uses, and any role it makes is held to a permissions boundary, so it
-can't make one more powerful than the service needs. Both are in
-`infra/bootstrap/github.tf`.
+Only this repository's `main` can use it. In DNS, it can change only this
+service's address, `domain_name`, and its certificate's validation records. In
+ECS, it's given each action Terraform needs by name, on this service's
+cluster, service and task definition, but for two AWS can't limit to a
+resource. It can't run commands in the task: people do that with their own
+access. Any role it makes is held to a permissions boundary, so it can't make
+one more powerful than the service needs. All of it is in
+`infra/bootstrap/github.tf`, and `tests/infra.test.js` holds it to this. If
+`infra/` starts to need another ECS action, or `domain_name` changes, change
+it there too, and have an admin apply it before merging.
 
 **To switch signing in on**, as was done on 10 December, in this order:
 
