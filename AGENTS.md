@@ -605,7 +605,7 @@ lists its addresses.
 
 Claude, built in to the Build page, so a designer needs no agent of their
 own. It's a trial, on the hosted site, for the few designers on a list, as
-David decided on 23 December 2026. It's switched off, by `built_in_agent` in
+David decided on 23 December 2026. It's switched on, by `built_in_agent` in
 `infra/variables.tf`: to switch it on or off, see "Hosting", below. **It has
 never talked to the real Bedrock**: take this out once it has.
 
