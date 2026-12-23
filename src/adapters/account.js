@@ -2,7 +2,8 @@
  * The pages for signing in, and a designer's account. They depend on who's
  * asking, so the server makes them, rather than Eleventy.
  *
- *   GET  /sign-in/                    asks for an email address
+ *   GET  /sign-in/                    asks for an email address, or, already signed in, goes to
+ *                                     your prototypes, at /account/prototypes/
  *   POST /sign-in/                    sends a link to it, then goes to:
  *   GET  /sign-in/check-your-email    says where it went
  *   GET  /sign-in/<secret>            the link: a page with a button to sign in
@@ -203,6 +204,8 @@ export function account({ shell, origin, available, allowedDomains, agentLink, a
     if (pathname === '/account/prototypes') return moved('/account/prototypes/')
 
     if (pathname === '/sign-in/') {
+      // The check your prototypes make too, so the two never send anyone back and forth.
+      if (method === 'GET' && designerForSession(cookie(request, SESSION_COOKIE))) return goTo('/account/prototypes/')
       if (!available) return notYet(method === 'GET' ? 200 : 503)
       if (method === 'GET') return signInForm(200)
       const form = await readForm(request)
