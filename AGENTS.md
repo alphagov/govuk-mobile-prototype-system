@@ -104,18 +104,18 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/use-cases/tools.js` | The tools an agent changes a prototype with, each calling its use case: one list, for the MCP server and the built-in agent |
-| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, how it introduces itself, and what the designer is told when it stops. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
+| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. It says so if a restart stopped it. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what it's told again of the chat after a restart, how it introduces itself, and what the designer is told when it stops. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
 | `src/adapters/bedrock.js` | Asks Claude, on Amazon Bedrock, in London, for the agent built in to the Build page: its address, the model's name, caching and errors. See "The built-in agent", below |
 | `src/adapters/task-credentials.js` | The server's own credentials for AWS, its ECS task's role's, from the address ECS gives them at, held in memory and renewed before they end |
 | `src/adapters/aws-signature.js` | Signs a request to AWS, with Signature Version 4, made with `node:crypto`. Checked against AWS's own published examples |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
-| `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
+| `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, which it keeps in the store; and which agents are waiting to hear, what each is doing, and the model's side of each conversation, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, and the tokens the built-in agent has used, in one SQLite file. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, the tokens the built-in agent has used, and what's been said on each Build page, in one SQLite file. Overwrites what's deleted. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
 | `src/adapters/nightly-files.js` | The nightly copy's files, in `data/`: made as `part-nightly.db`, checked, and only then renamed over `nightly.db` |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
@@ -394,7 +394,9 @@ form to invite people, a button to open it on its Build page, at
   `mayOpenPrototype` in `src/use-cases/prototypes.js` asks, for every use
   case, the viewer's gate and the Build page. So deleting one closes the
   viewer, the prototype it loads and the Build page to its designer too,
-  and ends any Build page's stream of events open on it at once.
+  and ends any Build page's stream of events open on it at once. The one
+  thing it does remove, for good, is the chat on its Build page: see "The
+  Build page", below. The page that asks says so.
 - **Someone else's prototype is answered as one that doesn't exist**, on
   every page, as in the API, unless they're an admin.
 
@@ -429,7 +431,8 @@ way. Never put an address anywhere else in the repo.
   page has no box to write one in. David decided this on 10 December 2026.
 - **A deleted prototype is closed to admins too,** until one restores it,
   from all prototypes. Restoring makes it its designer's again, as it was:
-  its invitations that hadn't ended or been withdrawn work again.
+  its invitations that hadn't ended or been withdrawn work again. The chat on
+  its Build page was deleted with it, and doesn't come back.
 - **Only a session makes an admin, never a token.** `designerForSession`
   says whether someone is one; a token's designer never is. So the API
   stays each designer's own: an admin's agent reaches only the admin's own
@@ -527,7 +530,9 @@ lists its addresses.
   talk to the agent, which an admin may not; `version`, as soon as it
   opens and on each save; `draft`, as soon as it opens and on each change
   to the draft, saying whether it's the latest version and whether it
-  passes the checks; `show`, `message` and `agent`; and `introduction`, for
+  passes the checks; `show`, `message` and `agent`; `cleared`, when the chat
+  is, and as the stream opens if it ever has been, so a page that was cut off
+  doesn't go on showing it; and `introduction`, for
   the built-in agent alone, below. A page ignores any it
   doesn't know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
@@ -577,14 +582,41 @@ lists its addresses.
   `createElement` and `textContent`. The designer's own messages, and
   captions, stay plain text. `tests/markdown.test.js` holds it to that, and
   to being quick whatever a message holds.
-- **A conversation is held in memory, and never kept.** The last 200
-  messages on each prototype, until the server stops. A page opened later
-  is sent them. David decided on 10 December 2026 that conversations are
-  forgotten: never put them in the store, or anywhere else that lasts,
-  without asking him. Ids are numbers that only go
-  up, from the clock, so an agent's `after` still works across a restart.
-  Deleting the prototype forgets its conversation, and answers an agent
-  waiting for a message with a `404`, as for any prototype not theirs.
+- **The chat is kept,** in the store's `messages` table, so it's there when
+  a designer comes back, after a restart too, in order, with what's been
+  read. David decided this on 23 December 2026: "I think we need to retain
+  the chat so far so that if I reconnect to a build page it doesn't get
+  lost". It replaces his decision of 10 December that conversations are
+  forgotten. The last 200 messages on each prototype are kept, and older ones
+  deleted. Ids are numbers that only go up, from the clock, so an agent's
+  `after` still works across a restart, or a clear.
+- **Only messages are kept,** not the notices between them of versions saved
+  and things shown, which a page opened later has never had. The versions are
+  in the store anyway, and what was shown was of a draft that has since
+  changed.
+- **The designer can clear the chat,** from "About this page", which also
+  says it's kept, and not to put real personal details in it. It asks first,
+  in the browser's own dialog. `clearChat`, in `src/use-cases/build.js`,
+  deletes every message, for good, stops the built-in agent, and has it
+  forget them and introduce itself again. It's for the prototype's designer
+  alone, by `mayTalk`, by `POST` to `/build/<id>/clear`, checked for `Origin`
+  and then the session, as their messages are. It changes nothing about what
+  the prototype has cost, the day's limit, or how many messages may be sent a
+  minute.
+- **Deleting the prototype deletes its chat,** for good, in the same
+  transaction, and answers an agent waiting for a message with a `404`, as
+  for any prototype not theirs. Restoring it doesn't bring the chat back.
+- **What's deleted isn't left in the store's files.** SQLite leaves deleted
+  text in its file unless `secure_delete` is on, which it isn't by default,
+  so `openStore` switches it on. It leaves text in the log beside the file,
+  `-wal`, too, so that's emptied when a chat is cleared or deleted, and
+  before each nightly copy, which sees to older messages dropped one at a
+  time. The copies are another matter: a chat deleted here stays in
+  `nightly.db` until the next night, and in AWS Backup's copies until they
+  expire, after 35 days. The dialog that asks says about 5 weeks.
+- **If a message can't be kept, whoever's on the page is told.** The
+  designer's is refused, as one not sent, and stays in the box. An agent's is
+  shown, and says it won't be there when they come back.
 - **Messages are capped**: 2,000 characters each, 10 a minute from the
   designer and 30 from the agent, on each prototype, and three agents
   waiting at once. Each is refused with a sentence saying what to do.
@@ -691,12 +723,11 @@ has yet checked in the log that the cache works.
 - **It introduces itself where nothing's been said yet**: who it is, what it
   can do, and three things to ask for. They're fixed words, `INTRODUCTION`,
   so they cost nothing. The server sends them, as `introduction`, as a stream
-  opens, only to the designer, and the page shows them only while Claude is
+  opens, or the chat is cleared, only to the designer, and the page shows them only while Claude is
   who answers, and once, however often the stream opens. They're in no
   conversation, so an agent of the designer's never hears them. What the
   model is told first, `systemPrompt`, quotes them, so it doesn't introduce
-  itself again, and knows what "the second one" means. After a restart, a
-  page opened again shows them again, as the conversation was forgotten.
+  itself again, and knows what "the second one" means.
 - **It hears the designer between its steps**, and answers what they say as it
   finishes. Stop, on the panel, signing out, deleting the prototype and
   stopping the server each stop it. A tool half asked for is never used.
@@ -707,7 +738,9 @@ has yet checked in the log that the cache works.
   prototype, 40 requests to the model in a turn, 10 million tokens on each
   prototype's conversation, and 50 million a day, by UTC, for everyone. The
   day's is counted in the store, so a restart, as on each deploy, doesn't
-  start it again. The conversation's is in memory, and ends with it. Each is
+  start it again. The conversation's is in memory, with the model's side of
+  it, so it starts again after a restart, and when the designer clears the
+  chat, which is what Claude says to do when it's reached. Each is
   checked before a request, so those under way go past it.
 - **What it uses is kept, as tokens, never money**, in the store's
   `model_usage` table: for each prototype, day, by UTC, and model, how many
@@ -741,8 +774,20 @@ has yet checked in the log that the cache works.
   which prototype it was on. No cost is logged.
 - **An error from Bedrock is logged** as its status, its kind and the
   request's id alone, as its message can quote what was said.
-- **Its side of the conversation is in memory**, with the rest of it, in
-  `src/adapters/conversations.js`, and forgotten with it.
+- **Its side of the conversation is only in memory**, in
+  `src/adapters/conversations.js`: the tools' results, its thinking and the
+  drafts it's read are large, and it can read the draft again. So after a
+  restart it starts a new one, from the messages kept (`retold`, in
+  `src/domain/built-in-agent.js`), as plain turns, and is told, by
+  `CARRYING_ON`, that there's been a break, and to look at the draft again
+  before changing it. It's given only the latest of them, up to 24,000
+  characters, about 6,000 tokens, as they're sent with every request after
+  that. What its safety checks had it forget, it isn't given.
+- **A restart part-way through its work stops it, and it says so.** The store
+  keeps that a turn is under way, until it's over. As a server starts,
+  `sayInterrupted` adds a message to each chat where one still was, saying it
+  stopped, that what it had changed is in the draft, and to send "carry on".
+  It never starts again by itself, as that spends money.
 - **Tests use a fake of Bedrock**, `tests/helpers/model.js`, which refuses
   what the real one would. `startServer` passes on nothing that's set for
   AWS.
@@ -948,10 +993,10 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   as `//viewer/preview/viewer/`, could pass the viewer's gate as one page and
   be served as another. Every address the site has is written that way.
 - **One task, so one server writes the store,** and holds who's watching each
-  prototype on the Build page, and its conversation, in its memory. The old
-  task stops before the new one starts, so each deploy is a short outage,
-  and ends every conversation. Don't run more than one without moving the
-  store off SQLite, and who's watching and conversations out of memory.
+  prototype on the Build page, and what its agent is doing, in its memory. The
+  old task stops before the new one starts, so each deploy is a short outage,
+  and stops the built-in agent wherever it's working. Don't run more than one
+  without moving the store off SQLite, and those out of memory.
 - **The store is on EFS**, at `/app/data`. The server copies it there each
   night, to `nightly.db`, and AWS Backup keeps a daily copy of the whole file
   system for 35 days. To restore it, see [docs/restore.md](docs/restore.md).
@@ -971,12 +1016,12 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
 - **The check of a copy mustn't hold up the server.** SQLite's integrity
   check runs in one go on the main thread, for longer the bigger the store,
   and a thread or process of its own would need the `--permission` flags
-  widened. So the small tables have SQLite's check, and the two that hold
-  whole prototypes, `versions` and `drafts`, are read through, every row, 10
+  widened. So the small tables have SQLite's check, and the three that can
+  be big, `versions`, `drafts` and `messages`, are read through, every row, 10
   milliseconds at a time (`checkCopy`, in `src/adapters/sqlite.js`). A new
   table with a `body` must be read that way too, which a test checks. That
   finds a page that's missing or spoilt, but not everything SQLite's check
-  of those two would, such as rows out of order: `docs/restore.md` runs
+  of those would, such as rows out of order: `docs/restore.md` runs
   SQLite's own in full, before a copy is used.
 - **Nothing logs addresses.** The load balancer's access logs are off.
 - **The Notify API key is in Parameter Store**, a SecureString named
@@ -1109,9 +1154,10 @@ against the server as `npm run serve` runs it.
   then check its shape. Never assume valid JSON is the right shape.
 - **Nothing an agent sends is run.** Editing a draft is only ever an
   operation on strings: no pattern, shell or `eval`.
-- **What a designer and their agent say is theirs.** It's never logged,
-  and goes only to the designer's own Build pages and the agent with their
-  token, or, for a designer with the built-in agent, to Claude on Amazon
+- **What a designer and their agent say is theirs.** It's kept in the store
+  until they clear it, but never logged,
+  and goes only to the designer's own Build pages, an admin's watching, and
+  the agent with their token, or, for a designer with the built-in agent, to Claude on Amazon
   Bedrock, in London, with their draft.
 - **Every response carries a strict Content Security Policy**, set in one
   place no handler can bypass. No `unsafe-inline`, no inline script or style.
@@ -1164,10 +1210,11 @@ against the server as `npm run serve` runs it.
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
   `tests/components.test.js`, `tests/build-page.test.js`,
-  `tests/built-in-agent-page.test.js`, `tests/wait-for-agent.test.js`,
+  `tests/built-in-agent-page.test.js`, `tests/kept-chat-page.test.js`,
+  `tests/wait-for-agent.test.js`,
   `tests/invitation-links.test.js` and `tests/prototype-list.test.js` drive
   the installed Chrome, and Firefox
-  for the looks, the Build page, the built-in agent, waiting for an agent,
+  for the looks, the Build page, its chat, the built-in agent, waiting for an agent,
   a prototype's invitations' links, and the list of prototypes, against the
   server as it's really run.
   They're skipped where a browser isn't installed, except in CI, which

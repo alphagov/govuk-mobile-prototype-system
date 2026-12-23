@@ -14,8 +14,8 @@
  *   `{ failed, detail }`, and never throws
  * - `useCases`: what an agent can do, as the MCP server's are, with their
  *   own ports given
- * - `conversations`: what's been said, who's there, and the model's side of
- *   each conversation, in memory
+ * - `conversations`: what's been said, which is kept, who's there, and the
+ *   model's side of each conversation, which is only in memory
  * - `system`: what the model is told first, the same every time
  * - `references`: the skill's references, by name
  * - `store`: where what it's used is kept, so it outlasts the server
@@ -26,11 +26,13 @@
  *
  * The conversation is only ever added to. The API refuses one whose earlier
  * messages have changed, and the cache is only of use to one that hasn't.
+ * Once the server has restarted, the model's side is gone, so it starts a new
+ * one, from what was said.
  */
 import { MAX_MESSAGE } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
 import { pieces } from '../domain/reply.js'
-import { FORGETS, MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, dayOf, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, dayOf, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
 import { TOOLS, said } from './tools.js'
 
 const OWN_TOOLS = TOOLS.filter(({ name }) => TOOL_NAMES.includes(name))
@@ -60,18 +62,26 @@ export async function answer(designer, id, mayGoOn, ports) {
   }
   try {
     for (;;) {
+      // Before what it's now asked is read, and so counts as said.
+      const earlier = turn.history.resumed ? retold(conversations.earlier(id)) : []
       const messages = await unread(designer, id, ports)
       if (messages.length === 0) return
-      turn.history.messages.push({ role: 'user', content: messages.map(text) })
+      turn.history.resumed = false
+      const asked = earlier.length > 0 ? [CARRYING_ON, ...messages] : messages
+      turn.history.messages.push(...earlier, { role: 'user', content: asked.map(text) })
       const { reply, why } = await work(turn, designer, id, mayGoOn, ports)
       if (why === undefined) {
         tell(reply)
         continue
       }
       if (why === 'asked') turn.history.messages.push({ role: 'user', content: [text(WAS_STOPPED)] })
-      if (FORGETS.includes(why)) turn.history.messages = []
-      // The server is stopping, or the prototype's been deleted: there's no one to tell.
+      // The server is stopping, the prototype's been deleted, or the chat's
+      // been cleared: there's no one to tell, or nothing to say it about.
       if (turn.signal.aborted && turn.signal.reason !== 'asked') return
+      if (FORGETS.includes(why)) {
+        turn.history.messages = []
+        conversations.forget(id)
+      }
       tell(WHY[why])
       return
     }
@@ -81,6 +91,18 @@ export async function answer(designer, id, mayGoOn, ports) {
     tell(WHY.broken)
   } finally {
     turn.finish()
+  }
+}
+
+/**
+ * Says it stopped, on each prototype it was part-way through its work on
+ * when the server last stopped, so no one is left waiting for an answer. It
+ * doesn't go on by itself, as that costs money: the designer asks it to.
+ * `agentOn(id)` is whether it's still there.
+ */
+export function sayInterrupted(agentOn, { conversations, now }) {
+  for (const id of conversations.interrupted()) {
+    if (agentOn(id)) conversations.add(id, { from: 'agent', text: WHY.restarted, at: now() })
   }
 }
 

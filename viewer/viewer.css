@@ -546,8 +546,44 @@
     margin: 8px 0 0;
   }
 
-  .viewer-build__about .govuk-body-s:last-child {
+  .viewer-build__about .govuk-details__text > .govuk-body-s:last-child {
     margin-bottom: 0;
+  }
+
+  .viewer-build__clear {
+    margin-bottom: 15px;
+  }
+
+  /* Asks if they're sure they want to clear the chat: the browser's own
+     dialog, in the middle of the window, which hides it while it's closed. */
+  .viewer-build__sure {
+    box-sizing: border-box;
+    width: 480px;
+    max-width: calc(100vw - 30px);
+    padding: 30px;
+    border: 1px solid var(--govuk-border-colour);
+    background: var(--govuk-body-background-colour);
+    box-shadow: var(--viewer-raised);
+    color: var(--govuk-text-colour);
+  }
+
+  .viewer-build__sure::backdrop {
+    background: rgb(0 0 0 / 50%);
+  }
+
+  .viewer-build__sure-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+
+  .viewer-build__sure-buttons > .govuk-button {
+    width: auto;
+    margin-bottom: 0;
+  }
+
+  .viewer-build__sure > .govuk-error-message:empty {
+    display: none;
   }
 
   /* Share's pop-up (share.js): the browser's own popover, under its button.
@@ -607,6 +643,7 @@
   .viewer-build__draft[hidden],
   .viewer-build__watching[hidden],
   .viewer-build__own-agent[hidden],
+  .viewer-build__chat[hidden],
   .viewer-notes-toggle[hidden],
   .viewer-notes[hidden],
   .viewer-notes-layer[hidden],

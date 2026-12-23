@@ -59,8 +59,8 @@ import { taskCredentials } from './adapters/task-credentials.js'
 import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
 import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
-import { answer, stopAnswering } from './use-cases/built-in-agent.js'
-import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
+import { answer, sayInterrupted, stopAnswering } from './use-cases/built-in-agent.js'
+import { clearChat, hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, linkToShare, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
@@ -107,8 +107,7 @@ const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, newToken, newTokenId, hash, now,
   newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
-  // The Build pages open on each prototype, and what's said on them, in
-  // memory: so one server task.
+  // The Build pages open on each prototype, in memory: so one server task.
   watching: watching(),
   // When each draft was last edited, to cap how often it may be, in memory.
   edits: edits(),
@@ -117,7 +116,8 @@ const ports = {
 // there's one on a prototype's page: the one place that's decided.
 const hasBuiltIn = of => askModel !== undefined && hasAgent(of, agentDesigners)
 const agentOn = id => hasBuiltIn(store.prototype(id))
-ports.conversations = conversations({ builtIn: agentOn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent) })
+// What's said on each, in the store, and what each agent is doing, in memory.
+ports.conversations = conversations({ store, builtIn: agentOn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent), logError: line => console.error(line) })
 
 // Whether the designer signed in with a session may open a prototype: it's
 // theirs, or they're an admin. The one place that's decided, for the
@@ -160,6 +160,9 @@ const builtIn = askModel && {
   log: line => console.log(line),
   logError: line => console.error(line),
 }
+
+// Before any page opens, or anything's asked of it.
+sayInterrupted(agentOn, ports)
 
 /** The designer says something on the Build page. The built-in agent, if they have it, starts on it, and carries on after this has answered. */
 function sayFrom(session, id, asked) {
@@ -231,6 +234,7 @@ const handleBuild = build({
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: sayFrom,
   stop: builtIn && ((session, id) => agentOn(id) ? stopAnswering(designerFor(session), id, ports) : { notFound: true }),
+  clear: (session, id) => clearChat(designerFor(session), id, ports),
   linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
   draft: (session, id) => draftFor(designerFor(session), id, ports).found?.body,
   origin: () => origin(),
