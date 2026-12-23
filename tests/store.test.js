@@ -2,7 +2,7 @@
 // node:sqlite to data/, and these are what hold it to the one file there.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { MIGRATIONS, openStore, storePath } from '../src/adapters/sqlite.js'
 import { ROOT, removeStore, testStore } from './helpers/run.js'
@@ -216,5 +216,74 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
     again.close()
   } finally {
     removeStore(old)
+  }
+})
+
+test('a file made before what\'s said was kept has nothing said, and keeps it from then on', () => {
+  const old = testStore()
+  try {
+    // A file as the eleventh version of the store made it, with a prototype,
+    // and what Claude had used on it.
+    const before = 11
+    const id = 'paaaaaaaaaaaaaaaaaaaa'
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO prototypes (id, designer, created_at) VALUES ('${id}', 1, '2026-11-30T00:00:00.000Z');
+      INSERT INTO versions VALUES ('${id}', 1, '{}', 'Kept', '0', '2026-12-02T00:00:00.000Z');
+      INSERT INTO model_usage VALUES ('${id}', '2026-12-23', 'one', 1, 20, 300, 4000);
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    assert.deepEqual([updated.latestTitle(id), updated.tokensOn('2026-12-23')], ['Kept', 4321])
+    const nothing = { readTo: 0, clearedTo: 0, forgottenTo: 0 }
+    assert.deepEqual([updated.messagesOf(id), updated.conversation(id), updated.interrupted()], [[], nothing, []])
+
+    const said = (number, from) => ({ id: number, from, text: `Message ${number}`, at: '2026-12-23T12:00:00.000Z' })
+    for (const each of [said(5, 'designer'), said(6, 'agent'), said(9, 'designer')]) updated.addMessage({ prototype: id, ...each, keep: 2 })
+    updated.setConversation({ prototype: id, readTo: 5, clearedTo: 0, forgottenTo: 0, working: true })
+    updated.close()
+    // And it's kept, but for more than the latest so many.
+    const again = openStore(storePath(old))
+    assert.deepEqual(again.messagesOf(id), [said(6, 'agent'), said(9, 'designer')])
+    assert.deepEqual([again.conversation(id), again.interrupted()], [{ ...nothing, readTo: 5 }, [id]])
+    // Cleared, it's gone, and the last there was is known, so the next can come after it.
+    again.clearConversation(id)
+    assert.deepEqual([again.messagesOf(id), again.conversation(id), again.interrupted()], [[], { ...nothing, readTo: 5, clearedTo: 9 }, []])
+    assert.throws(() => again.addMessage({ prototype: 'pbbbbbbbbbbbbbbbbbbbb', ...said(1, 'designer'), keep: 2 }), /FOREIGN KEY/)
+    again.close()
+  } finally {
+    removeStore(old)
+  }
+})
+
+test('what\'s deleted isn\'t left in the file, or in SQLite\'s log beside it', () => {
+  const kept = testStore()
+  const store = openStore(storePath(kept))
+  const inFiles = text => ['', '-wal'].some(suffix => existsSync(storePath(kept) + suffix) && readFileSync(storePath(kept) + suffix).includes(text))
+  try {
+    const { id: designer } = store.addDesigner({ email: 'kept@example.gov.uk', createdAt: '2026-12-23T00:00:00.000Z' })
+    const [cleared, deleted, trimmed] = ['pa', 'pb', 'pc']
+    for (const id of [cleared, deleted, trimmed]) {
+      store.addPrototype({ id, designer, createdAt: '2026-12-23T00:00:00.000Z' })
+      // Long enough that some are spread over several pages.
+      for (let number = 1; number <= 20; number++) store.addMessage({ prototype: id, id: number, from: 'designer', text: `said on ${id} `.repeat(number * 50), at: '2026-12-23T12:00:00.000Z', keep: 200 })
+      assert.ok(inFiles(`said on ${id}`))
+    }
+    store.clearConversation(cleared)
+    assert.equal(inFiles(`said on ${cleared}`), false)
+    store.deletePrototype(deleted, '2026-12-23T13:00:00.000Z')
+    assert.equal(inFiles(`said on ${deleted}`), false)
+    assert.deepEqual(store.messagesOf(deleted), [])
+    // Older messages, dropped as another is said, go too.
+    store.addMessage({ prototype: trimmed, id: 21, from: 'designer', text: 'The latest', at: '2026-12-23T12:00:00.000Z', keep: 1 })
+    assert.equal(inFiles(`said on ${trimmed}`), false)
+    assert.ok(inFiles('The latest'))
+  } finally {
+    store.close()
+    removeStore(kept)
   }
 })

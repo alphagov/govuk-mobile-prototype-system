@@ -12,7 +12,7 @@ export const MAX_MESSAGE = 2000
 /** How many messages each may send a minute, about one prototype. */
 export const MESSAGES_A_MINUTE = { designer: 10, agent: 30 }
 
-/** How many messages are kept about each prototype: the most recent. */
+/** How many messages are kept about each prototype: the most recent. The rest are deleted. */
 export const KEPT = 200
 
 /** The longest an agent may wait for a message, in seconds: well within a minute, as AWS's load balancer closes a connection quiet for 60. */
@@ -78,9 +78,9 @@ export function readAsking(query) {
 }
 
 /**
- * The next message's id: a number, bigger than any before it, even after
- * the server restarts and forgets them, as it's the time, in milliseconds,
- * unless that's no bigger than the last. So an agent asking for messages
+ * The next message's id: a number, bigger than any before it, even those
+ * deleted, as it's the time, in milliseconds, unless that's no bigger than
+ * the last. So an agent asking for messages
  * after one it had before can't miss new ones.
  */
 export function nextId(last, now) {
