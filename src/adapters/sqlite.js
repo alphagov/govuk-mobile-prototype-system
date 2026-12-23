@@ -223,7 +223,11 @@ export function openStore(path) {
       ON CONFLICT (prototype, day, model) DO UPDATE SET input = input + excluded.input, cache_write = cache_write + excluded.cache_write,
         cache_read = cache_read + excluded.cache_read, output = output + excluded.output`),
     tokensOn: db.prepare('SELECT COALESCE(SUM(input + cache_write + cache_read + output), 0) AS tokens FROM model_usage WHERE day = ?'),
-    usageOf: db.prepare(`SELECT ${USED} FROM model_usage WHERE prototype = ? GROUP BY model`),
+    usageOfTheirs: db.prepare(`
+      SELECT prototype, ${USED} FROM model_usage
+      JOIN prototypes ON prototypes.id = model_usage.prototype
+      WHERE prototypes.designer = ? AND prototypes.deleted_at IS NULL
+      GROUP BY prototype, model`),
     usageOfEach: db.prepare(`SELECT prototype, ${USED} FROM model_usage GROUP BY prototype, model`),
     usageBetween: db.prepare(`SELECT ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY model`),
   }
@@ -305,11 +309,11 @@ export function openStore(path) {
     addUsage: ({ prototype, day, model, input, cacheWrite, cacheRead, output }) => { statements.addUsage.run(prototype, day, model, input, cacheWrite, cacheRead, output) },
     /** How many tokens, of every kind, were used on a day, on everyone's prototypes. */
     tokensOn: day => statements.tokensOn.get(day).tokens,
-    /** What each model has used on a prototype: `{ model, input, cacheWrite, cacheRead, output }`. */
-    usageOf: prototype => statements.usageOf.all(prototype).map(row),
-    /** The same for every prototype, deleted ones too, each with its id, `prototype`. */
+    /** What each model has used on each of a designer's prototypes, but not those deleted: `{ prototype, model, input, cacheWrite, cacheRead, output }`. */
+    usageOfTheirs: designer => statements.usageOfTheirs.all(designer).map(row),
+    /** The same for every designer's, deleted ones too. */
     usageOfEach: () => statements.usageOfEach.all().map(row),
-    /** The same for everyone's together, from one day to another, both counted. */
+    /** The same for everyone's together, not each prototype's, from one day to another, both counted. */
     usageBetween: (from, to) => statements.usageBetween.all(from, to).map(row),
     /** SQLite's limits on this connection, so a test can see ATTACH is refused. */
     limits: () => ({ ...db.limits }),

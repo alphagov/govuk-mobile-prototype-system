@@ -47,14 +47,15 @@ const DOLLARS = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 const NUMBER = new Intl.NumberFormat('en-GB')
 
 /**
- * A cost, in words to go after "Claude has cost", such as "about $1.40", or
- * undefined if no tokens were used. Under a cent is "about $0.01 or less",
- * as "$0.00" would say it was free. Tokens with no price are given as how
- * many there were.
+ * A cost, in words to go under "Cost estimate", or after "estimated cost",
+ * so they don't say "about" themselves, such as "$1.40". Under a cent is
+ * "Less than $0.01", as "$0.00" would say it was free. Tokens with no price
+ * are given as how many there were. With no tokens, it's "None recorded",
+ * not "Nothing", as some that were paid for can't be counted: see AGENTS.md.
  */
 export function costWords({ dollars, priced, unpriced }) {
   const parts = []
-  if (priced > 0) parts.push(dollars < 0.01 ? 'about $0.01 or less' : `about ${DOLLARS.format(dollars)}`)
+  if (priced > 0) parts.push(dollars < 0.01 ? 'Less than $0.01' : DOLLARS.format(dollars))
   if (unpriced > 0) parts.push(`${NUMBER.format(unpriced)} ${unpriced === 1 ? 'token' : 'tokens'} with no price`)
-  return parts.length > 0 ? parts.join(' plus ') : undefined
+  return parts.length > 0 ? parts.join(' plus ') : 'None recorded'
 }

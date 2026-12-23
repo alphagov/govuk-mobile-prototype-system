@@ -19,23 +19,23 @@ test('several models\' tokens are added up, those with no price apart', () => {
   assert.deepEqual(cost, { dollars: 2, priced: 600_000, unpriced: 12 })
 })
 
-test('it\'s said in dollars and cents, always as about, and never as nothing if there was something', () => {
+test('it\'s said in dollars and cents, and never as nothing if there was something', () => {
   const said = (dollars, unpriced = 0) => costWords({ dollars, priced: 1, unpriced })
-  assert.equal(said(1.4), 'about $1.40')
-  assert.equal(said(1.396), 'about $1.40')
-  assert.equal(said(0.996), 'about $1.00')
-  assert.equal(said(1234.5), 'about $1,234.50')
-  assert.equal(said(0.01), 'about $0.01')
-  assert.equal(said(0.0099), 'about $0.01 or less')
-  assert.equal(said(0.0000001), 'about $0.01 or less')
-  assert.equal(said(1.4, 1), 'about $1.40 plus 1 token with no price')
+  assert.equal(said(1.4), '$1.40')
+  assert.equal(said(1.396), '$1.40')
+  assert.equal(said(0.996), '$1.00')
+  assert.equal(said(1234.5), '$1,234.50')
+  assert.equal(said(0.01), '$0.01')
+  assert.equal(said(0.0099), 'Less than $0.01')
+  assert.equal(said(0.0000001), 'Less than $0.01')
+  assert.equal(said(1.4, 1), '$1.40 plus 1 token with no price')
   assert.equal(costWords(costOf([used({ input: 1_234 }, 'anthropic.claude-not-real')])), '1,234 tokens with no price')
 })
 
-test('no tokens cost nothing, which is left to whoever asks to say', () => {
-  assert.equal(costWords(costOf([])), undefined)
+test('with no tokens, it says none are recorded, not that it cost nothing, as not all of them could be kept', () => {
+  assert.equal(costWords(costOf([])), 'None recorded')
   // An answer that didn't say what it used.
-  assert.equal(costWords(costOf([used({}), used({}, 'anthropic.claude-not-real')])), undefined)
+  assert.equal(costWords(costOf([used({}), used({}, 'anthropic.claude-not-real')])), 'None recorded')
 })
 
 test('the model that\'s hosted has a price', () => {

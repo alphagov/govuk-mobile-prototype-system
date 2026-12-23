@@ -1,12 +1,44 @@
 /*
-  The list of a designer's prototypes, in their account. GOV.UK's summary
-  list gives its actions a fifth of the row, which wraps the three links
-  beside each prototype onto two lines. This gives them room on one, where
-  the list is laid out as a table, from GOV.UK's tablet width. A file, as
-  the site's policy allows no style inline.
+  The list of a designer's prototypes, in GOV.UK's table. On a phone, each
+  prototype's links are one under another, each at least 44 pixels each way,
+  so they're easy to press, and the columns fit the page. From GOV.UK's
+  tablet width, they're on one line. A file, as the site's policy allows no
+  style inline.
 */
+
+/* A long word in a title is broken, rather than widening the page. */
+.app-prototype-list tbody .govuk-table__header {
+  overflow-wrap: anywhere;
+}
+
+.app-prototype-list__actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 40.0525em) {
+  .app-prototype-list .govuk-table__header,
+  .app-prototype-list .govuk-table__cell {
+    padding-right: 10px;
+  }
+
+  /* The first link is level with the rest of its row. */
+  .app-prototype-list__actions {
+    margin-top: -12px;
+  }
+
+  .app-prototype-list__actions a {
+    display: block;
+    min-width: 44px;
+    padding: 12px 0;
+  }
+}
+
 @media (min-width: 40.0625em) {
-  .app-prototype-list .govuk-summary-list__actions {
-    width: 35%;
+  .app-prototype-list__actions {
+    display: flex;
+    gap: 20px;
+    justify-content: flex-end;
   }
 }

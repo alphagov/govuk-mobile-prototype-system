@@ -96,7 +96,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
 | `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; when the nightly copy of the store is due; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent; what the built-in agent's tokens cost, and how that's said, in `cost.js`, the one place with prices. Pure |
-| `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, with what the built-in agent has cost on it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there; making the nightly copy of the store, one at a time, and logging how it went |
+| `src/use-cases/` | Saving, reading and listing a designer's prototypes, with what the built-in agent has cost on each, for those who may see it, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there; making the nightly copy of the store, one at a time, and logging how it went |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`, and the page where they make and withdraw their agents' links, `/account/agents`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
@@ -135,7 +135,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
 | `site/assets/viewer.scss` | GOV.UK Frontend for the viewer's page, built by Eleventy to `/assets/viewer.css`: only the components the viewer uses, no global styles, in a cascade layer under the viewer's own. See "The viewer", below |
 | `site/assets/invitations.css` | On a prototype's page, what joins each live invitation's row to the row under it, with its link and the button to withdraw it |
-| `site/assets/prototype-list.css` | On a designer's list of their prototypes, what gives the three links beside each prototype room on one line, as GOV.UK's summary list gives its actions a fifth of the row |
+| `site/assets/prototype-list.css` | On a designer's list of their prototypes, what fits the table to a phone, with the three links beside each prototype one under another, each easy to press, and puts them on one line on a wider page |
 | `docs/restore.md` | How to restore the store, from `nightly.db` or from AWS Backup, first as a rehearsal, and what of it hasn't been tried |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
 | `site/agents.md` | The instructions for agents, served as written at `/agents.md` and as a page at `/agents/`. `tests/agents.test.js` sends every request in its `http` blocks and checks the answer is the one shown |
@@ -334,13 +334,24 @@ its own, at `/account/prototypes/<id>`, for sharing it: its invitations, the
 form to invite people, a button to open it on its Build page, at
 `/build/<id>`, and a link to delete it.
 
-- **The list is GOV.UK's summary list**, with a row for each prototype:
-  its title, when it was last saved, and three links, to open it on the
+- **The list is GOV.UK's table**, with a row for each prototype:
+  its title, when it was last saved, its cost estimate, for those who see
+  one, and three links, to open it on the
   Build page, share it, and delete it. Share goes to the invitations on its
-  page, and Delete to the page that asks first. `site/assets/prototype-list.css` gives the links room on one
-  line. Each link names the prototype to a screen reader, in hidden
+  page, and Delete to the page that asks first. Each link names the
+  prototype to a screen reader, in hidden
   text, so it hears "Share Fishing licence", not "Share". David asked for
   it lean on 16 December 2026: don't add explanations to it.
+- **It fits a phone**, as the same table, in GOV.UK's smaller text for
+  small screens, with each prototype's links one under another, each at
+  least 44 pixels each way. `site/assets/prototype-list.css` does it, and
+  breaks a word too long for its column. `tests/prototype-list.test.js`
+  holds it to that, down to 320 pixels wide.
+- **The cost estimate is what the built-in agent has cost on it.** David
+  asked for it here, not on a prototype's own page, on 23 December 2026.
+  The column is there only for a designer who has that agent, or has a
+  prototype in the list it's been used on. To anyone else, nothing says
+  there's such an agent. See "The built-in agent", below, for its words.
 - **Designers aren't shown a prototype's versions**, in the list or on its
   page, as they can't open or restore one there. David decided this on 16
   December 2026. Every version is still kept, and agents still save them:
@@ -402,8 +413,8 @@ way. Never put an address anywhere else in the repo.
 
 - **An admin sees all prototypes**, at `/account/all-prototypes/`, linked
   from their account: every designer's, newest first, with whose each is,
-  and about what the built-in agent has cost on it, deleted ones marked.
-  Above them is about what it's cost this month, by UTC, for everyone.
+  and its cost estimate, what the built-in agent has cost on it, deleted
+  ones marked. Above them is the same for this month, by UTC, for everyone.
 - **An admin may open any prototype that isn't deleted**, as its designer
   would: its page, which says who made it, the viewer, the prototype it
   loads, and the Build page. They can invite people to it, withdraw its
@@ -704,14 +715,17 @@ has yet checked in the log that the cache works.
 - **What it costs is worked out only when it's shown**, by
   `src/domain/cost.js`, so correcting a price there corrects what came before
   too. The prices are Anthropic's own, as AWS's for London weren't found, so
-  it's an estimate, and always says "about". The bill may be higher:
+  it's an estimate, and always called one. The bill may be higher:
   Anthropic says Bedrock charges 10% more to keep requests in a Region.
   Tokens of a model with no price are shown as how many there are, "with no
   price", never as nothing, and a test fails if the model that's hosted has
-  none. Under a cent is "about $0.01 or less".
-- **A prototype's page says what it's cost**, in one line, only if it's cost
-  something, to whoever may open the page: its designer, and admins. An admin
-  sees every prototype's: see "Admins", above.
+  none. Under a cent is "Less than $0.01". With no tokens kept, it's "None
+  recorded", not "Nothing", as not everything paid for could be: see above.
+  `costWords` has all these words, for both lists and the month's total.
+- **It's shown in the lists of prototypes**, never on a prototype's own page:
+  to its designer, in theirs, and to an admin, in all prototypes. See "Your
+  prototypes" and "Admins", above. A designer's list asks the store for their
+  own alone, in one query. The API and MCP don't give it.
 - **Each answer logs its tokens**, never what was said, whose it was, or
   which prototype it was on. No cost is logged.
 - **An error from Bedrock is logged** as its status, its kind and the
@@ -1139,10 +1153,12 @@ against the server as `npm run serve` runs it.
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
   `tests/components.test.js`, `tests/build-page.test.js`,
-  `tests/built-in-agent-page.test.js`, `tests/wait-for-agent.test.js` and
-  `tests/invitation-links.test.js` drive the installed Chrome, and Firefox
+  `tests/built-in-agent-page.test.js`, `tests/wait-for-agent.test.js`,
+  `tests/invitation-links.test.js` and `tests/prototype-list.test.js` drive
+  the installed Chrome, and Firefox
   for the looks, the Build page, the built-in agent, waiting for an agent,
-  and a prototype's invitations' links, against the server as it's really run.
+  a prototype's invitations' links, and the list of prototypes, against the
+  server as it's really run.
   They're skipped where a browser isn't installed, except in CI, which
   installs both and fails without them. Run them here before changing
   `viewer/`.

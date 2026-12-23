@@ -105,13 +105,12 @@ export function getPrototype(designer, id, { store }) {
 
 /**
  * A prototype the designer may open, for its page in their account: its id,
- * its latest version's title, its designer's address, `madeBy`, and what
- * the built-in agent has cost on it, `cost`, as `costOf` gives it.
+ * its latest version's title, and its designer's address, `madeBy`.
  */
 export function findPrototype(designer, id, { store }) {
   const prototype = store.prototype(id)
   if (!mayOpen(prototype, designer)) return { notFound: true }
-  return { found: { id, title: store.latestTitle(id), madeBy: prototype.email, cost: costOf(store.usageOf(id)) } }
+  return { found: { id, title: store.latestTitle(id), madeBy: prototype.email } }
 }
 
 /**
@@ -146,10 +145,9 @@ export function deletedTitle(designer, id, { store }) {
  */
 export function allPrototypes(designer, { store, now }) {
   if (!isAdmin(designer)) return { notFound: true }
-  const used = Map.groupBy(store.usageOfEach(), ({ prototype }) => prototype)
   const month = now().slice(0, 7)
   return {
-    found: store.allPrototypes().map(prototype => ({ ...prototype, cost: costOf(used.get(prototype.id) ?? []) })),
+    found: withCosts(store.allPrototypes(), store.usageOfEach()),
     // No month has a day after its 31st.
     costThisMonth: costOf(store.usageBetween(`${month}-01`, `${month}-31`)),
   }
@@ -168,6 +166,24 @@ export function restorePrototype(designer, id, { store }) {
 /** The designer's prototypes, most recently saved first. */
 export function listPrototypes(designer, { store }) {
   return store.prototypesOf(designer.id)
+}
+
+/**
+ * The same, for the designer's own page of them, as `found`, each with what
+ * the built-in agent has cost on it, `cost`; and `showCosts`, whether to
+ * show that: only if they have that agent, which `hasBuiltIn(designer)`
+ * says, or it's been used on one of these. Otherwise, nothing should tell
+ * them there's such an agent.
+ */
+export function listPrototypesWithCosts(designer, { store, hasBuiltIn }) {
+  const used = store.usageOfTheirs(designer.id)
+  return { found: withCosts(listPrototypes(designer, { store }), used), showCosts: hasBuiltIn(designer) || used.length > 0 }
+}
+
+/** These prototypes, each with its cost, as `costOf` gives it, from what's been used on them all, each with its `prototype`. */
+function withCosts(prototypes, used) {
+  const usedOn = Map.groupBy(used, ({ prototype }) => prototype)
+  return prototypes.map(prototype => ({ ...prototype, cost: costOf(usedOn.get(prototype.id) ?? []) }))
 }
 
 function checked(text, check) {

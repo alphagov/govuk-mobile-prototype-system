@@ -61,7 +61,7 @@ export default async function (eleventyConfig) {
   // What says the page that shows it is waiting for the agent to connect,
   // and goes to the Build page when it does.
   eleventyConfig.addPassthroughCopy({ 'site/assets/wait-for-agent.js': 'assets/wait-for-agent.js', 'site/assets/wait-for-agent.css': 'assets/wait-for-agent.css' })
-  // What gives the links beside each prototype, in a designer's list of them, room on one line.
+  // What fits a designer's list of their prototypes, with its links, to a phone, and wider pages.
   eleventyConfig.addPassthroughCopy({ 'site/assets/prototype-list.css': 'assets/prototype-list.css' })
   // What joins each invitation's link to its row, on a prototype's page.
   eleventyConfig.addPassthroughCopy({ 'site/assets/invitations.css': 'assets/invitations.css' })

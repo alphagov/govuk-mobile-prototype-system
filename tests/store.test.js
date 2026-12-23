@@ -197,13 +197,15 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
 
     const updated = openStore(storePath(old))
     assert.deepEqual(updated.allPrototypes().map(({ title, deletedAt }) => [title, deletedAt !== null]), [['Kept', false], ['Deleted', true]])
-    assert.deepEqual([updated.usageOf('paaaaaaaaaaaaaaaaaaaa'), updated.usageOfEach(), updated.tokensOn('2026-12-23')], [[], [], 0])
+    assert.deepEqual([updated.usageOfTheirs(1), updated.usageOfEach(), updated.tokensOn('2026-12-23')], [[], [], 0])
 
     const used = { prototype: 'paaaaaaaaaaaaaaaaaaaa', day: '2026-12-23', model: 'one', input: 1, cacheWrite: 20, cacheRead: 300, output: 4000 }
     for (const more of [{}, {}, { model: 'two' }, { day: '2026-12-24' }, { day: '2027-01-01' }, { prototype: 'pbbbbbbbbbbbbbbbbbbbb' }]) updated.addUsage({ ...used, ...more })
     const times = (count, model) => ({ model, input: count, cacheWrite: 20 * count, cacheRead: 300 * count, output: 4000 * count })
     assert.equal(updated.tokensOn('2026-12-23'), 4 * 4321)
-    assert.deepEqual(updated.usageOf('paaaaaaaaaaaaaaaaaaaa'), [times(4, 'one'), times(1, 'two')])
+    // A designer's own, without those deleted, or anyone else's.
+    assert.deepEqual(updated.usageOfTheirs(1), [times(4, 'one'), times(1, 'two')].map(each => ({ prototype: 'paaaaaaaaaaaaaaaaaaaa', ...each })))
+    assert.deepEqual(updated.usageOfTheirs(2), [])
     assert.deepEqual(updated.usageOfEach().map(({ prototype, model, input }) => [prototype[1], model, input]), [['a', 'one', 4], ['a', 'two', 1], ['b', 'one', 1]])
     assert.deepEqual(updated.usageBetween('2026-12-01', '2026-12-31'), [times(4, 'one'), times(1, 'two')])
     assert.throws(() => updated.addUsage({ ...used, prototype: 'pccccccccccccccccccc' }), /FOREIGN KEY/)
