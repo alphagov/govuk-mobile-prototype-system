@@ -44,7 +44,7 @@ Content-Type: application/json
 { "id": 1765375260000, "watching": 1 }
 ```
 
-A message is plain text, of up to 2,000 characters, with line breaks if you like. It's shown as it is: no Markdown, links or formatting.
+A message is text, of up to 2,000 characters. Its line breaks are kept, and its addresses are links. A little Markdown is drawn, if it helps: bold, italics, inline code, code blocks, bulleted and numbered lists, links and headings. A link with words of its own has its address shown after it, and only `http` and `https` addresses are links. Anything else, such as a table, a quote, an image or HTML, is shown as the text it is. Keep it short: the panel is narrow.
 
 ## When something goes wrong
 

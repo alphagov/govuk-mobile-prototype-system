@@ -49,7 +49,7 @@ If they gave you this site's address without a token, ask them for their link. A
 
 ### If there's no prototype in the link
 
-A designer starts a prototype in their account on this site, at `/account/prototypes/new`, from one of the site's templates, with a title. You can't start one. So if their link has no `&prototype=`, ask them to start one there, and to give you the link that page gives them. The templates they can choose from:
+A designer starts a prototype in their account on this site, at `/account/prototypes/new`, from one of the site's templates, with a title. You can't start one. So if their link has no `&prototype=`, ask which of their prototypes to work on, or for a new one. If that page gives them a link for a new one, ask for it, and use it from then on. If it doesn't, the link you have is enough: the new one is first in the list below. The templates they can choose from:
 
 ```http
 GET /templates.json
@@ -62,7 +62,7 @@ Content-Type: application/json
 [{ "name": "app", "title": "The GOV.UK app: Home, Chat and Settings", "json": "/prototypes/app.json", … }]
 ```
 
-If they want you to work on one they have already, their prototypes are listed, newest first:
+Their prototypes are listed, newest first, so you can find one by its title:
 
 ```http
 GET /api/prototypes
@@ -230,7 +230,7 @@ To show the designer something on the Build page, such as a screen you've just c
 
 - `screen`: a screen's name, to open it
 - `component`: where a component is written in the prototype, as the errors name one, to scroll to it. It opens its screen too
-- `caption`: a sentence saying what to look at, of up to 280 characters
+- `caption`: a sentence saying what to look at, in plain text, of up to 280 characters
 
 ```http
 POST /api/prototypes/<id>/show
@@ -255,7 +255,7 @@ The Build page has a box where the designer can type to you, at any time, and wh
 
 Listen from the start, without being asked to, and keep listening while you work. You can't wait for a message and work at once, so wait in the background if you can: in Claude Code, run the request that waits as a background command, which tells you when it ends. Between steps of your work, ask without waiting. Their page shows each message as waiting to be read until one of your requests brings it back, and dots, as if you're typing, while you work on the prototype, until you reply.
 
-To say something, send plain text, of up to 2,000 characters:
+To say something, send text, of up to 2,000 characters. The page draws a little Markdown, if it helps: bold, italics, inline code, code blocks, bulleted and numbered lists, links and headings. Anything else, such as a table, a quote, an image or HTML, is shown as the text it is:
 
 ```http
 POST /api/prototypes/<id>/messages

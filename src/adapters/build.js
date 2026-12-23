@@ -52,6 +52,10 @@
  *   message is for. As
  *   soon as the stream opens, and whenever it changes
  *   (src/adapters/conversations.js)
+ * - `introduction`, `{ text }`: what the agent built in to the page says
+ *   first, if it's there, and nothing's been said, to the designer. Only as
+ *   the stream opens, last. It's no message: it has no id, it's in no
+ *   conversation, and the page shows it only while that agent is who answers
  *
  * More can be added, by name, and a page ignores any it doesn't know.
  *
@@ -176,6 +180,7 @@ export function build({ owns, watch, say, linkToShare, stop, draft, origin, repe
         message('draft', watched.draft)
         message('agent', watched.agent)
         for (const said of watched.messages) message('message', said)
+        if (watched.introduction !== undefined) message('introduction', { text: watched.introduction })
         const stopRepeating = repeat(KEEP_ALIVE_SECONDS * 1000, () => {
           if (owns(session, id)) send(': still here\n\n')
           else end()

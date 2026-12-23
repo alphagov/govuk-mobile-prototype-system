@@ -45,14 +45,16 @@ export function createPrototype(designer, text, { store, check, newId, now }) {
  * Starts a new prototype for the designer, in their account, from one of the
  * site's templates, with the title they give it in place of the template's,
  * and makes a token for their agent to work on it with, labelled with the
- * title. `asked` is the form: `{ template, title }`. Ports, besides
+ * title, unless they have the agent built in to the Build page, which needs
+ * none: one nobody uses is a needless risk. `asked` is the form: `{ template, title }`. Ports, besides
  * `createPrototype`'s and `makeToken`'s:
  *
  * - `templates`: the names of the templates it may start from
  * - `templateText(name)`: a template's text
+ * - `hasBuiltIn(designer)`: whether they have the built-in agent
  *
- * Returns `{ started: { id, title, token } }`, the token shown once and
- * never kept, or `{ errors }`, each `{ field, text }`.
+ * Returns `{ started: { id, title, token } }`, the token, if there's one,
+ * shown once and never kept, or `{ errors }`, each `{ field, text }`.
  */
 export function startPrototype(designer, asked, ports) {
   const read = readStart(asked, ports.templates)
@@ -60,8 +62,9 @@ export function startPrototype(designer, asked, ports) {
   const { template, title } = read.asked
   const created = fromTemplate(designer, template, title, ports)
   if (created.errors) return { errors: [{ field: 'template', text: 'That template cannot be started at the moment. Select another' }] }
-  const { token } = makeToken(designer.email, title, ports, created.saved.id)
-  return { started: { id: created.saved.id, title, token } }
+  const { id } = created.saved
+  if (ports.hasBuiltIn(designer)) return { started: { id, title } }
+  return { started: { id, title, token: makeToken(designer.email, title, ports, id).token } }
 }
 
 /** Saves a template, `template`, by its name, with `title` in place of its own, as the designer's new prototype. */

@@ -29,7 +29,8 @@
  */
 import { MAX_MESSAGE } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
-import { FORGETS, MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, dayOf, pieces, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { pieces } from '../domain/reply.js'
+import { FORGETS, MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, dayOf, tokensIn, usageLine } from '../domain/built-in-agent.js'
 import { TOOLS, said } from './tools.js'
 
 const OWN_TOOLS = TOOLS.filter(({ name }) => TOOL_NAMES.includes(name))

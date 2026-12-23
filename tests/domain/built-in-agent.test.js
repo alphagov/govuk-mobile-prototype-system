@@ -2,21 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
-import { REFERENCES, WHY, counts, dayOf, hasAgent, pieces, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { INTRODUCTION, REFERENCES, WHY, counts, dayOf, hasAgent, introductionFor, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
 import { MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
-
-test('a reply is split where a line or a word ends, if it can be, and loses nothing', () => {
-  assert.deepEqual(pieces('  Short  ', 10), ['Short'])
-  assert.deepEqual(pieces('', 10), [])
-  assert.deepEqual(pieces(' \n ', 10), [])
-  assert.deepEqual(pieces('exactly 10', 10), ['exactly 10'])
-  assert.deepEqual(pieces('one two three', 10), ['one two', 'three'])
-  assert.deepEqual(pieces('one two\nx y z', 10), ['one two', 'x y z'])
-  // A space too near the start isn't worth splitting at.
-  assert.deepEqual(pieces('a bcdefghijklmn', 10), ['a bcdefghi', 'jklmn'])
-  for (const piece of pieces('word '.repeat(2000), MAX_MESSAGE)) assert.ok(piece.length <= MAX_MESSAGE)
-})
 
 test('only a prototype whose designer is on the list has it, and with no list, none does', () => {
   const ada = { email: 'ada@dsit.gov.uk' }
@@ -53,5 +41,15 @@ test('what it\'s told has the skill, without its front matter', () => {
 })
 
 test('everything it tells the designer fits in a message', () => {
-  for (const words of Object.values(WHY)) assert.ok(words.length <= MAX_MESSAGE)
+  for (const words of [INTRODUCTION, ...Object.values(WHY)]) assert.ok(words.length <= MAX_MESSAGE)
+})
+
+test('it introduces itself only where it\'s there, nothing\'s been said, and they may talk to it', () => {
+  const opened = { answers: 'built-in', messages: [], talk: true }
+  assert.equal(introductionFor(opened), INTRODUCTION)
+  // The page shows it once an agent of theirs has gone.
+  assert.equal(introductionFor({ ...opened, answers: 'outside' }), INTRODUCTION)
+  for (const other of [{ answers: undefined }, { messages: [{}] }, { talk: false }]) assert.equal(introductionFor({ ...opened, ...other }), undefined)
+  // It knows what the page said for it.
+  assert.ok(systemPrompt('').includes(INTRODUCTION))
 })

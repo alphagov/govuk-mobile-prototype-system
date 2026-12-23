@@ -74,7 +74,7 @@ export const TOOLS = [
     properties: {
       screen: { type: 'string', description: 'A screen\'s name, to open it' },
       component: { type: 'string', description: 'Where a component is written, as a JSON pointer, as the checks name one, such as /screens/home/components/0. It opens its screen too' },
-      caption: { type: 'string', description: 'A sentence saying what to look at, of up to 280 characters' },
+      caption: { type: 'string', description: 'A sentence saying what to look at, in plain text, of up to 280 characters' },
     },
     run: ({ show }, designer, id, asked) => {
       const result = show(designer, id, asked)
@@ -83,7 +83,7 @@ export const TOOLS = [
   },
   {
     name: 'send_message',
-    description: 'Says something to the designer, in the conversation on the prototype\'s Build page: plain text, of up to 2,000 characters. Reply to each thing they ask, even in a few words: that\'s what tells them you\'ve finished.',
+    description: 'Says something to the designer, in the conversation on the prototype\'s Build page: text, of up to 2,000 characters, with a little Markdown if it helps: bold, italics, code, lists, links and headings. Anything else shows as the text it is. Reply to each thing they ask, even in a few words: that\'s what tells them you\'ve finished.',
     properties: {
       text: { type: 'string', description: 'What to say' },
     },

@@ -7,12 +7,36 @@
  */
 
 /**
- * Whether a prototype, as it's kept, has the agent on its Build page: its
- * designer's address is one of `emails`, those who may use it. To anyone
- * else, there's no such agent.
+ * Whether a prototype, as it's kept, has the agent on its Build page, or a
+ * designer has it on theirs: `of`, either, has the designer's address, and
+ * it's one of `emails`, those who may use it. To anyone else, there's no
+ * such agent.
  */
-export function hasAgent(prototype, emails) {
-  return prototype !== undefined && emails.includes(prototype.email)
+export function hasAgent(of, emails) {
+  return of !== undefined && emails.includes(of.email)
+}
+
+/**
+ * What it says first on a Build page where nothing's been said, in Markdown,
+ * as its messages are: who it is, what it can do, and what to ask for, on a
+ * prototype just started from either template. The same words each time, so
+ * the model isn't asked for them.
+ */
+export const INTRODUCTION = `Hello, I’m Claude, the AI agent built in to this page. I can change this prototype for you, and you’ll see each change on the phone as I make it.
+
+Tell me what you want, in the box below. For example:
+
+- “Add a screen to apply for a fishing licence, opened from Home”
+- “Take out the Chat tab”
+- “Suggest a plan for a new journey, before you build it”`
+
+/**
+ * What it says first to someone who opens a Build page: its introduction, if
+ * the page has it, `answers` saying who would answer, nothing's been said,
+ * and they may `talk` to it, as an admin watching may not. Or undefined.
+ */
+export function introductionFor({ answers, messages, talk }) {
+  return answers !== undefined && messages.length === 0 && talk ? INTRODUCTION : undefined
 }
 
 /** The most steps it may take on what it's asked, each one request to the model. */
@@ -68,9 +92,14 @@ The skill below says how to build a prototype. It's written for agents that work
 - The prototype that's open is the only one you work on, and your tools already know which it is. Never ask for a link, a token or an id.
 - You have only your tools: no commands, no requests, no addresses to open, and no Figma or images. Change the draft with replace_text and insert_lines, not the API. Where the skill says to read references/screens.md, use read_reference with screens, and so on.
 - The draft can be thousands of lines long. View only the lines you need. Make several edits at once if none depends on another.
-- Your last message, once you've finished using tools, is the only one the designer sees. Keep it under 1,000 characters, in plain text, with no Markdown. To ask a question, or agree a plan, make that your last message, and wait for their answer.
+- Your last message, once you've finished using tools, is the only one the designer sees. Keep it under 1,000 characters. You may use a little Markdown, where it helps: bold, italics, inline code, code blocks, lists, links and headings. Anything else, such as a table, a quote, an image or HTML, shows as the text it is. To ask a question, or agree a plan, make that your last message, and wait for their answer.
 - Save the draft when a piece of work is done and passes the checks, before you say so.
 - What the designer sends while you work comes after a tool's results. It's from them: act on it.
+- Before they say anything, the page has introduced you, with these words, so don't introduce yourself, and know what they mean if they mention one of its examples:
+
+<introduction>
+${INTRODUCTION}
+</introduction>
 
 <skill>
 ${skill.replace(/^---\n[\s\S]*?\n---\n/, '').trim()}
@@ -106,23 +135,6 @@ export function dayOf(at) {
  */
 export function usageLine(used, soFar, today) {
   return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation${today === undefined ? '' : `, ${today} today`}`
-}
-
-/**
- * A reply, in pieces no longer than a message may be, `most` characters,
- * each ending at the end of a line or a word if it can.
- */
-export function pieces(text, most) {
-  const all = []
-  let rest = text.trim()
-  while (rest.length > most) {
-    const start = rest.slice(0, most)
-    const end = [start.lastIndexOf('\n'), start.lastIndexOf(' ')].find(at => at > most / 2) ?? most
-    all.push(rest.slice(0, end).trim())
-    rest = rest.slice(end).trim()
-  }
-  if (rest !== '') all.push(rest)
-  return all
 }
 
 /** What the designer is told, by why it stopped. */
