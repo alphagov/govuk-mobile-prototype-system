@@ -111,10 +111,14 @@ const ports = {
   watching: watching(),
   // When each draft was last edited, to cap how often it may be, in memory.
   edits: edits(),
+  // The prototypes with tokens the store couldn't keep the count of, since
+  // this server started, so their total is said to be missing some, in memory.
+  uncounted: new Set(),
 }
 // Whether a designer has the agent built in to the Build page, and whether
 // there's one on a prototype's page: the one place that's decided.
 const hasBuiltIn = of => askModel !== undefined && hasAgent(of, agentDesigners)
+ports.hasBuiltIn = hasBuiltIn
 const agentOn = id => hasBuiltIn(store.prototype(id))
 // What's said on each, in the store, and what each agent is doing, in memory.
 ports.conversations = conversations({ store, builtIn: agentOn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent), logError: line => console.error(line) })
@@ -188,7 +192,6 @@ const startPorts = {
   ...ports,
   templates: startingPoints.map(({ name }) => name),
   templateText: name => readFileSync(new URL(`../templates/${name}.json`, import.meta.url), 'utf8'),
-  hasBuiltIn,
 }
 const handleAccount = account({
   shell,
@@ -212,7 +215,7 @@ const handleAccount = account({
     agentLink: (token, id) => linkFor(token, origin(), id),
     mcpCommand: token => mcpCommandFor(token, origin(), SERVER_NAME),
     hasBuiltIn,
-    listPrototypes: designer => listPrototypesWithCosts(designer, { ...ports, hasBuiltIn }),
+    listPrototypes: designer => listPrototypesWithCosts(designer, ports),
     deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     agentConnected: (designer, id) => agentConnected(designer, id, ports),

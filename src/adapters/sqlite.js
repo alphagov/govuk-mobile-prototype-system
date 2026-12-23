@@ -260,6 +260,7 @@ export function openStore(path) {
       JOIN prototypes ON prototypes.id = model_usage.prototype
       WHERE prototypes.designer = ? AND prototypes.deleted_at IS NULL
       GROUP BY prototype, model`),
+    usageOf: db.prepare(`SELECT ${USED} FROM model_usage WHERE prototype = ? GROUP BY model`),
     usageOfEach: db.prepare(`SELECT prototype, ${USED} FROM model_usage GROUP BY prototype, model`),
     usageBetween: db.prepare(`SELECT ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY model`),
     addMessage: db.prepare('INSERT INTO messages (prototype, id, sender, body, said_at) VALUES (?, ?, ?, ?, ?)'),
@@ -380,6 +381,8 @@ export function openStore(path) {
     tokensOn: day => statements.tokensOn.get(day).tokens,
     /** What each model has used on each of a designer's prototypes, but not those deleted: `{ prototype, model, input, cacheWrite, cacheRead, output }`. */
     usageOfTheirs: designer => statements.usageOfTheirs.all(designer).map(row),
+    /** The same for one prototype, without its `prototype`. */
+    usageOf: prototype => statements.usageOf.all(prototype).map(row),
     /** The same for every designer's, deleted ones too. */
     usageOfEach: () => statements.usageOfEach.all().map(row),
     /** The same for everyone's together, not each prototype's, from one day to another, both counted. */

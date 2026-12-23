@@ -224,7 +224,8 @@ Each step is one pull request, reviewed before the next.
 11. An agent built in to the Build page: Claude, on Amazon Bedrock, in
     London, for the few designers on a list. Built, switched on, and
     answering, as David reported on 23 December 2026. What it costs is
-    estimated in a designer's list of their prototypes, and for admins.
+    estimated in a designer's list of their prototypes, on the Build page as
+    it works, and for admins.
 
 ## Open questions
 

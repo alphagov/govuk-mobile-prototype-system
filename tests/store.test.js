@@ -206,6 +206,8 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
     // A designer's own, without those deleted, or anyone else's.
     assert.deepEqual(updated.usageOfTheirs(1), [times(4, 'one'), times(1, 'two')].map(each => ({ prototype: 'paaaaaaaaaaaaaaaaaaaa', ...each })))
     assert.deepEqual(updated.usageOfTheirs(2), [])
+    assert.deepEqual(updated.usageOf('paaaaaaaaaaaaaaaaaaaa'), [times(4, 'one'), times(1, 'two')])
+    assert.deepEqual(updated.usageOf('pccccccccccccccccccc'), [])
     assert.deepEqual(updated.usageOfEach().map(({ prototype, model, input }) => [prototype[1], model, input]), [['a', 'one', 4], ['a', 'two', 1], ['b', 'one', 1]])
     assert.deepEqual(updated.usageBetween('2026-12-01', '2026-12-31'), [times(4, 'one'), times(1, 'two')])
     assert.throws(() => updated.addUsage({ ...used, prototype: 'pccccccccccccccccccc' }), /FOREIGN KEY/)

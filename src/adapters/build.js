@@ -47,6 +47,9 @@
  *   change, and the page keeps what it's showing
  * - `look`, `{ look }`: how rough it looks, as soon as the stream opens, and
  *   each time someone changes it: a look's name, or null for the app's own
+ * - `cost`, `{ text }`: what the agent built in to the page has cost on the
+ *   prototype so far, in words. As soon as the stream opens, and after each
+ *   of the model's answers. Only if it has that agent, or it's been used on it
  * - `show`, `{ screen, component, caption }`: what the designer's agent
  *   asked to show them, in the draft (src/domain/show.js)
  * - `cleared`, `{ upTo }`: the designer has cleared the chat, up to the
@@ -209,6 +212,7 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
         message('version', watched.latest)
         message('draft', watched.draft)
         message('look', { look: watched.look })
+        if (watched.cost !== undefined) message('cost', watched.cost)
         message('agent', watched.agent)
         if (watched.clearedTo > 0) message('cleared', { upTo: watched.clearedTo })
         for (const said of watched.messages) message('message', said)
