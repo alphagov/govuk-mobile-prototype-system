@@ -66,8 +66,8 @@ async function listen(id) {
         text = text.slice(end + 2)
         if (block.startsWith(':')) continue
         const field = name => block.split('\n').find(line => line.startsWith(`${name}: `))?.slice(name.length + 2)
-        // The draft isn't what these are about.
-        if (field('event') === 'draft') continue
+        // The draft and the look aren't what these are about.
+        if (['draft', 'look'].includes(field('event'))) continue
         return { event: field('event'), data: JSON.parse(field('data')) }
       }
       const { value, done } = await reader.read()

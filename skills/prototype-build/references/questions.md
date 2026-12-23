@@ -11,7 +11,10 @@ A field with a `name` keeps what's typed under that name, for the rest of the jo
 ```json fragment
 "height": {
   "attributes": { "background": "modal" },
-  "next": [{ "go": "check" }],
+  "next": [
+    { "when": { "is": { "changing": "yes" } }, "go": "check", "history": "return" },
+    { "go": "check" }
+  ],
   "components": [
     { "type": "nav-bar", "attributes": { "back": true } },
     { "type": "heading", "attributes": { "level": "1", "size": "large-title" }, "text": "How tall will it grow?" },
@@ -64,21 +67,23 @@ Show each answer on a row the person can press to change it. Each row is a butto
 { "type": "grouped-list-row", "name": "changing", "attributes": { "type": "detail", "value": "yes", "detail": "{{ height }} metres" }, "text": "Height", "action": { "go": "height" } }
 ```
 
-Each question's `next` tries that first, so changing an answer comes back, and doesn't carry on through the questions after it:
+Each question's `next` tries that first, so changing an answer returns to the answers, and doesn't carry on through the questions after it. The last question needs it too, before its plain `go`:
 
 ```json fragment
 "next": [
-  { "when": { "is": { "changing": "yes" } }, "go": "check" },
+  { "when": { "is": { "changing": "yes" } }, "go": "check", "history": "return" },
   { "go": "height" }
 ]
 ```
+
+With `return`, Back from "Check your answers" still goes to the last question, not to the one just changed ([moving.md](moving.md)).
 
 An answer that others depend on asks for what's now missing before it comes back. Changing the kind of shrub to a hedge asks how long the hedge will be, if that hasn't been given:
 
 ```json fragment
 "next": [
   { "when": { "all": [{ "is": { "changing": "yes" } }, { "is": { "kind": "Hedge" } }, { "missing": "length" }] }, "go": "hedge-length" },
-  { "when": { "is": { "changing": "yes" } }, "go": "check" },
+  { "when": { "is": { "changing": "yes" } }, "go": "check", "history": "return" },
   { "when": { "is": { "kind": "Hedge" } }, "go": "hedge-length" },
   { "go": "height" }
 ]
@@ -120,7 +125,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
       "attributes": { "background": "modal" },
       "next": [
         { "when": { "all": [{ "is": { "changing": "yes" } }, { "is": { "kind": "Hedge" } }, { "missing": "length" }] }, "go": "hedge-length" },
-        { "when": { "is": { "changing": "yes" } }, "go": "check" },
+        { "when": { "is": { "changing": "yes" } }, "go": "check", "history": "return" },
         { "when": { "is": { "kind": "Hedge" } }, "go": "hedge-length" },
         { "go": "height" }
       ],
@@ -143,7 +148,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
       "attributes": { "background": "modal" },
       "note": "Only asked about a hedge.",
       "next": [
-        { "when": { "is": { "changing": "yes" } }, "go": "check" },
+        { "when": { "is": { "changing": "yes" } }, "go": "check", "history": "return" },
         { "go": "height" }
       ],
       "components": [
@@ -163,7 +168,10 @@ Two questions, a third that's only asked about a hedge, the answers to check and
     },
     "height": {
       "attributes": { "background": "modal" },
-      "next": [{ "go": "check" }],
+      "next": [
+        { "when": { "is": { "changing": "yes" } }, "go": "check", "history": "return" },
+        { "go": "check" }
+      ],
       "components": [
         { "type": "nav-bar", "attributes": { "back": true } },
         { "type": "heading", "attributes": { "level": "1", "size": "large-title" }, "text": "How tall will it grow?" },
@@ -194,7 +202,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
             { "type": "grouped-list-row", "name": "changing", "attributes": { "type": "detail", "value": "yes", "detail": "{{ height }} metres" }, "text": "Height", "action": { "go": "height" } }
           ]
         },
-        { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "text": "Register shrub", "action": { "go": "done", "history": "reset" } }] }
+        { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "text": "Register shrub", "action": { "go": "done" } }] }
       ]
     },
     "done": {
@@ -202,11 +210,11 @@ Two questions, a third that's only asked about a hedge, the answers to check and
       "components": [
         { "type": "heading", "attributes": { "level": "1", "size": "large-title" }, "text": "Shrub registered" },
         { "type": "text", "text": "Your council will write to you within 10 working days." },
-        { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "text": "Done", "action": { "go": "start", "history": "reset" } }] }
+        { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "text": "Done", "action": { "go": "start", "history": "return" } }] }
       ]
     }
   }
 }
 ```
 
-Register shrub goes on with `reset`, so the person can't go back from the end into answers already sent.
+The end has no back button, so the person can't go back into answers already sent. Done returns to where the task began, and Back from there goes where it did before.

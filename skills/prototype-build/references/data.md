@@ -6,7 +6,7 @@ The guide's [Lists and the data bank](https://alphagov.github.io/govuk-mobile-pr
 
 A prototype carries no data of its own. Facts that depend on what's typed, such as which council serves a postcode, come from the data bank: tables of made-up data, so a journey behaves like the real thing without anyone's details.
 
-**The bank has one table, `councils`.** Read it, where [SKILL.md](../SKILL.md) says the made-up data is, before using it: its `description` says what it holds, and its `entries` what each key finds.
+**The bank has two tables: `councils`, and `dates`,** which writes [a typed date in words](#a-typed-date-in-words). Read `councils`, where [SKILL.md](../SKILL.md) says the bank is, before using it: its `description` says what it holds, and its `entries` what each key finds.
 
 | Postcode | What it finds |
 | --- | --- |
@@ -60,6 +60,36 @@ Give the field a `note` saying which postcodes to try, as nobody can guess them:
   ]
 }
 ```
+
+## A typed date, in words
+
+Show a date someone typed as GOV.UK writes it, 31 March 1980, never as the numbers they typed. Look up its day and its month, typed as [patterns.md](patterns.md) asks for them, and name the table in `uses`:
+
+```json fragment
+"uses": { "dates": "0" },
+"derived": {
+  "typed-day": { "lookup": { "table": "dates", "key": "birth-day", "normalise": ["uppercase", "remove-spaces"] } },
+  "typed-month": { "lookup": { "table": "dates", "key": "birth-month", "normalise": ["uppercase", "remove-spaces"] } }
+}
+```
+
+```json fragment
+{ "type": "grouped-list-row", "attributes": { "type": "information", "detail": "{{ typed-day.day }} {{ typed-month.month }} {{ birth-year }}" }, "text": "Date of birth" }
+```
+
+Refuse a day or a month that isn't one, against its field, before anything in `next` that goes on:
+
+```json fragment
+"next": [
+  { "when": { "missing": "typed-day.day" }, "error": { "field": "birth-day", "message": "Date of birth must be a real date" } },
+  { "when": { "missing": "typed-month.month" }, "error": { "field": "birth-month", "message": "Date of birth must be a real date" } },
+  { "go": "check" }
+]
+```
+
+- The day and the month are looked up apart, so 31 February isn't refused. Never tell the designer it is.
+- Each date needs two derived values, with names of their own, never a field's.
+- To show an example date until it's changed, keep the new one as it's submitted, `"set": { "new-day": "typed-day.day", "new-month": "typed-month.month", "new-year": "birth-year" }`, and show each with a `when`.
 
 ## Showing a list
 

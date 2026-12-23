@@ -11,30 +11,34 @@
  * - `conversations`: what the designer and their agent have said about each,
  *   and the agents waiting for the designer's next message
  * - `now()`: the time, as an ISO 8601 string
+ * - `hasBuiltIn` and `uncounted`: what `costSoFar` needs (prototypes.js)
  *
  * A prototype that's someone else's is answered as one that doesn't exist,
  * as everywhere else.
  */
 import { introductionFor } from '../domain/built-in-agent.js'
 import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversation.js'
+import { readLook } from '../domain/look.js'
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
 import { draftOnShow, draftState } from './drafts.js'
-import { mayOpenPrototype } from './prototypes.js'
+import { costSoFar, mayOpenPrototype } from './prototypes.js'
 
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
- * end }`, is told of each version saved, each change to its draft, each
- * thing shown, each message, the chat being cleared, and what their agent is
- * doing, until `stop()`. Returns `{ latest, draft, clearedTo, messages,
- * agent, talk, introduction, stop }`: the
+ * end }`, is told of each version saved, each change to its draft or its
+ * look, each thing shown, each message, the chat being cleared, and what
+ * their agent is doing, until `stop()`. Returns `{ latest, draft, look,
+ * clearedTo, messages, agent, talk, introduction, stop }`: the
  * latest version's number and when it was saved, whether the draft is that
- * version and passes the checks, the last message cleared, by its id, or 0,
- * what's been said since, what their agent
+ * version and passes the checks, how rough it looks, the last message
+ * cleared, by its id, or 0, what's been said since, what their agent
  * is doing now, `{ listening, working, delivered }`, whether they may
  * talk to it: an admin only watches; and what the agent built in to the page
  * says first, if it's there and nothing's been said, which it says again
- * when the chat's cleared. Or `{ notFound }`.
+ * when the chat's cleared. And `cost`, what that agent has cost on it so far,
+ * if they're to be told: the watcher is told of each change to that, too. Or
+ * `{ notFound }`.
  */
 export function watch(designer, id, watcher, ports) {
   const { store, watching, conversations } = ports
@@ -42,7 +46,8 @@ export function watch(designer, id, watcher, ports) {
   const { version, savedAt } = store.latestVersion(id)
   const messages = conversations.messages(id)
   const agent = conversations.agent(id)
-  const talk = mayTalk(store.prototype(id), designer)
+  const prototype = store.prototype(id)
+  const talk = mayTalk(prototype, designer)
   const tell = (event, data) => {
     watcher.tell(event, data)
     const introduction = event === 'cleared' ? introductionFor({ answers: agent.answers, messages: [], talk }) : undefined
@@ -51,6 +56,8 @@ export function watch(designer, id, watcher, ports) {
   return {
     latest: { version, savedAt },
     draft: draftState(id, ports),
+    look: prototype.look,
+    cost: costSoFar(id, ports),
     clearedTo: conversations.clearedTo(id),
     messages,
     agent,
@@ -75,6 +82,22 @@ export function show(designer, id, asked, ports) {
   const read = readShow(asked, draft.prototype)
   if (read.errors) return read
   return { watching: watching.tell(id, 'show', read.show) }
+}
+
+/**
+ * Chooses how rough the prototype `id` looks to everyone it's shown to, and
+ * keeps it, for anyone who may open its Build page, so an admin too. Every
+ * Build page open on it hears. It's no part of the prototype, or of any
+ * version of it. Returns `{ look }`, null for the app's own, or `{ errors }`,
+ * or `{ notFound }`.
+ */
+export function chooseLook(designer, id, asked, { store, watching }) {
+  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
+  const read = readLook(asked)
+  if (read.errors) return read
+  store.setLook(id, read.look)
+  watching.tell(id, 'look', read)
+  return read
 }
 
 /**

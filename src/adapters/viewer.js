@@ -38,6 +38,11 @@
  * its designer, by its id, it's named nothing of its own: a browser asks
  * for a manifest without the cookie that says who they are.
  *
+ * How rough a prototype looks is its designer's choice, kept with it, so its
+ * page is sent with it: a class on its root, which viewer/looks.css draws, so
+ * the look is right from the page's first paint, without waiting for a
+ * script. `?look=` in an address does nothing.
+ *
  * The Build page is the viewer, opened on a designer's own prototype with
  * `&build=on`: its page then says so, in a <meta name="viewer-build">, and
  * the app shows the panel beside the phone, and follows what the designer's
@@ -49,11 +54,15 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { INVITATION_KEY } from '../domain/invitation.js'
 import { PROTOTYPE_ID } from '../domain/prototype.js'
+import { lookClass } from '../../viewer/look.js'
 import { sessionOf } from './cookies.js'
 import { staticFiles } from './static.js'
 
 /** The viewer page's link to its manifest, which a prototype's page points at its own. */
 const MANIFEST_LINK = '<link rel="manifest" href="manifest.webmanifest">'
+
+/** The root of the viewer's page, which a prototype's look is put on. */
+const ROOT_TAG = '<html lang="en">'
 
 /**
  * Icons a phone can put on its home screen, beside the viewer's SVG, which
@@ -88,6 +97,8 @@ const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset
  * `invitationIsLive(key)` is whether an invitation's key is live.
  * `ownsPrototype(session, id)` is whether the designer signed in with that
  * session, if any, may open the prototype with that id as their own.
+ * `lookOf(session, name)` is how rough the prototype of that name looks, if
+ * it's a designer's, and they may see it, or undefined for the app's own.
  *
  * The viewer looks like the GOV.UK app, with fields to fill in, on an
  * address that isn't gov.uk, which is what phishing looks like. So its page
@@ -98,7 +109,7 @@ const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset
  * doesn't, counts as going to it. Under /preview/, it opens for any name:
  * `handle(request, { preview })`.
  */
-export async function viewer({ app, schema, library, titleOf, invitationIsLive, ownsPrototype }) {
+export async function viewer({ app, schema, library, titleOf, invitationIsLive, ownsPrototype, lookOf }) {
   /**
    * How the viewer's page opens for the prototype called `name`, to the
    * person who sent `request`, or undefined if it doesn't. There are three
@@ -128,8 +139,9 @@ export async function viewer({ app, schema, library, titleOf, invitationIsLive, 
 
   const policy = await viewerPolicy(join(app, 'index.html'))
   const manifest = JSON.parse(await readFile(join(app, 'manifest.webmanifest'), 'utf8'))
-  if (!(await readFile(join(app, 'index.html'), 'utf8')).includes(MANIFEST_LINK)) {
-    throw new Error(`The viewer's page doesn't link its manifest as ${MANIFEST_LINK}`)
+  const index = await readFile(join(app, 'index.html'), 'utf8')
+  for (const [part, what] of [[MANIFEST_LINK, 'link its manifest as'], [ROOT_TAG, 'start with']]) {
+    if (!index.includes(part)) throw new Error(`The viewer's page doesn't ${what} ${part}`)
   }
 
   return {
@@ -160,7 +172,12 @@ export async function viewer({ app, schema, library, titleOf, invitationIsLive, 
         if (page) {
           const link = `<link rel="manifest" href="manifest.webmanifest?prototype=${name}">`
           const building = opened === 'own' && query.get('build') === 'on'
-          const html = answer.body.toString('utf8').replace(MANIFEST_LINK, building ? `${BUILD_MARK}\n  ${link}` : link)
+          // Whichever way it opens, even under /preview/, a designer's
+          // prototype has the look they chose.
+          const look = lookOf(sessionOf(request), name)
+          const html = answer.body.toString('utf8')
+            .replace(MANIFEST_LINK, building ? `${BUILD_MARK}\n  ${link}` : link)
+            .replace(ROOT_TAG, look ? `<html lang="en" class="${lookClass(look)}">` : ROOT_TAG)
           return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': policy, 'Cache-Control': 'no-store' }, body: html }
         }
         if (pathname === '/viewer/manifest.webmanifest') {

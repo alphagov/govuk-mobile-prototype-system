@@ -59,3 +59,14 @@ export function costWords({ dollars, priced, unpriced }) {
   if (unpriced > 0) parts.push(`${NUMBER.format(unpriced)} ${unpriced === 1 ? 'token' : 'tokens'} with no price`)
   return parts.length > 0 ? parts.join(' plus ') : 'None recorded'
 }
+
+/**
+ * The line on a prototype's Build page that says what it's cost so far.
+ * `missing` is whether the store couldn't keep the count of some of its
+ * tokens, so its total isn't given as if it were right.
+ */
+export function costLine(cost, missing) {
+  const none = cost.priced + cost.unpriced === 0
+  if (none) return missing ? 'Estimated cost: not known' : 'No cost recorded yet'
+  return `Estimated cost: ${costWords(cost)}${missing ? ', with some missing' : ''}`
+}

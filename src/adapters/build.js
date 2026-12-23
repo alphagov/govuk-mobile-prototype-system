@@ -15,6 +15,9 @@
  *                               button: its newest live invitation whose link
  *                               can be shown, 200 { url, invitation }, or, if
  *                               none, a new one, 201, as the API's is
+ *   POST /build/<id>/look       how rough it looks, to everyone it's shown
+ *                               to: { look }, a look's name, or null for the
+ *                               app's own, answered 200 with the same
  *   POST /build/<id>/stop       stops the agent built in to the page, if
  *                               there's one, for the page's Stop button:
  *                               200 { stopped }, whether it was working
@@ -42,6 +45,11 @@
  *   checks. The page fetches it, if it does, and runs it, if it isn't
  *   what it's showing. If it doesn't, the agent is part-way through a
  *   change, and the page keeps what it's showing
+ * - `look`, `{ look }`: how rough it looks, as soon as the stream opens, and
+ *   each time someone changes it: a look's name, or null for the app's own
+ * - `cost`, `{ text }`: what the agent built in to the page has cost on the
+ *   prototype so far, in words. As soon as the stream opens, and after each
+ *   of the model's answers. Only if it has that agent, or it's been used on it
  * - `show`, `{ screen, component, caption }`: what the designer's agent
  *   asked to show them, in the draft (src/domain/show.js)
  * - `cleared`, `{ upTo }`: the designer has cleared the chat, up to the
@@ -77,6 +85,9 @@ import { sessionOf } from './cookies.js'
 /** How often a quiet stream is sent a comment, to keep it open. */
 export const KEEP_ALIVE_SECONDS = 25
 
+/** The most a look may be, in bytes: its name, as JSON, with plenty to spare. */
+const MAX_LOOK_BYTES = 1000
+
 const EVENTS = {
   'Content-Type': 'text/event-stream; charset=utf-8',
   'Cache-Control': 'no-store',
@@ -100,15 +111,16 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * `watch(session, id, watcher)` starts them watching it, `say(session,
  * id, asked)` sends their message, and `linkToShare(session, id)` gives its
  * link to share, making an invitation, with no label, only if it has none,
- * as the use cases do. `stop(session, id)` stops the built-in agent, as
+ * as the use cases do. `chooseLook(session, id, asked)` keeps how rough it
+ * looks. `stop(session, id)` stops the built-in agent, as
  * they asked, and isn't given if there's none. `clear(session, id)` clears
  * the chat. `draft(session,
  * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
-export function build({ owns, watch, say, linkToShare, stop, clear, draft, origin, repeat = every }) {
-  const posts = ['messages', 'invitations', 'clear', ...(stop ? ['stop'] : [])]
+export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, draft, origin, repeat = every }) {
+  const posts = ['messages', 'invitations', 'look', 'clear', ...(stop ? ['stop'] : [])]
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
@@ -123,7 +135,7 @@ export function build({ owns, watch, say, linkToShare, stop, clear, draft, origi
     // this site does nothing.
     if (posted && request.headers.origin !== origin()) {
       request.resume()
-      return json(403, { errors: [`This site takes ${['stop', 'clear'].includes(rest) ? 'this' : rest} only from its own pages`] })
+      return json(403, { errors: [`This site takes ${['look', 'stop', 'clear'].includes(rest) ? 'this' : rest} only from its own pages`] })
     }
 
     const session = sessionOf(request)
@@ -153,6 +165,20 @@ export function build({ owns, watch, say, linkToShare, stop, clear, draft, origi
       request.resume()
       const result = rest === 'stop' ? stop(session, id) : clear(session, id)
       return result.notFound ? NO_SUCH : json(200, result)
+    }
+
+    if (rest === 'look') {
+      const body = await readText(request, MAX_LOOK_BYTES, 'A look')
+      if (body.refused) return body.refused
+      let asked
+      try {
+        asked = JSON.parse(body.text)
+      } catch {
+        return json(422, { errors: ['It isn\'t JSON'] })
+      }
+      const result = chooseLook(session, id, asked)
+      if (result.notFound) return NO_SUCH
+      return result.errors ? json(422, { errors: result.errors }) : json(200, { look: result.look })
     }
 
     if (rest === 'messages') {
@@ -185,6 +211,8 @@ export function build({ owns, watch, say, linkToShare, stop, clear, draft, origi
         message('talk', { talk: watched.talk })
         message('version', watched.latest)
         message('draft', watched.draft)
+        message('look', { look: watched.look })
+        if (watched.cost !== undefined) message('cost', watched.cost)
         message('agent', watched.agent)
         if (watched.clearedTo > 0) message('cleared', { upTo: watched.clearedTo })
         for (const said of watched.messages) message('message', said)

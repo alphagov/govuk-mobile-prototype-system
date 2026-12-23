@@ -228,6 +228,8 @@ test('a stream of events opens with the latest version, and the draft, and hears
     assert.match(first.data.savedAt, /^\d{4}-\d\d-\d\dT/)
     // The draft, which is the latest version, until it's edited.
     assert.deepEqual(await within(5, stream.next()), { event: 'draft', data: { changedAt: first.data.savedAt, saved: true, passes: true } })
+    // How rough it looks: the app's own look, until they choose another.
+    assert.deepEqual(await within(5, stream.next()), { event: 'look', data: { look: null } })
     // Then what the designer's agent is doing: not listening, and nothing said yet.
     const agent = await within(5, stream.next())
     assert.equal(agent.event, 'agent')
@@ -314,6 +316,7 @@ test('what an agent shows reaches every page open on the prototype, and it hears
     for (const stream of [first, second]) {
       assert.equal((await within(5, stream.next())).event, 'version')
       assert.equal((await within(5, stream.next())).event, 'draft')
+      assert.equal((await within(5, stream.next())).event, 'look')
       assert.equal((await within(5, stream.next())).event, 'agent')
     }
     const response = await showing(ada, { component: '/screens/home/components/1/children/0', caption: '  Look at this  ' })

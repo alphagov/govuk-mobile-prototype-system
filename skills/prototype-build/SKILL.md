@@ -31,7 +31,7 @@ The person is a designer, who may never have written code. They know what the ap
 | The templates | `<site>/templates.json` lists them; each is at `<site>/prototypes/<name>.json` |
 | What each component takes | `<site>/schema/0/components.schema.json` |
 | The rest of the language | `<site>/schema/0/prototype.schema.json` and `common.schema.json` |
-| The made-up data | `<site>/bank/councils.json` |
+| The data bank | `<site>/bank/councils.json` and `dates.json` |
 | The prototype, as you change it | Its draft: with the site's tools, if you have them, or at `<site>/api/prototypes/<id>/draft`, with the token from the designer's link |
 | The checker | Every edit to the draft answers what it says |
 | Reading and editing the draft, saving it, showing the designer, and sharing | `<site>/agents.md` |
@@ -95,12 +95,13 @@ Read the reference for each thing the journey needs, and not the others:
 | Optional questions about equality, such as ethnic group or disability | [references/equality-questions.md](references/equality-questions.md) |
 | Questions to answer, errors, a "Check your answers" screen | [references/questions.md](references/questions.md) |
 | Something shown or hidden, or a way through that depends on an answer | [references/values.md](references/values.md) |
-| Facts looked up, such as the council for a postcode, or a list of results | [references/data.md](references/data.md) |
+| A date they type, shown back; facts looked up, such as the council for a postcode; a list of results | [references/data.md](references/data.md) |
 
 As you write:
 
 - **Names.** Screens, and what's typed and chosen, are named in lower case with hyphens, for what they are: `hedge-length`, `postcode`. Keep them short: 100 characters is the most. Use the same name everywhere a value appears.
 - **A way in, and a way out.** A new journey needs a row or button that opens it, and every screen needs a way on or back.
+- **Back means the parent screen.** When a task ends on a screen the person has already been on, as it's saved, submitted or cancelled, or an answer is changed, go there with `"history": "return"`, never `push` or `replace`, which leave the task behind it for Back to go into. Leave it out when going on to a screen. In a sheet, `dismiss` closes it.
 - **Somewhere the prototype hasn't got.** Leave a row or button with no `action`, rather than sending it to a screen that isn't there. Mention it if it matters to the journey.
 - **Words.** Write as GOV.UK does: [references/words-and-data.md](references/words-and-data.md).
 - **Notes.** Where a screen depends on what's typed, give the field a `note` saying what to type to take each way through, such as which postcode finds one council and which finds two. Notes are for the people looking at the prototype, and the app never shows them.
@@ -111,7 +112,7 @@ When no arrangement of the app's components can show what's needed, such as a ma
 
 ## 6. Check your work
 
-Before telling the designer anything is ready, read the errors your last edit to the draft answered, fix every one, until there are none, and save the draft as a version. Then walk the journey yourself, screen by screen, for what the checker can't see, such as a button that goes nowhere. [references/checking.md](references/checking.md) says how to do both, and how to see the prototype.
+Before telling the designer anything is ready, read the errors your last edit to the draft answered, fix every one, until there are none, and save the draft as a version. Then walk the journey yourself, screen by screen, for what the checker can't see, such as a button that goes nowhere, or a Back that goes into a finished task. [references/checking.md](references/checking.md) says how to do both, and how to see the prototype.
 
 ## 7. Hand it over
 

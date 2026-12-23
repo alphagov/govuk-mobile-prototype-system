@@ -86,14 +86,17 @@
     margin: 0;
   }
 
-  /* Chooses the look (look.js): over the window's other top corner, so it's
-     never under the notes. GOV.UK's small radios, in a fieldset. */
+  /* The Build page's control, to choose the look (look.js): over the
+     window's other top corner, so it's never under the notes. GOV.UK's small
+     radios, in a fieldset. Narrow, so its words wrap, to fit beside the
+     phone. */
   .viewer-look {
     position: fixed;
     top: 15px;
     left: 15px;
     z-index: 2;
     box-sizing: border-box;
+    width: 155px;
     padding: 10px 15px 5px;
     border: 1px solid var(--govuk-border-colour);
     background: var(--govuk-body-background-colour);
@@ -101,7 +104,18 @@
   }
 
   .viewer-look__legend {
+    margin-bottom: 0;
+  }
+
+  .viewer-look__hint,
+  .viewer-look__error {
     margin-bottom: 5px;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  .viewer-look__error:empty {
+    display: none;
   }
 
   /* The crayon look's filter: in the page, but taking no room in it. */
@@ -299,6 +313,13 @@
 
   [data-agent="not-connected"] > .viewer-build__light {
     background: var(--govuk-error-colour);
+  }
+
+  /* What Claude has cost so far, on a line of its own, as the longest that's
+     usual doesn't fit beside whether it's connected. */
+  .viewer-build__cost {
+    margin: 0;
+    color: var(--govuk-secondary-text-colour);
   }
 
   .viewer-build__connection {
