@@ -5,7 +5,8 @@
  *
  *   GET  /account/prototypes/                     your prototypes, newest first, with links to act on each
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
- *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
+ *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once,
+ *                                                 or goes to its Build page, if they have the agent built in to it
  *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
  *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, each live one with its
  *                                                 link to copy, and links to open and delete it
@@ -59,9 +60,10 @@ const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
  * where it opens to try it, under /preview/. `agentLink(token, id)`
  * is the link for an agent to work on the prototype `id` with a token, and
  * `mcpCommand(token)` the command that connects Claude Code to the MCP
- * server with it. The rest are the use cases, with their ports given.
+ * server with it. `hasBuiltIn(designer)` is whether they have the agent
+ * built in to the Build page, so need no link. The rest are the use cases, with their ports given.
  */
-export function prototypePages({ shell, accountShell, readInvitationForm, templates, agentLink, mcpCommand, listPrototypes, deletedTitle, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, accountShell, readInvitationForm, templates, agentLink, mcpCommand, hasBuiltIn, listPrototypes, deletedTitle, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const admins = pagesIn(accountShell)
 
@@ -233,7 +235,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
       </div>`)
   }
 
-  const startForm = (status, { fields = {}, errors = [] } = {}) => {
+  const startForm = (status, designer, { fields = {}, errors = [] } = {}) => {
     const errorFor = field => errors.find(error => error.field === field)
     const templateError = errorFor('template')
     const titleError = errorFor('title')
@@ -242,7 +244,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
       ${column(html`
         ${errors.length > 0 ? errorSummary(errors) : ''}
         <h1 class="govuk-heading-l">Start a new prototype</h1>
-        <p class="govuk-body">We will save it as yours, and give you a link for your agent to work on it.</p>
+        <p class="govuk-body">We will save it as yours, and ${hasBuiltIn(designer) ? 'open it with Claude, who will work on it with you' : 'give you a link for your agent to work on it'}.</p>
         <form method="post" action="/account/prototypes/new" novalidate>
           <div class="govuk-form-group${templateError ? ' govuk-form-group--error' : ''}">
             <fieldset class="govuk-fieldset"${templateError ? html` aria-describedby="template-error"` : ''}>
@@ -341,13 +343,14 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
 
     if (pathname === '/account/prototypes/new') {
       if (method !== 'GET' && method !== 'POST') return onlyMethods('GET', 'POST')
-      if (method === 'GET') return startForm(200)
+      if (method === 'GET') return startForm(200, designer)
       const form = await readForm(request)
       if (form.refused) return form.refused
       const fields = { template: form.fields.get('template') ?? '', title: form.fields.get('title') ?? '' }
       const result = startPrototype(designer, fields)
-      if (result.errors) return startForm(422, { fields, errors: result.errors })
-      return started(result.started)
+      if (result.errors) return startForm(422, designer, { fields, errors: result.errors })
+      // Without a token, there's no link to show: the agent's on its Build page.
+      return result.started.token === undefined ? goTo(`/build/${result.started.id}`) : started(result.started)
     }
 
     // The prototype's page; inviting people to it; withdrawing an invitation; deleting it; whether an agent has connected.

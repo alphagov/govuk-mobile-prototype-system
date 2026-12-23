@@ -45,7 +45,7 @@ The prototype is on the site, as a draft: read the lines you need, then replace 
 
 Work out three things, from what they've said and any prototype they already have, asking only what you can't tell:
 
-- **Where it starts.** The prototype in their link: read its draft first. If their link has no prototype in it, ask them to start one in their account, from a template, and give you the link it gives them (step 3). A new journey usually starts from a row or button on a screen the app has, such as a row on Settings.
+- **Where it starts.** The prototype in their link: read its draft first. If their link has no prototype in it, ask which of theirs to work on, or for a new one (step 3). A new journey usually starts from a row or button on a screen the app has, such as a row on Settings.
 - **What they've given you.** Words; a Figma link; a screenshot, photo or sketch; or "like this screen, but...". For a design or an image, read [references/from-designs.md](references/from-designs.md) now.
 - **What happens.** What the user sees, what they choose or type, where each button goes, and how it ends. Note any answer that's shown on a later screen, or that changes where the journey goes.
 
@@ -71,7 +71,7 @@ Say which screens are the template's, which are put together from the app's part
 
 ## 3. Start from what's there
 
-A designer starts a prototype in their account on the site, at `<site>/account/prototypes/new`: they choose a template, give it a title, and get a link with its id, `https://<site>/agents.md#token=<token>&prototype=<id>`. You can't start one. If their link has no `&prototype=`, ask them to start one there, in about these words: "Could you start a prototype on the site, at <site>/account/prototypes/new, and paste me the link it gives you? The app template is the best place to start for most journeys." The app template has Home, Chat and Settings, with their tab bar. `<site>/templates.json` lists every template.
+A designer starts a prototype in their account on the site, at `<site>/account/prototypes/new`: they choose a template, and give it a title. You can't start one. If their link has no `&prototype=`, ask which of their prototypes to work on, by its title: `GET <site>/api/prototypes` lists them, newest first, with their ids. If they want a new one, ask in about these words: "Could you start a prototype on the site, at <site>/account/prototypes/new, and tell me when you have? If it gives you a link, paste it here. The app template is the best place to start for most journeys." If it gave them a link, `https://<site>/agents.md#token=<token>&prototype=<id>`, use that from then on. If it didn't, the new prototype is first in the list. The app template has Home, Chat and Settings, with their tab bar. `<site>/templates.json` lists every template.
 
 It's saved already, as version 1: the template they chose, with their title. Get its latest version from the site straight away, as `<site>/agents.md` says, as their page is waiting for that request to open the Build page. Then offer to work on it with them on its Build page, `<site>/build/<id>`, with the prototype-live skill, at `<site>/skills/prototype-live/SKILL.md`.
 

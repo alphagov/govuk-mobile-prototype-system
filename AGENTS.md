@@ -104,7 +104,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/use-cases/tools.js` | The tools an agent changes a prototype with, each calling its use case: one list, for the MCP server and the built-in agent |
-| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, and says its reply. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what the designer is told when it stops |
+| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, and says its reply. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, how it introduces itself, and what the designer is told when it stops. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
@@ -121,7 +121,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
-| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are drawn (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
+| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are read, an agent's from a little Markdown (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store by hand, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs. Never to `nightly.db`, which is the server's. Run only on the server's own machine: see "Hosting" |
 | `Dockerfile` | The server as an image: Node, at the release `.nvmrc` names, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
@@ -236,7 +236,7 @@ Bearer` header, never a cookie. `src/adapters/api.js` lists its addresses.
   which must pass the checks, and nothing is kept. It answers how many Build pages are open, so the agent knows
   whether anyone saw it.
 - **An agent talks with the designer** on the Build page, at
-  `/api/prototypes/<id>/messages`: it sends plain text with `POST`, and
+  `/api/prototypes/<id>/messages`: it sends text, with a little Markdown, with `POST`, and
   hears what the designer says with `GET`, which waits up to 50 seconds
   for something new, so an agent asks once a minute at most while nobody
   speaks. The `prototype-live` skill teaches an agent to.
@@ -455,9 +455,10 @@ token after `#token=`, made by the same use case and `linkFor` as
   `/preview/`, in a new tab, as it's in `/templates.json`.
   Their title replaces the template's, and it's saved as version 1, through
   the same checks as the API's. The page that answers gives, once, a link
-  for their agent: a new token, labelled with the title, and the
-  prototype's id, `/agents.md#token=<token>&prototype=<id>`. The agent
-  works on that prototype, as `site/agents.md` and the skills say.
+  for their agent, unless they have the built-in agent, below: a new token,
+  labelled with the title, and the prototype's id,
+  `/agents.md#token=<token>&prototype=<id>`. The agent works on that
+  prototype, as `site/agents.md` and the skills say.
 - **That page waits for the agent to connect,** and goes to the Build page
   by itself when it does. Connecting is the agent's first request to the
   API with the link's token: reading `/agents.md` can't be, as the token is
@@ -469,6 +470,13 @@ token after `#token=`, made by the same use case and `linkFor` as
   may open the prototype's page, by `mayOpen`. It says what's happening in a live region,
   so a screen reader hears it, and stops after 10 minutes, saying what to
   do. Without the script, the page's button goes to the Build page.
+- **A designer with the built-in agent goes straight to the Build page,**
+  with a `303`, and no token is made: one nobody uses is a needless risk.
+  The form says so to them. `hasAgent` decides it, by way of `hasBuiltIn` in
+  `src/main.js`. They can still use an agent of their own, with a link from
+  `/account/agents`: it names no prototype, so their agent finds it by its
+  title, in the list the API and MCP give. "About this page", on the Build
+  page, says so.
 - **The token is a designer's token like any other.** It can change every
   prototype of theirs, not only the one its link names. Whether to make it
   reach only that one is David's decision: see PLAN.md. `npm run token --
@@ -508,7 +516,8 @@ lists its addresses.
   talk to the agent, which an admin may not; `version`, as soon as it
   opens and on each save; `draft`, as soon as it opens and on each change
   to the draft, saying whether it's the latest version and whether it
-  passes the checks; `show`, `message` and `agent`. A page ignores any it
+  passes the checks; `show`, `message` and `agent`; and `introduction`, for
+  the built-in agent alone, below. A page ignores any it
   doesn't know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -545,6 +554,18 @@ lists its addresses.
   line breaks, with each `http` or `https` address a link, which opens in
   a new tab, so the Build page stays open. `viewer/message.js` finds them,
   and `tests/message.test.js` holds it to that.
+- **An agent's messages are drawn from a little Markdown,** whichever agent
+  it is: bold, italics, inline code, code blocks, bulleted and numbered
+  lists, four deep at most, headings and links. Anything else, such as a
+  table, a quote, a rule, an image or HTML, is drawn as the text it is, so
+  nothing in a message is fetched. A link with words of its own has its
+  address after it, so the designer sees where it goes, and only `http` and
+  `https` addresses are links. Every heading is an `h4`, under the
+  conversation's `h3`. `viewer/message.js` reads it into pieces, written
+  here, with no package, and `viewer/build.js` draws them with
+  `createElement` and `textContent`. The designer's own messages, and
+  captions, stay plain text. `tests/markdown.test.js` holds it to that, and
+  to being quick whatever a message holds.
 - **A conversation is held in memory, and never kept.** The last 200
   messages on each prototype, until the server stops. A page opened later
   is sent them. David decided on 10 December 2026 that conversations are
@@ -644,6 +665,15 @@ never talked to the real Bedrock**: take this out once it has.
 - **What the model has been sent is only ever added to.** Bedrock can refuse
   a conversation whose past has changed, and the cache is no use to it. Only
   the marks saying where to cache up to move, on copies.
+- **It introduces itself where nothing's been said yet**: who it is, what it
+  can do, and three things to ask for. They're fixed words, `INTRODUCTION`,
+  so they cost nothing. The server sends them, as `introduction`, as a stream
+  opens, only to the designer, and the page shows them only while Claude is
+  who answers, and once, however often the stream opens. They're in no
+  conversation, so an agent of the designer's never hears them. What the
+  model is told first, `systemPrompt`, quotes them, so it doesn't introduce
+  itself again, and knows what "the second one" means. After a restart, a
+  page opened again shows them again, as the conversation was forgotten.
 - **It hears the designer between its steps**, and answers what they say as it
   finishes. Stop, on the panel, signing out, deleting the prototype and
   stopping the server each stop it. A tool half asked for is never used.

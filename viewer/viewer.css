@@ -348,15 +348,57 @@
   }
 
   /* Its own line breaks, and long words broken, so nothing goes past it. */
-  .viewer-build__text > p,
+  .viewer-build__text p,
+  .viewer-build__text .govuk-heading-s,
+  .viewer-build__text .viewer-build__code,
   .viewer-build__caption {
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
-  .viewer-build__text > p + p {
+  /* An agent's Markdown: GOV.UK's heading and lists, in the conversation's
+     type, not their bigger one, and as close as its paragraphs are. */
+  .viewer-build__text .govuk-heading-s,
+  .viewer-build__text .govuk-list {
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .viewer-build__text > :not(:first-child),
+  .viewer-build__text li > :not(:first-child) {
     margin-top: 10px;
+  }
+
+  .viewer-build__text li > .govuk-list:not(:first-child) {
+    margin-top: 5px;
+  }
+
+  .viewer-build__text li:last-child {
+    margin-bottom: 0;
+  }
+
+  /* GOV.UK has no component for code. A block of it wraps, as the panel's
+     narrow, and so there's nothing to scroll sideways. */
+  .viewer-build__code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 14px;
+  }
+
+  pre.viewer-build__code {
+    padding: 10px;
+    border: 1px solid var(--govuk-surface-border-colour);
+    background: var(--govuk-body-background-colour);
+  }
+
+  pre.viewer-build__code > code {
+    font: inherit;
+  }
+
+  /* Where a link with words of its own goes. */
+  .viewer-build__address {
+    color: var(--govuk-secondary-text-colour);
   }
 
   /* Whether the designer's message has been read: only on their latest,
@@ -564,6 +606,7 @@
   .viewer-build__say[hidden],
   .viewer-build__draft[hidden],
   .viewer-build__watching[hidden],
+  .viewer-build__own-agent[hidden],
   .viewer-notes-toggle[hidden],
   .viewer-notes[hidden],
   .viewer-notes-layer[hidden],

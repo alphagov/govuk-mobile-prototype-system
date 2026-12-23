@@ -15,6 +15,7 @@
  * A prototype that's someone else's is answered as one that doesn't exist,
  * as everywhere else.
  */
+import { introductionFor } from '../domain/built-in-agent.js'
 import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
@@ -25,22 +26,28 @@ import { mayOpenPrototype } from './prototypes.js'
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
  * end }`, is told of each version saved, each change to its draft, each
  * thing shown, each message, and what their agent is doing, until
- * `stop()`. Returns `{ latest, draft, messages, agent, talk, stop }`: the
+ * `stop()`. Returns `{ latest, draft, messages, agent, talk, introduction,
+ * stop }`: the
  * latest version's number and when it was saved, whether the draft is that
  * version and passes the checks, what's been said so far, what their agent
- * is doing now, `{ listening, working, delivered }`, and whether they may
- * talk to it: an admin only watches. Or `{ notFound }`.
+ * is doing now, `{ listening, working, delivered }`, whether they may
+ * talk to it: an admin only watches; and what the agent built in to the page
+ * says first, if it's there and nothing's been said. Or `{ notFound }`.
  */
 export function watch(designer, id, watcher, ports) {
   const { store, watching, conversations } = ports
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
+  const messages = conversations.messages(id)
+  const agent = conversations.agent(id)
+  const talk = mayTalk(store.prototype(id), designer)
   return {
     latest: { version, savedAt },
     draft: draftState(id, ports),
-    messages: conversations.messages(id),
-    agent: conversations.agent(id),
-    talk: mayTalk(store.prototype(id), designer),
+    messages,
+    agent,
+    talk,
+    introduction: introductionFor({ answers: agent.answers, messages, talk }),
     stop: watching.add(id, watcher),
   }
 }

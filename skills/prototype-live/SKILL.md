@@ -20,7 +20,7 @@ Building the prototype itself, its screens and how it moves, is the prototype-bu
 
 ## 1. Start, and listen at once
 
-1. Make sure you know the prototype's id. If you have the site's tools, their instructions name it: view its draft straight away. Otherwise, it's in their link, `#token=<token>&prototype=<id>`: get its latest version straight away, as `<site>/agents.md` says, as their page opens the Build page when you do. If their link has no prototype, ask them to start one in their account, as prototype-build says, and give you the link it gives them.
+1. Make sure you know the prototype's id. If you have the site's tools, their instructions name it: view its draft straight away. Otherwise, it's in their link, `#token=<token>&prototype=<id>`: get its latest version straight away, as `<site>/agents.md` says, as their page opens the Build page when you do. If neither names one, ask which of their prototypes to work on, or for a new one, as prototype-build says.
 2. **Start listening**, as section 2 says, before anything else. Don't wait to be asked to.
 3. Give the designer the Build page's link, `<site>/build/<id>`, in your own conversation with them, unless they have it open already. They sign in to the site with their email address, if they haven't, and it's for them alone.
 4. Say hello on the page, so they know where to talk to you: one short line, such as "I'm here. Tell me what to change, and you'll see it as I make it." [references/messages.md](references/messages.md) has every request.

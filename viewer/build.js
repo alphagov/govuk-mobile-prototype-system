@@ -7,7 +7,7 @@
  * caption. While the agent works, the
  * conversation ends with it working, with dots, as in any chat, until it
  * replies. Each message is drawn in paragraphs, with its addresses as
- * links. Below it, whether the agent has changed the prototype since
+ * links, and the agent's from a little Markdown (message.js). Below it, whether the agent has changed the prototype since
  * the latest version, and the box to write to the agent in. What's useful
  * only now and then, such as when the latest version was saved, is behind
  * "About this page".
@@ -26,7 +26,7 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `draft`, `show`, `message` and `agent`. Any other is ignored,
+ * `version`, `draft`, `show`, `message`, `agent` and `introduction`. Any other is ignored,
  * so more can be added. They're handled one at a time, in the order they
  * came, so a screen shown in a new draft is shown once that draft is.
  *
@@ -42,12 +42,15 @@
  * A designer can have an agent built in to this page: Claude. Then the panel
  * names it, so it's plain who gets what they type, unless an agent of
  * theirs is connected, which is who answers instead: `answers`, in the
- * `agent` event, says which. While Claude works, a button stops it.
+ * `agent` event, says which. While Claude works, a button stops it. Where
+ * nothing's been said yet, the server sends what Claude says first,
+ * `introduction`: it's first in the conversation, only while Claude is who
+ * answers.
  *
  * Everything here is the viewer's own, outside <govuk-app>, so nothing
  * styles the library's components.
  */
-import { paragraphsOf } from './message.js'
+import { blocksOf, paragraphsOf } from './message.js'
 
 /**
  * Marks where each component on a screen the display is about to draw is
@@ -180,7 +183,17 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
   const toClaude = make('p', 'govuk-body-s viewer-build__to-claude', 'Your messages and this prototype are sent to Claude, on Amazon Bedrock, in London.')
   toClaude.hidden = true
+  // The one place it says how to use an agent of their own instead.
+  const ownAgent = make('p', 'govuk-body-s viewer-build__own-agent', 'To use an agent of your own instead, ')
+  const agentLinks = make('a', 'govuk-link', 'make a link for it')
+  agentLinks.href = '/account/agents'
+  agentLinks.target = '_blank'
+  agentLinks.rel = 'noopener noreferrer'
+  agentLinks.append(' (opens in new tab)')
+  ownAgent.append(agentLinks, ', and tell it this prototype’s title.')
+  ownAgent.hidden = true
   aboutText.prepend(toClaude)
+  aboutText.append(ownAgent)
   about.append(aboutSummary, aboutText)
 
   const footer = make('div', 'viewer-build__footer')
@@ -221,29 +234,65 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   }
 
   /**
-   * What a message says, drawn: its paragraphs, each keeping its line
-   * breaks, with its addresses as links, which open in a new tab, so the
-   * Build page stays open. As text and elements, never HTML.
+   * What a message says, drawn, as text and elements, never HTML: its
+   * blocks (message.js), each paragraph keeping its line breaks. Its links
+   * open in a new tab, so the Build page stays open. Its headings come under
+   * the conversation's own, h3, whatever their level, so the page's are in
+   * order.
    */
-  function drawText(text) {
+  function drawText(blocks) {
     const drawn = make('div', 'viewer-build__text')
-    for (const pieces of paragraphsOf(text)) {
-      const paragraph = make('p')
-      for (const piece of pieces) {
-        if (piece.text !== undefined) {
-          paragraph.append(piece.text)
-          continue
-        }
-        const link = make('a', 'govuk-link viewer-build__link', piece.link)
-        link.href = piece.link
-        link.target = '_blank'
-        link.rel = 'noopener noreferrer'
-        link.append(make('span', 'govuk-visually-hidden', ' (opens in new tab)'))
-        paragraph.append(link)
-      }
-      drawn.append(paragraph)
-    }
+    drawn.append(...blocks.map(drawBlock))
     return drawn
+  }
+
+  function drawBlock({ paragraph, heading, code, list, start }) {
+    if (code !== undefined) {
+      const block = make('pre', 'viewer-build__code')
+      block.append(make('code', '', code))
+      return block
+    }
+    if (list) {
+      const drawn = make(start === undefined ? 'ul' : 'ol', `govuk-list govuk-list--${start === undefined ? 'bullet' : 'number'}`)
+      if (start > 1) drawn.start = start
+      for (const blocks of list) {
+        const item = make('li')
+        item.append(...blocks.map(drawBlock))
+        drawn.append(item)
+      }
+      return drawn
+    }
+    const drawn = heading ? make('h4', 'govuk-heading-s') : make('p')
+    drawn.append(...(heading ?? paragraph).flatMap(drawPiece))
+    return drawn
+  }
+
+  /** A piece of a paragraph or a heading, as the nodes it's drawn as. */
+  function drawPiece({ text, code, link, words, bold, italic }) {
+    let nodes = [text]
+    if (code !== undefined) nodes = [make('code', 'viewer-build__code', code)]
+    if (link !== undefined) {
+      const drawn = make('a', 'govuk-link viewer-build__link')
+      drawn.append(...(words?.flatMap(drawPiece) ?? [link]), make('span', 'govuk-visually-hidden', ' (opens in new tab)'))
+      drawn.href = link
+      drawn.target = '_blank'
+      drawn.rel = 'noopener noreferrer'
+      nodes = [drawn]
+      if (words) {
+        // Where it goes, for all to see, as its words can say anything. Kept
+        // apart, in a <bdi>, so nothing before it can turn it back to front.
+        const address = make('span', 'viewer-build__address', ' (')
+        address.append(make('bdi', '', link), ')')
+        nodes.push(address)
+      }
+    }
+    for (const [is, name] of [[italic, 'em'], [bold, 'strong']]) {
+      if (!is) continue
+      const around = make(name)
+      around.append(...nodes)
+      nodes = [around]
+    }
+    return nodes
   }
 
   // Who's who in the conversation, as the person on the page reads it: the
@@ -251,6 +300,30 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   let who = { designer: 'You', agent: 'Your agent' }
   // Which agent it is: theirs, or Claude, built in to the page.
   let answering = who.agent
+
+  /** An item in the conversation: who says it, for a screen reader, and what. */
+  function drawMessage(from, name, blocks) {
+    const item = make('li', `viewer-build__message viewer-build__message--${from}`)
+    item.append(make('span', 'viewer-build__who govuk-visually-hidden', name), drawText(blocks))
+    return item
+  }
+
+  // What Claude says first, once it's been sent, unless the conversation
+  // had started without it.
+  let introduction
+  /**
+   * Puts it first in the conversation while Claude is who answers, and takes
+   * it out while an agent of theirs is, as it would answer instead. In and
+   * out, rather than hidden, so a screen reader hears it as it does a message.
+   */
+  function introduce() {
+    if (!introduction || introduction.isConnected === (answering === 'Claude')) return
+    if (introduction.isConnected) return introduction.remove()
+    const alone = log.childElementCount === 0
+    log.prepend(introduction)
+    // From its start, if it's longer than there's room for.
+    if (alone) log.scrollTop = 0
+  }
 
   // The messages shown, by their ids: a stream opened again sends them again.
   const said = new Set()
@@ -386,8 +459,11 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     message({ id: number, from, text }) {
       if (said.has(number)) return
       said.add(number)
-      const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
-      item.append(make('span', 'viewer-build__who govuk-visually-hidden', from === 'designer' ? who.designer : answering), drawText(text))
+      // Too late to introduce itself, if it hasn't.
+      if (!introduction?.isConnected) introduction = undefined
+      const item = from === 'designer'
+        ? drawMessage('designer', who.designer, paragraphsOf(text).map(paragraph => ({ paragraph })))
+        : drawMessage('agent', answering, blocksOf(text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
@@ -407,6 +483,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       answering = claude ? 'Claude' : who.agent
       label.textContent = claude ? 'Message Claude' : 'Message your agent'
       toClaude.hidden = !claude
+      ownAgent.hidden = answers === undefined || form.hidden
+      introduce()
       stop.hidden = !(claude && busy) || form.hidden
       const on = now || busy || claude
       status.dataset.agent = on ? 'connected' : 'not-connected'
@@ -416,6 +494,17 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (!busy) working.remove()
       delivered = Math.max(delivered, upTo)
       for (const [number, state] of theirs) mark(number, state)
+    },
+
+    /**
+     * What Claude says first, as nothing's been said: sent each time the
+     * stream opens, and shown once. A page with a conversation on it already
+     * has one the server has forgotten, as it restarted.
+     */
+    introduction({ text }) {
+      if (introduction || said.size > 0) return
+      introduction = drawMessage('agent', 'Claude', blocksOf(text))
+      introduce()
     },
 
     /**
