@@ -57,9 +57,53 @@ test('nothing is lost, whatever the reply holds, and it\'s not slow', () => {
     for (const piece of split) assert.ok(piece.length <= most)
     assert.equal(split.map(squashed).join(''), squashed(reply), `split at ${most}`)
   }
-  const started = performance.now()
+  const started = process.cpuUsage()
   for (const hostile of [`**${'a '.repeat(10_000)}`, '`` a '.repeat(5000), `**${'a '.repeat(5000)}**`, `\`\`\`${'x'.repeat(3000)}\n${'y\n'.repeat(5000)}`]) {
     for (const piece of pieces(hostile, 2000)) assert.ok(piece.length <= 2000)
   }
-  assert.ok(performance.now() - started < 5000, `it took ${performance.now() - started}ms`)
+  const { user } = process.cpuUsage(started)
+  assert.ok(user < 5_000_000, `it took ${user / 1000}ms`)
+})
+
+test('an indented list is split between its items, and stays the list it was', () => {
+  // As far in as each other, so none is in another, before it's split or after.
+  assert.deepEqual(pieces('  - a\n  - b', 100), ['- a\n- b'])
+  const split = pieces('  - item\n'.repeat(100), 100)
+  assert.deepEqual(split, Array.from({ length: split.length }, (_, n) => Array(n < split.length - 1 ? 14 : 100 - 14 * (split.length - 1)).fill('- item').join('\n')))
+  // The same, in a list that isn't.
+  const inside = pieces(`- top\n${'  - item\n'.repeat(100)}- end`, 100).flatMap(blocksOf)
+  assert.equal(JSON.stringify(inside).match(/"item"/g).length, 100)
+  assert.ok(inside.every(({ list }) => list), 'something in the list was drawn as text')
+})
+
+test('a long reply is split as quickly, whatever it holds', () => {
+  const long = 'a '.repeat(1500)
+  const shapes = {
+    'an indented list': '  - a\n',
+    'nested numbered lists': '1. One\n   1. Two\n      1. Three\n',
+    'indented numbered lists': '   1. One\n      - Two\n',
+    'lists with code blocks in': '- a\n  ```json\n  { "a": 1 }\n  ```\n',
+    'indented code blocks': '  ```\n  code here\n  ```\n',
+    'one indented code block': `  \`\`\`\n${'  { "a": 1 }\n'.repeat(5000)}`,
+    'lists four deep, and more': '- a\n  - b\n    - c\n      - d\n        - e\n',
+    'bold longer than a message': `**${long}**\n`,
+    'a link longer than a message': `[${long}](https://example.com/)\n`,
+    'code longer than a message': `\`${long}\`\n`,
+    'backticks': '\\```',
+    'stars and underscores': '(_a*',
+    // Drawn as it is only if it's cut near its start, each time.
+    'headings in headings': '# # ',
+    'lists in lists on a line': '- 1. ',
+  }
+  for (const [what, shape] of Object.entries(shapes)) {
+    const reply = shape.repeat(Math.ceil(48_000 / shape.length)).slice(0, 48_000)
+    // The processor's time, not the clock's, as other tests run beside this.
+    const started = process.cpuUsage()
+    const split = pieces(reply, 2000)
+    const { user } = process.cpuUsage(started)
+    // Up to 13 seconds, before it was bounded. At most a fifth of one, now.
+    assert.ok(user < 3_000_000, `${what} took ${user / 1000}ms`)
+    for (const piece of split) assert.ok(piece.length <= 2000, what)
+    assert.ok(split.length < 100, `${what} came in ${split.length} pieces`)
+  }
 })

@@ -135,9 +135,10 @@ test('nothing in a message is slow to draw, whatever it holds', () => {
     for (const other of pairs) {
       for (const start of ['', '[a](https://a.b/', '# ', '- ']) {
         const text = start + (one + other).repeat(MAX_MESSAGE).slice(0, MAX_MESSAGE - start.length)
-        const started = performance.now()
+        // The processor's time, not the clock's, as other tests run beside this.
+        const started = process.cpuUsage()
         blocksOf(text)
-        const took = performance.now() - started
+        const took = process.cpuUsage(started).user / 1000
         if (took > slowest.took) slowest = { took, text: text.slice(0, 40) }
       }
     }

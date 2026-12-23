@@ -206,6 +206,8 @@ const match = (pattern, text, index) => {
 function inline(text) {
   // Pieces, and the stars and underscores between them, `{ mark }`.
   const parts = []
+  // How many backticks have been looked for, and aren't there again.
+  const unclosed = new Set()
   // The square brackets open: where each is in `parts`, and whether it's an image's.
   let open = []
   const add = words => {
@@ -219,9 +221,12 @@ function inline(text) {
     if ((found = match(PLAIN, text, index))) add(found[0])
     else if ((found = match(ESCAPED, text, index))) add(found[1])
     else if ((found = match(TICKS, text, index))) {
-      const end = closingTicks(text, index + found[0].length, found[0].length)
-      if (end === undefined) add(found[0])
-      else {
+      const count = found[0].length
+      const end = unclosed.has(count) ? undefined : closingTicks(text, index + count, count)
+      if (end === undefined) {
+        unclosed.add(count)
+        add(found[0])
+      } else {
         const code = text.slice(index + found[0].length, end).replaceAll('\n', ' ')
         // A space at each end is only there to keep backticks in it apart.
         parts.push({ code: /^ .*\S.* $/.test(code) ? code.slice(1, -1) : code })
@@ -296,12 +301,24 @@ function styled(parts) {
   // How many more bold and italics start at each part, or, less than none, end.
   const changes = parts.map(() => ({ bold: 0, italic: 0 }))
   const open = []
+  // How many of those open have been looked through, for each kind of mark
+  // that can end them, and don't match it: so none is looked at again.
+  const passed = new Map()
   for (const [index, part] of parts.entries()) {
     if (part.mark === undefined) continue
+    const kind = `${part.mark}${part.starts}${part.size % 3}`
     while (part.ends && part.left > 0) {
-      const from = open.findLastIndex(({ part: other }) => other.mark === part.mark && !((other.ends || part.starts) && (other.size + part.size) % 3 === 0 && part.size % 3 !== 0))
-      if (from === -1) break
+      const matches = ({ part: other }) => other.mark === part.mark && !((other.ends || part.starts) && (other.size + part.size) % 3 === 0 && part.size % 3 !== 0)
+      const least = Math.min(passed.get(kind) ?? 0, open.length)
+      let from = open.length - 1
+      while (from >= least && !matches(open[from])) from--
+      if (from < least) {
+        passed.set(kind, open.length)
+        break
+      }
       open.length = from + 1
+      // Those opened after it go, so others may take their places.
+      for (const [other, count] of passed) passed.set(other, Math.min(count, from))
       const start = open[from]
       const style = part.left > 1 && start.part.left > 1 ? 'bold' : 'italic'
       const used = style === 'bold' ? 2 : 1
