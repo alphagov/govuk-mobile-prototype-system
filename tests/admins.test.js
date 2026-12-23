@@ -128,7 +128,7 @@ test('all prototypes lists every designer\'s, newest first, with whose each is, 
   assert.match(html, /<h1 class="govuk-heading-l">All prototypes<\/h1>/)
   const listed = rows(html)
   const row = id => listed.find(each => each.id === id)
-  assert.deepEqual(row(last).cells, ['The admin\'s own', 'admin@dsit.gov.uk', row(last).cells[2], 'Nothing', 'Live', ''])
+  assert.deepEqual(row(last).cells, ['The admin\'s own', 'admin@dsit.gov.uk', row(last).cells[2], 'None recorded', 'Live', ''])
   assert.match(row(last).cells[2], /^\d{1,2} [A-Z][a-z]+ \d{4} at /)
   assert.deepEqual(row(gone).cells.slice(0, 2), ['Grace\'s deleted', 'grace@dsit.gov.uk'])
   assert.deepEqual(row(gone).cells.slice(4), ['Deleted', 'BUTTON'])

@@ -3,14 +3,14 @@
  * Made by the server, in the site's shell, as the rest of the account is:
  * see pages.js.
  *
- *   GET  /account/prototypes/                     your prototypes, newest first, with links to act on each
+ *   GET  /account/prototypes/                     your prototypes, newest first, with links to act on each, and
+ *                                                 what the built-in agent has cost on it, if you have that agent
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
  *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once,
  *                                                 or goes to its Build page, if they have the agent built in to it
  *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
  *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, each live one with its
- *                                                 link to copy, links to open and delete it, and
- *                                                 what the built-in agent has cost on it, if anything
+ *                                                 link to copy, and links to open and delete it
  *   POST /account/prototypes/<id>/invitations     invites people, then goes back to its page, where the link is listed
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
  *                                                 withdraws one, then goes back to its page
@@ -50,8 +50,6 @@
 import { costWords } from '../domain/cost.js'
 import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
 
-const capitalised = words => words[0].toUpperCase() + words.slice(1)
-
 /** The breadcrumb back to a designer's list of their prototypes. */
 const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
 
@@ -66,14 +64,15 @@ const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
  * is the link for an agent to work on the prototype `id` with a token, and
  * `mcpCommand(token)` the command that connects Claude Code to the MCP
  * server with it. `hasBuiltIn(designer)` is whether they have the agent
- * built in to the Build page, so need no link. The rest are the use cases, with their ports given.
+ * built in to the Build page, so need no link. `listPrototypes(designer)` is
+ * `listPrototypesWithCosts`, which says whether to show costs. The rest are the use cases, with their ports given.
  */
 export function prototypePages({ shell, accountShell, readInvitationForm, templates, agentLink, mcpCommand, hasBuiltIn, listPrototypes, deletedTitle, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const admins = pagesIn(accountShell)
 
   const listPage = (designer, deleted) => {
-    const prototypes = listPrototypes(designer)
+    const { found: prototypes, showCosts } = listPrototypes(designer)
     const gone = deleted ? deletedTitle(designer, deleted) : undefined
     return page(200, 'Your prototypes', html`
       <div class="govuk-grid-row">
@@ -85,28 +84,40 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
         </div>
       </div>
       ${prototypes.length === 0 ? '' : html`
-      <dl class="govuk-summary-list app-prototype-list">${prototypes.map(prototypeRow)}
-      </dl>
+      <table class="govuk-table govuk-table--small-text-until-tablet app-prototype-list">
+        <caption class="govuk-table__caption govuk-visually-hidden">Your prototypes</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Prototype</th>
+            <th scope="col" class="govuk-table__header">Last saved</th>${showCosts ? html`
+            <th scope="col" class="govuk-table__header">Cost estimate</th>` : ''}
+            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">${prototypes.map(prototype => prototypeRow(prototype, showCosts))}
+        </tbody>
+      </table>
       <link rel="stylesheet" href="/assets/prototype-list.css">`}`)
   }
 
   /** A prototype in the list, with a link for each thing to do to it, each naming it to a screen reader. */
-  const prototypeRow = ({ id, title, savedAt }) => {
-    const action = (text, href, hidden) => html`
-            <li class="govuk-summary-list__actions-list-item"><a class="govuk-link" href="${href}">${text}<span class="govuk-visually-hidden"> ${hidden}</span></a></li>`
+  const prototypeRow = ({ id, title, savedAt, cost }, showCosts) => {
+    const action = (text, href) => html`
+                <li><a class="govuk-link" href="${href}">${text}<span class="govuk-visually-hidden"> ${titled(title)}</span></a></li>`
     return html`
-        <div class="govuk-summary-list__row" id="${id}">
-          <dt class="govuk-summary-list__key">${titled(title)}</dt>
-          <dd class="govuk-summary-list__value">Saved ${time(savedAt)}</dd>
-          <dd class="govuk-summary-list__actions">
-            <ul class="govuk-summary-list__actions-list">${[
-              action('Open', `/build/${id}`, titled(title)),
-              action('Share', `/account/prototypes/${id}#invitations`, titled(title)),
-              action('Delete', `/account/prototypes/${id}/delete`, titled(title)),
-            ]}
-            </ul>
-          </dd>
-        </div>`
+          <tr class="govuk-table__row" id="${id}">
+            <th scope="row" class="govuk-table__header">${titled(title)}</th>
+            <td class="govuk-table__cell">${time(savedAt)}</td>${showCosts ? html`
+            <td class="govuk-table__cell">${costWords(cost)}</td>` : ''}
+            <td class="govuk-table__cell">
+              <ul class="app-prototype-list__actions">${[
+                action('Open', `/build/${id}`),
+                action('Share', `/account/prototypes/${id}#invitations`),
+                action('Delete', `/account/prototypes/${id}/delete`),
+              ]}
+              </ul>
+            </td>
+          </tr>`
   }
 
   const allPage = ({ found: all, costThisMonth }, { deleted, restored }) => {
@@ -122,7 +133,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
           ${all.length === 0
             ? html`<p class="govuk-body">No one has saved any prototypes yet.</p>`
             : html`<p class="govuk-body">Every designer's prototypes. You are an admin, so you can open any of them, invite people to see it, and delete it. A deleted prototype cannot be opened by anyone until you restore it.</p>
-              <p class="govuk-body">Claude has cost ${costWords(costThisMonth) ?? 'nothing'} this month, for everyone.</p>`}
+              <p class="govuk-body">Claude's estimated cost this month, for everyone: ${costWords(costThisMonth)}</p>`}
         </div>
       </div>
       ${all.length === 0 ? '' : html`
@@ -133,7 +144,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
             <th scope="col" class="govuk-table__header">Prototype</th>
             <th scope="col" class="govuk-table__header">Designer</th>
             <th scope="col" class="govuk-table__header">Saved</th>
-            <th scope="col" class="govuk-table__header">Cost</th>
+            <th scope="col" class="govuk-table__header">Cost estimate</th>
             <th scope="col" class="govuk-table__header">Status</th>
             <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
           </tr>
@@ -143,7 +154,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
             <th scope="row" class="govuk-table__header">${prototype.deletedAt ? titled(prototype.title) : html`<a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a>`}</th>
             <td class="govuk-table__cell">${prototype.email}</td>
             <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
-            <td class="govuk-table__cell">${capitalised(costWords(prototype.cost) ?? 'nothing')}</td>
+            <td class="govuk-table__cell">${costWords(prototype.cost)}</td>
             <td class="govuk-table__cell">${prototype.deletedAt ? html`<strong class="govuk-tag govuk-tag--grey">Deleted</strong>` : html`<strong class="govuk-tag govuk-tag--green">Live</strong>`}</td>
             <td class="govuk-table__cell">${prototype.deletedAt ? html`
               <form method="post" action="/account/all-prototypes/${prototype.id}/restore" novalidate>
@@ -182,7 +193,6 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
 
   const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn, made } = {}) => {
     const { id, title } = found
-    const cost = costWords(found.cost)
     const theirs = found.madeBy === designer.email
     const { invitations } = listInvitations(designer, id)
     const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
@@ -200,7 +210,6 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
           <p class="govuk-body">Invite people to see it. Anyone with an invitation's link can see the latest saved version, without an account, until you withdraw it.</p>
           <p class="govuk-body">On a phone, they can <a class="govuk-link" href="/home-screen/">add it to their home screen</a>, to open it like an app.</p>
           <a href="/build/${id}" role="button" draggable="false" class="govuk-button govuk-button--secondary" data-module="govuk-button">Open it</a>
-          ${cost ? html`<p class="govuk-body">Claude has cost ${cost} on this prototype.</p>` : ''}
           <h2 class="govuk-heading-m" id="invitations">Invitations</h2>
           ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
         </div>

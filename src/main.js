@@ -64,7 +64,7 @@ import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/b
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, linkToShare, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
-import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
+import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { REFERENCES, hasAgent, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
@@ -209,7 +209,7 @@ const handleAccount = account({
     agentLink: (token, id) => linkFor(token, origin(), id),
     mcpCommand: token => mcpCommandFor(token, origin(), SERVER_NAME),
     hasBuiltIn,
-    listPrototypes: designer => listPrototypes(designer, ports),
+    listPrototypes: designer => listPrototypesWithCosts(designer, { ...ports, hasBuiltIn }),
     deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
     agentConnected: (designer, id) => agentConnected(designer, id, ports),

@@ -125,16 +125,16 @@ const goingTo = (path, cookie) => new Promise((resolve, reject) => {
 const opens = async key => (await fetch(`${running.base}/prototypes/${key}.json`)).status === 200
 
 /**
- * Each prototype in the list in your account, in order: its id, its title,
- * what it says of it, and its links, each [text, address], with what a
+ * Each prototype in the list of yours, in order: its id, its title,
+ * when it was last saved, and its links, each [text, address], with what a
  * screen reader hears of each.
  */
 function listed(page) {
   const text = html => html.replace(/<[^>]+>/g, '').replace(/&#39;/g, '\'').replace(/\s+/g, ' ').trim()
-  return [...page.matchAll(/<div class="govuk-summary-list__row" id="(p[a-z2-7]{20})">([\s\S]*?)<\/ul>\s*<\/dd>\s*<\/div>/g)].map(([, id, row]) => ({
+  return [...page.matchAll(/<tr class="govuk-table__row" id="(p[a-z2-7]{20})">([\s\S]*?)<\/tr>/g)].map(([, id, row]) => ({
     id,
-    title: text(row.match(/<dt class="govuk-summary-list__key">([\s\S]*?)<\/dt>/)[1]),
-    value: text(row.match(/<dd class="govuk-summary-list__value">([\s\S]*?)<\/dd>/)[1]),
+    title: text(row.match(/<th scope="row" class="govuk-table__header">([\s\S]*?)<\/th>/)[1]),
+    saved: text(row.match(/<td class="govuk-table__cell">([\s\S]*?)<\/td>/)[1]),
     links: [...row.matchAll(/<a class="govuk-link" href="([^"]+)">([\s\S]*?)<\/a>/g)].map(([, href, link]) => [text(link.replace(/<span class="govuk-visually-hidden">[\s\S]*?<\/span>/, '')), href, text(link)]),
     html: row,
   }))
@@ -149,6 +149,8 @@ test('your prototypes are on a page of their own, newest first: each one\'s titl
   await savedAgain(ada.token, first, 'First, again')
 
   const html = await page('/account/prototypes/', ada.cookie)
+  assert.match(html, /<caption class="govuk-table__caption govuk-visually-hidden">Your prototypes<\/caption>/)
+  assert.deepEqual([...html.matchAll(/<th scope="col" class="govuk-table__header">([\s\S]*?)<\/th>/g)].map(([, heading]) => heading), ['Prototype', 'Last saved', '<span class="govuk-visually-hidden">Actions</span>'])
   assert.match(html, /<title>Your prototypes - /)
   assert.match(html, /<h1 class="govuk-heading-l">Your prototypes<\/h1>/)
   assert.ok(html.includes('<a href="/account/prototypes/new" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Start a new prototype</a>'))
@@ -157,9 +159,8 @@ test('your prototypes are on a page of their own, newest first: each one\'s titl
   const file = db()
   const { savedAt } = file.prepare('SELECT saved_at AS savedAt FROM versions WHERE prototype = ? AND number = 2').get(first)
   file.close()
-  assert.match(list[0].value, /^Saved \d{1,2} [A-Z][a-z]+ \d{4} at /)
+  assert.match(list[0].saved, /^\d{1,2} [A-Z][a-z]+ \d{4} at /)
   assert.ok(list[0].html.includes(`<time datetime="${savedAt}">`))
-  assert.match(list[1].value, /^Saved /)
   assert.doesNotMatch(html, /Version/)
   assert.doesNotMatch(html, /Not hers/)
 })
@@ -173,23 +174,21 @@ test('each of your prototypes has links to open it on the Build page, share it a
     ['Share', `/account/prototypes/${id}#invitations`, 'Share Fishing licence'],
     ['Delete', `/account/prototypes/${id}/delete`, 'Delete Fishing licence'],
   ])
-  assert.match(row.html, /<ul class="govuk-summary-list__actions-list">/)
   // Each goes where it says.
   assert.equal(await goingTo(`/build/${id}`, cookie), 303)
   assert.ok((await page(`/account/prototypes/${id}`, cookie)).includes('<h2 class="govuk-heading-m" id="invitations">Invitations</h2>'))
   assert.match(await page(`/account/prototypes/${id}/delete`, cookie), /Are you sure you want to delete Fishing licence\?/)
 })
 
-test('the list has a stylesheet of its own, which gives its three links room on one line, from a file, as no style may be inline', async () => {
+test('the list has a stylesheet of its own, from a file, as no style may be inline', async () => {
   const { cookie, token } = await designer()
   await saved(token, 'Styled')
   const html = await page('/account/prototypes/', cookie)
-  assert.match(html, /<dl class="govuk-summary-list app-prototype-list">/)
+  assert.match(html, /<table class="govuk-table govuk-table--small-text-until-tablet app-prototype-list">/)
   assert.match(html, /<link rel="stylesheet" href="\/assets\/prototype-list\.css">/)
   const served = await get('/assets/prototype-list.css')
   assert.equal(served.status, 200)
   assert.equal(served.headers.get('content-type').split(';')[0], 'text/css')
-  assert.match(await served.text(), /\.app-prototype-list \.govuk-summary-list__actions \{\s*width: 35%;/)
 })
 
 test('with none, the page says you have none', async () => {
@@ -203,7 +202,7 @@ test('your account no longer lists your prototypes', async () => {
   const { cookie, token } = await designer()
   await saved(token, 'Only on its own page')
   const html = await page('/account/', cookie)
-  assert.doesNotMatch(html, /Only on its own page|govuk-summary-list|Start a new prototype/)
+  assert.doesNotMatch(html, /Only on its own page|app-prototype-list|Start a new prototype/)
 })
 
 test('without its last slash, the address goes to your prototypes', async () => {

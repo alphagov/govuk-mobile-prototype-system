@@ -125,7 +125,7 @@ test('starting one saves version 1 as yours: the template, with your title, and 
 
   // It's yours, in your prototypes, and on the Build page.
   const account = await (await get('/account/prototypes/', { cookie })).text()
-  assert.ok(account.includes(`<dt class="govuk-summary-list__key">Apply for a fishing licence</dt>`))
+  assert.ok(account.includes('<th scope="row" class="govuk-table__header">Apply for a fishing licence</th>'))
   assert.ok(account.includes(`href="/account/prototypes/${id}#invitations">Share<span class="govuk-visually-hidden"> Apply for a fishing licence</span></a>`))
   assert.equal((await get(`/build/${id}`, { cookie })).status, 303)
 
