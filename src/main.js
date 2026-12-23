@@ -26,11 +26,22 @@
  * at, comma separated, dsit.gov.uk if not set. Without a key, the link is
  * printed here, on this machine; hosted, over HTTPS, signing in isn't
  * available yet.
+ *
+ * An agent built in to the Build page, Claude on Amazon Bedrock:
+ * AGENT_MODEL is the model it uses, such as anthropic.claude-sonnet-5-5.
+ * Without one, there's no such agent, and nothing about the Build page
+ * changes. AGENT_DESIGNERS are the addresses of the designers who have it,
+ * comma separated, and nobody if not set: to anyone else there's no such
+ * agent. The server signs in to AWS as its ECS task's role, from
+ * AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, which ECS sets, so it has no key.
+ * AGENT_TEST_URL is only for tests: an address on this machine to use in
+ * place of both ECS's, for credentials, and Bedrock's.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { account } from './adapters/account.js'
+import { bedrock } from './adapters/bedrock.js'
 import { prototypePages } from './adapters/prototype-pages.js'
 import { api } from './adapters/api.js'
 import { SERVER_NAME, mcp } from './adapters/mcp.js'
@@ -44,16 +55,21 @@ import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { conversations } from './adapters/conversations.js'
+import { taskCredentials } from './adapters/task-credentials.js'
+import { tokensToday } from './adapters/tokens-today.js'
 import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
 import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
+import { answer, stopAnswering } from './use-cases/built-in-agent.js'
 import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
 import { invite, linkToShare, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
 import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
+import { REFERENCES, hasAgent, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
+import { mayTalk } from './domain/prototype.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
@@ -63,6 +79,10 @@ const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || 'dsit.gov.uk').spli
 // prototypes, signed in. None unless ADMINS names some.
 const admins = (process.env.ADMINS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
 const sendLink = linkSender()
+// The designers who have the agent built in to the Build page, by their
+// addresses. None unless AGENT_DESIGNERS names some.
+const agentDesigners = (process.env.AGENT_DESIGNERS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
+const askModel = modelAsker()
 
 const storeName = process.env.STORE ?? 'system.db'
 const store = openStore(storePath(storeName))
@@ -93,7 +113,10 @@ const ports = {
   // When each draft was last edited, to cap how often it may be, in memory.
   edits: edits(),
 }
-ports.conversations = conversations({ onChange: (id, agent) => ports.watching.tell(id, 'agent', agent) })
+// Whether there's an agent built in to a prototype's Build page: the one
+// place that's decided.
+const agentOn = id => askModel !== undefined && hasAgent(store.prototype(id), agentDesigners)
+ports.conversations = conversations({ builtIn: agentOn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent) })
 
 // Whether the designer signed in with a session may open a prototype: it's
 // theirs, or they're an admin. The one place that's decided, for the
@@ -120,6 +143,33 @@ const agentUseCases = {
   hear: (designer, id, query, signal) => hear(designer, id, query, signal, ports),
   hearUnread: (designer, id, wait, signal) => hearUnread(designer, id, wait, signal, ports),
   worked: (designer, id) => worked(designer, id, ports),
+}
+
+// The agent built in to the Build page, if there's a model for it: the
+// same use cases again, and what the prototype-build skill says, from the
+// built site.
+const skillFile = path => readFileSync(new URL(`../_site/skills/prototype-build/${path}.md`, import.meta.url), 'utf8')
+const builtIn = askModel && {
+  ...ports,
+  askModel,
+  useCases: agentUseCases,
+  system: systemPrompt(skillFile('SKILL')),
+  references: Object.fromEntries(REFERENCES.map(name => [name, skillFile(`references/${name}`)])),
+  today: tokensToday(),
+  log: line => console.log(line),
+  logError: line => console.error(line),
+}
+
+/** The designer says something on the Build page. The built-in agent, if they have it, starts on it, and carries on after this has answered. */
+function sayFrom(session, id, asked) {
+  const designer = designerFor(session)
+  const result = say(designer, id, asked, ports)
+  if (result.sent && agentOn(id)) {
+    // Asked again at each step, so signing out stops it.
+    const mayGoOn = () => mayTalk(store.prototype(id), designerFor(session))
+    answer(designer, id, mayGoOn, builtIn).catch(error => console.error(`The built-in agent couldn't say it had stopped: ${error.name}`))
+  }
+  return result
 }
 const handleApi = api(agentUseCases)
 const handleMcp = mcp({ ...agentUseCases, origin: () => origin() })
@@ -176,7 +226,8 @@ const handleGuests = guests({
 const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
-  say: (session, id, asked) => say(designerFor(session), id, asked, ports),
+  say: sayFrom,
+  stop: builtIn && ((session, id) => agentOn(id) ? stopAnswering(designerFor(session), id, ports) : { notFound: true }),
   linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
   draft: (session, id) => draftFor(designerFor(session), id, ports).found?.body,
   origin: () => origin(),
@@ -264,6 +315,20 @@ function linkSender() {
   return async ({ link }) => {
     console.log(`GOV.UK Notify isn't set up, so here's the link to sign in, rather than sending it by email:\n${link}`)
   }
+}
+
+/**
+ * How the agent built in to the Build page asks its model, if one's set:
+ * on Amazon Bedrock, signed in to as the ECS task's role.
+ */
+function modelAsker() {
+  const model = process.env.AGENT_MODEL
+  if (!model) return undefined
+  const url = process.env.AGENT_TEST_URL || undefined
+  // Never anywhere else, so neither credentials nor what designers say can
+  // go to another address by accident.
+  if (url && !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) throw new Error('AGENT_TEST_URL is only for tests, so it must be an address on this machine, http://127.0.0.1: and a port')
+  return bedrock({ model, url, credentials: taskCredentials({ path: process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, url }) })
 }
 
 const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')

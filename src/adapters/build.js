@@ -13,12 +13,15 @@
  *                               button: its newest live invitation whose link
  *                               can be shown, 200 { url, invitation }, or, if
  *                               none, a new one, 201, as the API's is
+ *   POST /build/<id>/stop       stops the agent built in to the page, if
+ *                               there's one, for the page's Stop button:
+ *                               200 { stopped }, whether it was working
  *
  * Each is for the designer whose prototype it is, signed in, alone. To
  * anyone else, each is a page that doesn't exist, as an id that isn't in use
  * is, so nobody can find out which are.
  *
- * A message, or an invitation, is taken only from this site: one whose
+ * A message, or any other POST, is taken only from this site: one whose
  * Origin isn't the site's is refused, before anything else is done, as the
  * account pages' forms are, so another site can't speak for the designer,
  * or make a link to their prototype. The page sends
@@ -44,7 +47,9 @@
  *   which a page that opens it again has already, by their ids
  * - `agent`, `{ listening, working, delivered }`: what their agent is
  *   doing: whether it's waiting for a message, whether it's working on the
- *   prototype, and the id of the designer's last message it has read. As
+ *   prototype, and the id of the designer's last message it has read. With
+ *   an agent built in to the page, `answers` too: which of them the next
+ *   message is for. As
  *   soon as the stream opens, and whenever it changes
  *   (src/adapters/conversations.js)
  *
@@ -85,17 +90,19 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * `watch(session, id, watcher)` starts them watching it, `say(session,
  * id, asked)` sends their message, and `linkToShare(session, id)` gives its
  * link to share, making an invitation, with no label, only if it has none,
- * as the use cases do. `draft(session,
+ * as the use cases do. `stop(session, id)` stops the built-in agent, as
+ * they asked, and isn't given if there's none. `draft(session,
  * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
-export function build({ owns, watch, say, linkToShare, draft, origin, repeat = every }) {
+export function build({ owns, watch, say, linkToShare, stop, draft, origin, repeat = every }) {
+  const posts = ['messages', 'invitations', ...(stop ? ['stop'] : [])]
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
-    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'messages', 'invitations', 'draft'].includes(rest)) return undefined
-    const posted = rest === 'messages' || rest === 'invitations'
+    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'draft', ...posts].includes(rest)) return undefined
+    const posted = posts.includes(rest)
     const methods = posted ? ['POST'] : ['GET', 'HEAD']
     if (!methods.includes(request.method)) {
       request.resume()
@@ -105,7 +112,7 @@ export function build({ owns, watch, say, linkToShare, draft, origin, repeat = e
     // this site does nothing.
     if (posted && request.headers.origin !== origin()) {
       request.resume()
-      return json(403, { errors: [`This site takes ${rest} only from its own pages`] })
+      return json(403, { errors: [`This site takes ${rest === 'stop' ? 'this' : rest} only from its own pages`] })
     }
 
     const session = sessionOf(request)
@@ -129,6 +136,12 @@ export function build({ owns, watch, say, linkToShare, draft, origin, repeat = e
       const result = linkToShare(session, id)
       if (result.notFound) return NO_SUCH
       return json(result.made ? 201 : 200, { url: result.invitation.url, invitation: result.invitation })
+    }
+
+    if (rest === 'stop') {
+      request.resume()
+      const result = stop(session, id)
+      return result.notFound ? NO_SUCH : json(200, result)
     }
 
     if (rest === 'messages') {

@@ -103,9 +103,15 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
+| `src/use-cases/tools.js` | The tools an agent changes a prototype with, each calling its use case: one list, for the MCP server and the built-in agent |
+| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, and says its reply. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what the designer is told when it stops |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
+| `src/adapters/bedrock.js` | Asks Claude, on Amazon Bedrock, in London, for the agent built in to the Build page: its address, the model's name, caching and errors. See "The built-in agent", below |
+| `src/adapters/task-credentials.js` | The server's own credentials for AWS, its ECS task's role's, from the address ECS gives them at, held in memory and renewed before they end |
+| `src/adapters/aws-signature.js` | Signs a request to AWS, with Signature Version 4, made with `node:crypto`. Checked against AWS's own published examples |
+| `src/adapters/tokens-today.js` | How many tokens the built-in agent has used today, for everyone, in this server's memory |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
@@ -595,6 +601,70 @@ lists its addresses.
   December, each press made another.
 - **On a window as narrow as a phone's,** it's just the viewer.
 
+## The built-in agent
+
+Claude, built in to the Build page, so a designer needs no agent of their
+own. It's a trial, on the hosted site, for the few designers on a list, as
+David decided on 23 December 2026. It's switched off, by `built_in_agent` in
+`infra/variables.tf`: to switch it on or off, see "Hosting", below. **It has
+never talked to the real Bedrock**: take this out once it has.
+
+- **Only designers on the list have it**, signed in, on their own
+  prototypes: `AGENT_DESIGNERS`, their addresses. `hasAgent`, in
+  `src/domain/built-in-agent.js`, decides it, asked in one place, `agentOn`
+  in `src/main.js`. To anyone else, the Build page is as it is without it,
+  and nothing says there's such an agent. An admin watching a listed
+  designer's page sees Claude work, and can't talk to it. With no list, or
+  one that names no one, nobody has it.
+- **The list is never in this repo**, which is public. It's a parameter made
+  by hand in Parameter Store.
+- **What's said stays in London.** Bedrock's address is London's, and the
+  model is asked for by its own name, which Bedrock answers in that Region
+  or not at all. An inference profile, such as `eu.anthropic.…` or
+  `global.anthropic.…`, can answer from another Region, so the server won't
+  start with one, and the task's role may not use one. The panel says where
+  the designer's words go. AWS's [model
+  cards](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html)
+  say which models London has: Claude Sonnet 5.5 is one, and Sonnet 5.6
+  isn't. To change the model, change `agent_model` in `infra/ecs.tf`, and
+  the boundary in `infra/bootstrap/github.tf`, which a test holds to it.
+- **There's no key.** The server signs in to AWS as its ECS task's role,
+  with credentials ECS gives it, and signs each request with Signature
+  Version 4. They're never in a log or an error, and only ever used at
+  Bedrock's address. So it works only in the task: it can't be tried on your
+  own machine, where the tests use a fake.
+- **The model is behind a port**, `askModel`, which takes and gives the
+  Messages API's shapes. `src/adapters/bedrock.js` is the one adapter:
+  `fetch`, no package. Another could be added beside it.
+- **It has the MCP server's own tools**, from `src/use-cases/tools.js`, but
+  for the three about lists and messages, so every rule and limit is any
+  agent's. The prototype is the one that's open: no tool takes an id. It has
+  one more, to read the prototype-build skill's references, by name, from a
+  list. The rest of that skill is in what it's told first.
+- **What the model has been sent is only ever added to.** Bedrock can refuse
+  a conversation whose past has changed, and the cache is no use to it. Only
+  the marks saying where to cache up to move, on copies.
+- **It hears the designer between its steps**, and answers what they say as it
+  finishes. Stop, on the panel, signing out, deleting the prototype and
+  stopping the server each stop it. A tool half asked for is never used.
+- **If an agent of the designer's is connected, that one answers**, and Claude
+  doesn't. Connected is what the panel calls it: listening, or working in the
+  last minute. The panel says who answers, by name.
+- **It spends real money, so it's limited**: one turn at a time on each
+  prototype, 40 requests to the model in a turn, 10 million tokens on each
+  prototype's conversation, and 50 million a day, by UTC, for everyone. All
+  are counted in memory, so a restart, as on each deploy, starts them again.
+  Each is checked before a request, so those under way go past it. Each
+  request logs its tokens, never what was said, or whose it was. No cost is
+  logged, as AWS's price for London wasn't found.
+- **An error from Bedrock is logged** as its status, its kind and the
+  request's id alone, as its message can quote what was said.
+- **Its side of the conversation is in memory**, with the rest of it, in
+  `src/adapters/conversations.js`, and forgotten with it.
+- **Tests use a fake of Bedrock**, `tests/helpers/model.js`, which refuses
+  what the real one would. `startServer` passes on nothing that's set for
+  AWS.
+
 ## The viewer
 
 The viewer is two things, kept apart by what each is for:
@@ -745,6 +815,13 @@ none of them set, `npm start` prints each sign-in link, to sign in locally.
 `ADMINS` are the addresses of the admins, comma separated, none unless it
 says otherwise.
 
+For the built-in agent: `AGENT_MODEL` is the model, by its own name on
+Bedrock, such as `anthropic.claude-sonnet-5-5`. Without it, there's no such
+agent. `AGENT_DESIGNERS` are the addresses of the designers who have it, comma
+separated, none unless it says otherwise. `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`
+is set by ECS, for a task with a role. `AGENT_TEST_URL` is only for tests: an
+address on this machine to use in place of AWS's.
+
 ## Hosting
 
 The `Dockerfile` makes an image of the server. Whatever runs it needs to:
@@ -831,6 +908,14 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
 - **The admins are `admins` in `infra/variables.tf`**, a list of
   addresses, given to the server as `ADMINS`. It's empty. To add one, set
   its default in a pull request: see "Admins", above.
+- **The built-in agent is one switch**, `built_in_agent` in
+  `infra/variables.tf`. Off, neither the task nor its roles have anything of
+  it. On, the server is given the model's name, and the list of designers, as
+  a secret, from a SecureString in Parameter Store,
+  `/govuk-mobile-prototype-system/agent-designers`. The execution role may
+  read it, and the task's role may use `bedrock:InvokeModel` on the one model,
+  in London. The roles' boundary, in `infra/bootstrap/`, allows the same and no
+  more, and a role may do only what both it and its boundary allow.
 - **Tagged as the account's other resources are**: `Product`, `Service`,
   `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
@@ -876,6 +961,38 @@ it there too, and have an admin apply it before merging.
 5. Set `notify_template_id`'s default, in `infra/variables.tf`, to the
    template's id, in a pull request, and merge it.
 
+**To switch the built-in agent on**, in this order. If it's switched on
+before the second and third are done, the server can't start, and the site
+is down until ECS puts the last one back:
+
+1. In the AWS console, with Europe (London) selected, open Amazon Bedrock,
+   then Settings, and check model invocation logging is off. If it's on, the
+   account keeps what designers say.
+2. Have an admin apply `infra/bootstrap/`, as below, so the server's roles
+   may read the list and ask the model.
+3. In Systems Manager, open Parameter Store, and create a parameter named
+   `/govuk-mobile-prototype-system/agent-designers`. Choose SecureString, with
+   the default key, `alias/aws/ssm`. Its value is the designers' addresses,
+   separated by commas. Never put them in the repo.
+4. Set `built_in_agent`'s default to `true`, in `infra/variables.tf`, in a
+   pull request, and merge it.
+5. Sign in as a designer on the list, open a prototype's Build page, and ask
+   for a change. In CloudWatch, the log group
+   `/ecs/govuk-mobile-prototype-system` has a line starting `Built-in agent:`
+   for each request, or `The built-in agent couldn't ask the model:`, with
+   what Bedrock answered.
+
+To change who has it, edit the parameter, then, in ECS, open the service,
+choose Update service, tick Force new deployment, and choose Update. The
+server reads it only when it starts, so this is a short outage, as a deploy is.
+
+**To switch it off**, set `built_in_agent` back to `false`, in a pull request,
+and merge it. To stop it sooner, in IAM, open the role
+`govuk-mobile-prototype-system-task`, edit its policy, `task`, and take out the
+statement that allows `bedrock:InvokeModel`, and nothing else. That needs no
+restart. Then merge the pull request, as the next deploy puts the statement
+back while it's switched on.
+
 Designers make their own agents' links, in their account. To make one for
 someone, run `npm run token` inside the task, with ECS Exec. You need the
 Session Manager plugin for the AWS CLI:
@@ -912,7 +1029,8 @@ against the server as `npm run serve` runs it.
   operation on strings: no pattern, shell or `eval`.
 - **What a designer and their agent say is theirs.** It's never logged,
   and goes only to the designer's own Build pages and the agent with their
-  token.
+  token, or, for a designer with the built-in agent, to Claude on Amazon
+  Bedrock, in London, with their draft.
 - **Every response carries a strict Content Security Policy**, set in one
   place no handler can bypass. No `unsafe-inline`, no inline script or style.
   The one inline script allowed is GOV.UK Frontend's, by the hash its
@@ -964,12 +1082,13 @@ against the server as `npm run serve` runs it.
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
   `tests/components.test.js`, `tests/build-page.test.js`,
-  `tests/wait-for-agent.test.js` and `tests/invitation-links.test.js` drive
-  the installed Chrome, and Firefox for the looks, the Build page, waiting
-  for an agent, and a prototype's invitations' links, against
-  the server as it's really run. They're skipped where a browser isn't
-  installed, except in CI, which installs both and fails without them. Run
-  them here before changing `viewer/`.
+  `tests/built-in-agent-page.test.js`, `tests/wait-for-agent.test.js` and
+  `tests/invitation-links.test.js` drive the installed Chrome, and Firefox
+  for the looks, the Build page, the built-in agent, waiting for an agent,
+  and a prototype's invitations' links, against the server as it's really run.
+  They're skipped where a browser isn't installed, except in CI, which
+  installs both and fails without them. Run them here before changing
+  `viewer/`.
   `tests/service-worker.test.js` holds the offline rules with fakes,
   everywhere.
 - **Nothing a test starts is left running.** A test that leaves a browser

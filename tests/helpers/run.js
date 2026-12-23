@@ -27,11 +27,14 @@ export function removeStore(name) {
 /**
  * Starts the server, `npm run serve`, as `npm start` does once it's built the
  * site, with these settings, on a free port. `npm test` builds the site
- * first. Returns its address and a function that stops it.
+ * first. Returns its address and a function that stops it. What's set here
+ * for AWS, or the built-in agent, is never passed on, so no test can use
+ * anyone's AWS account.
  */
 export async function startServer(env) {
+  const here = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(AWS|AGENT)_/i.test(name)))
   // Its own process group, so stopping it stops npm and node alike.
-  const running = spawn('npm', ['run', 'serve', '--silent'], { cwd: ROOT, env: { ...process.env, PORT: '0', ...env }, detached: true })
+  const running = spawn('npm', ['run', 'serve', '--silent'], { cwd: ROOT, env: { ...here, PORT: '0', ...env }, detached: true })
   const base = await new Promise((resolve, reject) => {
     let output = ''
     running.stdout.on('data', chunk => {

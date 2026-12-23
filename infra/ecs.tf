@@ -39,7 +39,8 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
-# Used by ECS to pull the image, write logs, and read the Notify API key.
+# Used by ECS to pull the image, write logs, and read the Notify API key, and
+# who has the built-in agent.
 resource "aws_iam_role" "execution" {
   name                 = "${var.project_name}-execution"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -61,10 +62,33 @@ locals {
   notify_api_key_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${var.notify_api_key_parameter}"
 }
 
+# The agent built in to the Build page, Claude on Amazon Bedrock, if it's
+# switched on, for the designers whose addresses are in Parameter Store.
+# They're given to the server as the Notify API key is, so they're never in
+# Terraform, its state, or this repository, which is public.
+#
+# With it switched off, nothing here changes the task, or either role.
+locals {
+  # The model's own name, not an inference profile's, so Bedrock answers in
+  # this Region or not at all. bootstrap/ allows only this one.
+  agent_model         = "anthropic.claude-sonnet-5-5"
+  agent_model_arn     = "arn:aws:bedrock:${var.region}::foundation-model/${local.agent_model}"
+  agent_designers_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${var.agent_designers_parameter}"
+}
+
 data "aws_iam_policy_document" "execution" {
   statement {
     actions   = ["ssm:GetParameters"]
     resources = [local.notify_api_key_arn]
+  }
+
+  dynamic "statement" {
+    for_each = var.built_in_agent ? [local.agent_designers_arn] : []
+
+    content {
+      actions   = ["ssm:GetParameters"]
+      resources = [statement.value]
+    }
   }
 }
 
@@ -74,7 +98,8 @@ resource "aws_iam_role_policy" "execution" {
   policy = data.aws_iam_policy_document.execution.json
 }
 
-# Used by the running server: its EFS volume, and ECS Exec.
+# Used by the running server: its EFS volume, ECS Exec, and the built-in
+# agent's model.
 resource "aws_iam_role" "task" {
   name                 = "${var.project_name}-task"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -104,6 +129,15 @@ data "aws_iam_policy_document" "task" {
       "ssmmessages:OpenDataChannel",
     ]
     resources = ["*"]
+  }
+
+  dynamic "statement" {
+    for_each = var.built_in_agent ? [local.agent_model_arn] : []
+
+    content {
+      actions   = ["bedrock:InvokeModel"]
+      resources = [statement.value]
+    }
   }
 }
 
@@ -160,11 +194,16 @@ resource "aws_ecs_task_definition" "app" {
         { name = "ADMINS", value = join(",", var.admins) },
       ],
       local.notify ? [{ name = "NOTIFY_TEMPLATE_ID", value = var.notify_template_id }] : [],
+      var.built_in_agent ? [{ name = "AGENT_MODEL", value = local.agent_model }] : [],
     )
 
     # Until there's a template, there's no key to give it: signing in says
-    # it isn't available yet.
-    secrets = local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : []
+    # it isn't available yet. ECS can't start the server if a parameter named
+    # here isn't there, so the agent's is named only with it switched on.
+    secrets = concat(
+      local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : [],
+      var.built_in_agent ? [{ name = "AGENT_DESIGNERS", valueFrom = local.agent_designers_arn }] : [],
+    )
 
     mountPoints = [{
       sourceVolume  = "data"
@@ -231,8 +270,12 @@ resource "aws_ecs_service" "app" {
     container_port   = local.container_port
   }
 
+  # The roles' policies too, so a task never starts before it may read what
+  # it's given.
   depends_on = [
     aws_lb_listener_rule.app,
     aws_efs_mount_target.data,
+    aws_iam_role_policy.execution,
+    aws_iam_role_policy.task,
   ]
 }

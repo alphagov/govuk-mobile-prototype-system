@@ -1,0 +1,151 @@
+/**
+ * The agent built in to the Build page: who may use it, how much it may do,
+ * what it's told, what it may read, what its work comes to in tokens, and
+ * what the designer is told when it stops without a reply of its own.
+ *
+ * Pure: no I/O, so it's tested directly.
+ */
+
+/**
+ * Whether a prototype, as it's kept, has the agent on its Build page: its
+ * designer's address is one of `emails`, those who may use it. To anyone
+ * else, there's no such agent.
+ */
+export function hasAgent(prototype, emails) {
+  return prototype !== undefined && emails.includes(prototype.email)
+}
+
+/** The most steps it may take on what it's asked, each one request to the model. */
+export const MAX_STEPS = 40
+
+/**
+ * The most tokens the model may use on one prototype's conversation, of
+ * every kind: read, read from the cache, and written. Most are read from the
+ * cache, which costs a twentieth as much, so this is about 15 requests from
+ * the designer on the app's template, and $2 or so at Anthropic's own
+ * prices: AWS's for London weren't found. Checked before each request, so
+ * the last can go past it. It's over when the server restarts, as the
+ * conversation is.
+ */
+export const MAX_TOKENS = 10_000_000
+
+/**
+ * The most tokens it may use in a day, by UTC, on everyone's prototypes
+ * together: five conversations' worth. Counted and checked as MAX_TOKENS
+ * is, so the requests under way when it's reached go past it.
+ */
+export const MAX_TOKENS_A_DAY = 50_000_000
+
+/** The tools it has, of those in src/use-cases/tools.js. Each works on the prototype that's open: which isn't the model's to choose. */
+export const TOOL_NAMES = ['view_draft', 'replace_text', 'insert_lines', 'save_draft', 'restart_draft', 'show']
+
+/** The prototype-build skill's references it may read, by name. Not from-designs: it can't see a design. */
+export const REFERENCES = ['screens', 'moving', 'questions', 'values', 'data', 'words-and-data', 'custom-components', 'checking']
+
+/** The tool it reads one with, as the Messages API takes a tool. */
+export const READ_REFERENCE = {
+  name: 'read_reference',
+  description: 'Reads one of the skill\'s references, such as screens for references/screens.md. Read each one you need once.',
+  input_schema: {
+    type: 'object',
+    properties: { name: { type: 'string', enum: REFERENCES, description: 'Which one' } },
+    required: ['name'],
+    additionalProperties: false,
+  },
+}
+
+/**
+ * What it's told, before the conversation: how it differs from the agents
+ * the prototype-build skill is written for, then the skill, as the site
+ * serves it. It must be the same on every request of a conversation.
+ */
+export function systemPrompt(skill) {
+  return `You are Claude, built in to the Build page of a site where designers prototype journeys through the GOV.UK app. The designer has the page open: their prototype, running on a phone, and this conversation beside it.
+
+The skill below says how to build a prototype. It's written for agents that work from outside the site. You work inside it, so these come first, wherever the two differ:
+
+- The prototype that's open is the only one you work on, and your tools already know which it is. Never ask for a link, a token or an id.
+- You have only your tools: no commands, no requests, no addresses to open, and no Figma or images. Change the draft with replace_text and insert_lines, not the API. Where the skill says to read references/screens.md, use read_reference with screens, and so on.
+- The draft can be thousands of lines long. View only the lines you need. Make several edits at once if none depends on another.
+- Your last message, once you've finished using tools, is the only one the designer sees. Keep it under 1,000 characters, in plain text, with no Markdown. To ask a question, or agree a plan, make that your last message, and wait for their answer.
+- Save the draft when a piece of work is done and passes the checks, before you say so.
+- What the designer sends while you work comes after a tool's results. It's from them: act on it.
+
+<skill>
+${skill.replace(/^---\n[\s\S]*?\n---\n/, '').trim()}
+</skill>`
+}
+
+/** What comes before something the designer sent while it was working, so it knows whose words they are. */
+export const WHILE_WORKING = 'The designer sent the following message while you were working:'
+
+/** What it's told, when it's next asked for something, if the designer stopped it. */
+export const WAS_STOPPED = 'The designer stopped you here, before you finished.'
+
+/** The four kinds of tokens in the Messages API's `usage`, each a number, none if it isn't there. */
+function counts(usage) {
+  const count = name => Number.isFinite(usage?.[name]) ? usage[name] : 0
+  return { input: count('input_tokens'), cacheWrite: count('cache_creation_input_tokens'), cacheRead: count('cache_read_input_tokens'), output: count('output_tokens') }
+}
+
+/** How many tokens a request used, of every kind. */
+export function tokensIn(usage) {
+  return Object.values(counts(usage)).reduce((sum, count) => sum + count, 0)
+}
+
+/**
+ * A line for the log: what a request used, what the conversation has used
+ * so far, and what everyone's have today. Only numbers.
+ */
+export function usageLine(usage, soFar, today) {
+  const used = counts(usage)
+  return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation, ${today} today`
+}
+
+/**
+ * A reply, in pieces no longer than a message may be, `most` characters,
+ * each ending at the end of a line or a word if it can.
+ */
+export function pieces(text, most) {
+  const all = []
+  let rest = text.trim()
+  while (rest.length > most) {
+    const start = rest.slice(0, most)
+    const end = [start.lastIndexOf('\n'), start.lastIndexOf(' ')].find(at => at > most / 2) ?? most
+    all.push(rest.slice(0, end).trim())
+    rest = rest.slice(end).trim()
+  }
+  if (rest !== '') all.push(rest)
+  return all
+}
+
+/** What the designer is told, by why it stopped. */
+export const WHY = {
+  // The designer, or a limit, stopped it.
+  asked: 'Claude has stopped. What it had changed is still in the draft.',
+  signedOut: 'Claude stopped, as you signed out.',
+  steps: `Claude has taken ${MAX_STEPS} steps on this, the most it may at once, so it has stopped. Send “carry on” if it should go on.`,
+  tokens: 'Claude has used all the tokens it may on this conversation. It can start again when the site is next updated.',
+  today: 'Claude has used all the tokens it may today, for everyone on this site. Ask again tomorrow.',
+  // The model stopped by itself.
+  refusal: 'Claude’s safety checks stopped this, so it has forgotten this conversation. Try asking in a different way.',
+  tooLong: 'That was too much for Claude to do in one go. Ask for it in smaller pieces.',
+  silent: 'Claude finished, but said nothing.',
+  unknown: 'Claude stopped before it finished. Send “carry on” to try again.',
+  // It couldn't be asked.
+  setUp: 'Claude can’t answer, as this site isn’t set up to use it. Tell whoever runs the site.',
+  busy: 'Claude is busy, or this site has reached a limit on using it. Wait a minute, then send “carry on”.',
+  unavailable: 'Claude isn’t working at the moment. Wait a minute, then send “carry on”.',
+  timeout: 'Claude took too long to answer. Send “carry on”, or ask for something smaller.',
+  network: 'This site can’t reach Claude at the moment. Wait a minute, then send “carry on”.',
+  rejected: 'Claude didn’t accept the request, so it has forgotten this conversation. Ask again, and if it goes on, tell whoever runs the site.',
+  // Something here went wrong.
+  broken: 'Something went wrong on this site, so Claude stopped. Send “carry on” to try again.',
+}
+
+/**
+ * The endings after which the conversation can't go on as it is, so the
+ * model starts a new one: the API can refuse every later request that has
+ * what it refused in it.
+ */
+export const FORGETS = ['refusal', 'rejected']
