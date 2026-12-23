@@ -56,7 +56,6 @@ import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
 import { conversations } from './adapters/conversations.js'
 import { taskCredentials } from './adapters/task-credentials.js'
-import { tokensToday } from './adapters/tokens-today.js'
 import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
 import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
@@ -82,7 +81,8 @@ const sendLink = linkSender()
 // The designers who have the agent built in to the Build page, by their
 // addresses. None unless AGENT_DESIGNERS names some.
 const agentDesigners = (process.env.AGENT_DESIGNERS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
-const askModel = modelAsker()
+const agentModel = process.env.AGENT_MODEL
+const askModel = modelAsker(agentModel)
 
 const storeName = process.env.STORE ?? 'system.db'
 const store = openStore(storePath(storeName))
@@ -152,10 +152,10 @@ const skillFile = path => readFileSync(new URL(`../_site/skills/prototype-build/
 const builtIn = askModel && {
   ...ports,
   askModel,
+  model: agentModel,
   useCases: agentUseCases,
   system: systemPrompt(skillFile('SKILL')),
   references: Object.fromEntries(REFERENCES.map(name => [name, skillFile(`references/${name}`)])),
-  today: tokensToday(),
   log: line => console.log(line),
   logError: line => console.error(line),
 }
@@ -321,8 +321,7 @@ function linkSender() {
  * How the agent built in to the Build page asks its model, if one's set:
  * on Amazon Bedrock, signed in to as the ECS task's role.
  */
-function modelAsker() {
-  const model = process.env.AGENT_MODEL
+function modelAsker(model) {
   if (!model) return undefined
   const url = process.env.AGENT_TEST_URL || undefined
   // Never anywhere else, so neither credentials nor what designers say can

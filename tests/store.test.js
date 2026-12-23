@@ -178,3 +178,41 @@ test('an invitation made before keys were kept is still found by its hash, with 
     removeStore(old)
   }
 })
+
+test('a file made before the built-in agent\'s tokens were kept has used none, keeps its prototypes, and counts from then on', () => {
+  const old = testStore()
+  try {
+    // A file as the tenth version of the store made it, with a
+    // prototype, and one deleted.
+    const before = 10
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO prototypes (id, designer, created_at, deleted_at) VALUES ('paaaaaaaaaaaaaaaaaaaa', 1, '2026-11-30T00:00:00.000Z', NULL), ('pbbbbbbbbbbbbbbbbbbbb', 1, '2026-11-30T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+      INSERT INTO versions VALUES ('paaaaaaaaaaaaaaaaaaaa', 1, '{}', 'Kept', '0', '2026-12-02T00:00:00.000Z'), ('pbbbbbbbbbbbbbbbbbbbb', 1, '{}', 'Deleted', '0', '2026-12-01T00:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    assert.deepEqual(updated.allPrototypes().map(({ title, deletedAt }) => [title, deletedAt !== null]), [['Kept', false], ['Deleted', true]])
+    assert.deepEqual([updated.usageOf('paaaaaaaaaaaaaaaaaaaa'), updated.usageOfEach(), updated.tokensOn('2026-12-23')], [[], [], 0])
+
+    const used = { prototype: 'paaaaaaaaaaaaaaaaaaaa', day: '2026-12-23', model: 'one', input: 1, cacheWrite: 20, cacheRead: 300, output: 4000 }
+    for (const more of [{}, {}, { model: 'two' }, { day: '2026-12-24' }, { day: '2027-01-01' }, { prototype: 'pbbbbbbbbbbbbbbbbbbbb' }]) updated.addUsage({ ...used, ...more })
+    const times = (count, model) => ({ model, input: count, cacheWrite: 20 * count, cacheRead: 300 * count, output: 4000 * count })
+    assert.equal(updated.tokensOn('2026-12-23'), 4 * 4321)
+    assert.deepEqual(updated.usageOf('paaaaaaaaaaaaaaaaaaaa'), [times(4, 'one'), times(1, 'two')])
+    assert.deepEqual(updated.usageOfEach().map(({ prototype, model, input }) => [prototype[1], model, input]), [['a', 'one', 4], ['a', 'two', 1], ['b', 'one', 1]])
+    assert.deepEqual(updated.usageBetween('2026-12-01', '2026-12-31'), [times(4, 'one'), times(1, 'two')])
+    assert.throws(() => updated.addUsage({ ...used, prototype: 'pccccccccccccccccccc' }), /FOREIGN KEY/)
+    updated.close()
+    // And it's kept.
+    const again = openStore(storePath(old))
+    assert.equal(again.tokensOn('2026-12-23'), 4 * 4321)
+    again.close()
+  } finally {
+    removeStore(old)
+  }
+})

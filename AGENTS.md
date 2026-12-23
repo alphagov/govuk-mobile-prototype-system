@@ -95,8 +95,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; when the nightly copy of the store is due; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent. Pure |
-| `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there; making the nightly copy of the store, one at a time, and logging how it went |
+| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; when the nightly copy of the store is due; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent; what the built-in agent's tokens cost, and how that's said, in `cost.js`, the one place with prices. Pure |
+| `src/use-cases/` | Saving, reading and listing a designer's prototypes, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, with what the built-in agent has cost on it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there; making the nightly copy of the store, one at a time, and logging how it went |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`, and the page where they make and withdraw their agents' links, `/account/agents`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
@@ -104,19 +104,18 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/use-cases/tools.js` | The tools an agent changes a prototype with, each calling its use case: one list, for the MCP server and the built-in agent |
-| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, and says its reply. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what the designer is told when it stops |
+| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what the designer is told when it stops |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
 | `src/adapters/bedrock.js` | Asks Claude, on Amazon Bedrock, in London, for the agent built in to the Build page: its address, the model's name, caching and errors. See "The built-in agent", below |
 | `src/adapters/task-credentials.js` | The server's own credentials for AWS, its ECS task's role's, from the address ECS gives them at, held in memory and renewed before they end |
 | `src/adapters/aws-signature.js` | Signs a request to AWS, with Signature Version 4, made with `node:crypto`. Checked against AWS's own published examples |
-| `src/adapters/tokens-today.js` | How many tokens the built-in agent has used today, for everyone, in this server's memory |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, and which agents are waiting to hear, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, and the hashes of sign-in links and sessions, in one SQLite file. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, and the tokens the built-in agent has used, in one SQLite file. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
 | `src/adapters/nightly-files.js` | The nightly copy's files, in `data/`: made as `part-nightly.db`, checked, and only then renamed over `nightly.db` |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
@@ -403,7 +402,8 @@ way. Never put an address anywhere else in the repo.
 
 - **An admin sees all prototypes**, at `/account/all-prototypes/`, linked
   from their account: every designer's, newest first, with whose each is,
-  deleted ones marked.
+  and about what the built-in agent has cost on it, deleted ones marked.
+  Above them is about what it's cost this month, by UTC, for everyone.
 - **An admin may open any prototype that isn't deleted**, as its designer
   would: its page, which says who made it, the viewer, the prototype it
   loads, and the Build page. They can invite people to it, withdraw its
@@ -606,8 +606,9 @@ lists its addresses.
 Claude, built in to the Build page, so a designer needs no agent of their
 own. It's a trial, on the hosted site, for the few designers on a list, as
 David decided on 23 December 2026. It's switched on, by `built_in_agent` in
-`infra/variables.tf`: to switch it on or off, see "Hosting", below. **It has
-never talked to the real Bedrock**: take this out once it has.
+`infra/variables.tf`: to switch it on or off, see "Hosting", below. David
+reported that day that it had answered him, through the real Bedrock. No one
+has yet checked in the log that the cache works.
 
 - **Only designers on the list have it**, signed in, on their own
   prototypes: `AGENT_DESIGNERS`, their addresses. `hasAgent`, in
@@ -652,11 +653,37 @@ never talked to the real Bedrock**: take this out once it has.
   last minute. The panel says who answers, by name.
 - **It spends real money, so it's limited**: one turn at a time on each
   prototype, 40 requests to the model in a turn, 10 million tokens on each
-  prototype's conversation, and 50 million a day, by UTC, for everyone. All
-  are counted in memory, so a restart, as on each deploy, starts them again.
-  Each is checked before a request, so those under way go past it. Each
-  request logs its tokens, never what was said, or whose it was. No cost is
-  logged, as AWS's price for London wasn't found.
+  prototype's conversation, and 50 million a day, by UTC, for everyone. The
+  day's is counted in the store, so a restart, as on each deploy, doesn't
+  start it again. The conversation's is in memory, and ends with it. Each is
+  checked before a request, so those under way go past it.
+- **What it uses is kept, as tokens, never money**, in the store's
+  `model_usage` table: for each prototype, day, by UTC, and model, how many
+  of each kind, in, written to the cache, read from it, and out. Only
+  numbers, never anything said. A new conversation adds to it. What was used
+  before the table was added wasn't kept.
+- **Every answer that comes is counted**, even one that isn't used, as it's
+  paid for: one refused, or cut off, or that comes after the designer has
+  stopped it. So stopping it doesn't give up a request that's been sent.
+  One that never comes, as it took too long, or the server stopped first,
+  can't be counted, as only the answer says what it used. The log has a line
+  for each.
+- **If the store can't keep a count**, the designer still gets the reply, and
+  the log says those tokens are missing from costs and the day's limit, with
+  how many on the next line. The conversation's limit still counts them.
+- **What it costs is worked out only when it's shown**, by
+  `src/domain/cost.js`, so correcting a price there corrects what came before
+  too. The prices are Anthropic's own, as AWS's for London weren't found, so
+  it's an estimate, and always says "about". The bill may be higher:
+  Anthropic says Bedrock charges 10% more to keep requests in a Region.
+  Tokens of a model with no price are shown as how many there are, "with no
+  price", never as nothing, and a test fails if the model that's hosted has
+  none. Under a cent is "about $0.01 or less".
+- **A prototype's page says what it's cost**, in one line, only if it's cost
+  something, to whoever may open the page: its designer, and admins. An admin
+  sees every prototype's: see "Admins", above.
+- **Each answer logs its tokens**, never what was said, whose it was, or
+  which prototype it was on. No cost is logged.
 - **An error from Bedrock is logged** as its status, its kind and the
   request's id alone, as its message can quote what was said.
 - **Its side of the conversation is in memory**, with the rest of it, in

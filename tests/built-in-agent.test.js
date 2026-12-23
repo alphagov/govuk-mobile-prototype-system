@@ -518,10 +518,12 @@ test('it uses no more than its tokens in a day, for everyone, and says so', () =
 test('it logs what it used, and never its credentials, or what was said', async () => {
   const lines = running.output().split('\n').filter(line => line.toLowerCase().includes('built-in agent'))
   const used = lines.filter(line => /^Built-in agent: \d+ tokens in, \d+ written to the cache, \d+ read from it, \d+ out\. \d+ tokens in this conversation, \d+ today$/.test(line))
+  const waiting = lines.filter(line => line === 'The built-in agent was stopped while it waited for the model, whose answer is counted if it comes')
   const errors = lines.filter(line => /^The built-in agent couldn't ask the model: ([\w -]+|an answer that isn't a message)$/.test(line))
   assert.ok(used.length > 50)
   assert.ok(errors.length >= 11)
-  assert.deepEqual(lines.filter(line => !used.includes(line) && !errors.includes(line)), [])
+  assert.ok(waiting.length > 0)
+  assert.deepEqual(lines.filter(line => !used.includes(line) && !errors.includes(line) && !waiting.includes(line)), [])
   assert.ok(used.some(line => /, [1-9]\d* read from it/.test(line)))
   assert.ok(errors.includes('The built-in agent couldn\'t ask the model: 403 AccessDeniedException test-request-id'))
   assert.ok(!running.output().includes(SAID))

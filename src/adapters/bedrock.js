@@ -52,6 +52,10 @@ const LONGEST_WAIT = 20
  * stop_reason, usage }`, or `{ failed, detail }`: why, as a name in WHY
  * (src/domain/built-in-agent.js), and what to log. It never throws.
  *
+ * Aborting `signal` stops it asking, or asking again. It doesn't give up an
+ * answer that's been asked for, as that may be paid for whether or not it's
+ * heard, and only the answer says how much it used.
+ *
  * `model` is the model's name on Bedrock. `credentials()` resolves to what
  * to sign with (task-credentials.js). `url` is only for tests.
  */
@@ -83,6 +87,7 @@ export function bedrock({ model, credentials, url = ADDRESS, timeout = TIMEOUT }
   /** Asks once. Returns what `askModel` does, with `retryIn`, a number of seconds, if it's worth asking again. */
   async function ask(body, signal) {
     const signing = await credentials()
+    if (signal.aborted) return { failed: 'asked' }
     if (!signing) return { failed: 'setUp', detail: 'no credentials from the task\'s role' }
     // Signed each time, as a signature is only good for a few minutes.
     const headers = signedHeaders(
@@ -94,10 +99,9 @@ export function bedrock({ model, credentials, url = ADDRESS, timeout = TIMEOUT }
     let response
     let text
     try {
-      response = await fetch(`${url}${path}`, { method: 'POST', redirect: 'error', headers, body, signal: AbortSignal.any([signal, late]) })
+      response = await fetch(`${url}${path}`, { method: 'POST', redirect: 'error', headers, body, signal: late })
       text = await response.text()
     } catch (error) {
-      if (signal.aborted) return { failed: 'asked' }
       if (late.aborted) return { failed: 'timeout', detail: 'no answer in time' }
       return { failed: 'network', detail: error.cause?.code ?? error.name }
     }
