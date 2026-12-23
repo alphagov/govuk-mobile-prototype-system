@@ -129,7 +129,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. `/templates.json` is drawn from `templates/`. Its navigation is Get started, Prototypes and Your account; the instructions for agents and the page on adding a prototype to a phone's home screen are linked from the footer, as David decided on 16 December 2026. On 17 December he replaced Templates with Prototypes, a designer's own: the templates page went, and `/templates/` goes to `/account/prototypes/`, with a `303`. The navigation marks the one item with the longest address a page's starts with, a filter in `site/eleventy.config.js` that replaces the GOV.UK plugin's, which would mark Your account on a prototype's pages too. `tests/site.test.js` holds all of it |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json`, listed at `/templates.json`, and opened to try at `/preview/viewer/?prototype=<name>`, which the page to start a prototype links to. There are two: the GOV.UK app, `app.json`, which began as a copy of the schema's example, and an empty screen, `empty-screen.json`. They're this site's to change. David decided on 16 December 2026 that these are the only two: a test holds the list to them, the GOV.UK app first. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. They're the prototypes the viewer comes with, which it keeps for working offline. The schema's own examples aren't served |
-| `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows |
+| `skills/` | The skills designers' agents use, in the Agent Skills format, served as written at `/skills/`. `prototype-build` builds a prototype; it began in the schema repo, and moved here, as it uses this site's API. It teaches the schema's language, pointing at the schema's guide rather than restating it. `tests/skills.test.js` checks every example in it with the pinned checker, so moving the pin to a release that changes the language fails until the skill follows. Its `patterns` and `equality-questions` references are the GOV.UK Design System's patterns, in our words, for the app: see "The built-in agent" |
 | `site/account/shell.njk`, `site/account/prototypes/shell.njk` | The shells the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, whose navigation marks Your account, and `_site/account/prototypes/shell.html`, for the pages of a designer's prototypes, which marks Prototypes. A test holds them the same but for that. Never served themselves |
 | `site/assets/copy-link.js` | The buttons that copy a link: a new one for an agent, on the page that shows it, and each live invitation's, on a prototype's page, where there may be several. A file, as no script may be inline |
 | `site/assets/wait-for-agent.js`, `.css` | On the page with a new prototype's link, what says it's waiting for the agent to connect, with a spinner, and goes to the Build page when it does |
@@ -674,6 +674,17 @@ has yet checked in the log that the cache works.
   agent's. The prototype is the one that's open: no tool takes an id. It has
   one more, to read the prototype-build skill's references, by name, from a
   list. The rest of that skill is in what it's told first.
+- **It follows the GOV.UK Design System's
+  [patterns](https://design-system.service.gov.uk/patterns/)**, as David asked
+  on 23 December 2026. It can't open the web, so the skill's `patterns`
+  reference has all 30, in our words: which to use nearly as they are, which
+  the app does its own way, and which to leave out. `equality-questions` has
+  the words of one, as they're long and seldom needed. `systemPrompt` tells it
+  to read `patterns` first, that the app's own way wins, and that what the
+  designer asks for wins over both, saying so if it goes against a pattern.
+  They were read on 23 December 2026, and nothing says when they change: read
+  them again now and then, and change the date in both files. They're used
+  under the Open Government Licence, which each file says, as it must.
 - **What the model has been sent is only ever added to.** Bedrock can refuse
   a conversation whose past has changed, and the cache is no use to it. Only
   the marks saying where to cache up to move, on copies.

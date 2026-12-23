@@ -1,8 +1,8 @@
 # Questions, and checking the answers
 
-The guide's [Values and conditions](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/values/) and [Changing an answer](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/moving/#changing-an-answer) are the full story. This is how to put a form together, with a whole one at the end.
+The guide's [Values and conditions](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/values/) and [Changing an answer](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/moving/#changing-an-answer) are the full story. This is how to put a form together, with a whole one at the end. What to ask, and the words for it and its errors, are in [patterns.md](patterns.md).
 
-Ask one question on each screen, as GOV.UK does: a white screen, a navigation bar with only its back button, a level 1 heading asking the question, the field or the choices, and Continue in a button stack.
+Each question is a white screen, a navigation bar with only its back button, a level 1 heading asking the question, the field or the choices, and Continue in a button stack.
 
 ## A question the person types the answer to
 
@@ -21,7 +21,7 @@ A field with a `name` keeps what's typed under that name, for the rest of the jo
       "name": "height",
       "validation": [
         { "rule": "required", "message": "Enter how tall it will grow" },
-        { "rule": "pattern", "value": "^[0-9]+(\\.[0-9]+)?$", "message": "Height must be a number, like 1.5" }
+        { "rule": "pattern", "value": "^[0-9]+(\\.[0-9]+)?$", "message": "Height must be a number" }
       ]
     },
     { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "attributes": { "type": "submit" }, "text": "Continue", "action": "submit" }] }
@@ -29,6 +29,7 @@ A field with a `name` keeps what's typed under that name, for the rest of the jo
 }
 ```
 
+- **A field's `label` is only for screen readers: the app doesn't draw it.** With one field, the heading says what to type. With more than one, put each one's name in a `text` above it, as well as in its `label`.
 - The rules are `required`, `pattern` (a regular expression), `min-length` and `max-length`. All but `required` must have a `message`.
 - The button is `"action": "submit"`, and the screen has a `next` ([moving.md](moving.md)). A button with `{ "go": … }` would go on without checking anything.
 - An error that depends on more than the field, such as a postcode that finds no council, is an `error` in the screen's `next`.
@@ -86,7 +87,7 @@ An answer that others depend on asks for what's now missing before it comes back
 The button that starts the journey sets `changing` to `no`, so someone who starts again is asked every question in turn:
 
 ```json fragment
-{ "type": "button", "name": "changing", "attributes": { "value": "no" }, "text": "Start now", "action": { "go": "kind" } }
+{ "type": "button", "name": "changing", "attributes": { "value": "no" }, "text": "Continue", "action": { "go": "kind" } }
 ```
 
 An answer that's only asked some of the time is shown only then, with a `when` on its row.
@@ -110,7 +111,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
           "type": "button-stack",
           "slot": "footer",
           "children": [
-            { "type": "button", "name": "changing", "attributes": { "value": "no" }, "text": "Start now", "action": { "go": "kind" } }
+            { "type": "button", "name": "changing", "attributes": { "value": "no" }, "text": "Continue", "action": { "go": "kind" } }
           ]
         }
       ]
@@ -154,7 +155,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
           "name": "length",
           "validation": [
             { "rule": "required", "message": "Enter how long the hedge will be" },
-            { "rule": "pattern", "value": "^[0-9]+(\\.[0-9]+)?$", "message": "Length must be a number, like 12" }
+            { "rule": "pattern", "value": "^[0-9]+(\\.[0-9]+)?$", "message": "Length must be a number" }
           ]
         },
         { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "attributes": { "type": "submit" }, "text": "Continue", "action": "submit" }] }
@@ -173,7 +174,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
           "note": "Leave it empty, or type a word, to see each error.",
           "validation": [
             { "rule": "required", "message": "Enter how tall it will grow" },
-            { "rule": "pattern", "value": "^[0-9]+(\\.[0-9]+)?$", "message": "Height must be a number, like 1.5" }
+            { "rule": "pattern", "value": "^[0-9]+(\\.[0-9]+)?$", "message": "Height must be a number" }
           ]
         },
         { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "attributes": { "type": "submit" }, "text": "Continue", "action": "submit" }] }
@@ -193,7 +194,7 @@ Two questions, a third that's only asked about a hedge, the answers to check and
             { "type": "grouped-list-row", "name": "changing", "attributes": { "type": "detail", "value": "yes", "detail": "{{ height }} metres" }, "text": "Height", "action": { "go": "height" } }
           ]
         },
-        { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "text": "Confirm", "action": { "go": "done", "history": "reset" } }] }
+        { "type": "button-stack", "slot": "footer", "children": [{ "type": "button", "text": "Register shrub", "action": { "go": "done", "history": "reset" } }] }
       ]
     },
     "done": {
@@ -208,4 +209,4 @@ Two questions, a third that's only asked about a hedge, the answers to check and
 }
 ```
 
-Confirm goes on with `reset`, so the person can't go back from the end into answers already sent.
+Register shrub goes on with `reset`, so the person can't go back from the end into answers already sent.

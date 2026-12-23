@@ -79,7 +79,7 @@ In a `next`, `set` copies a value from another, by its name, before going on. Us
 To give a value and go somewhere in one press, the button has a `name` and a `value` of its own, which it gives before its `action`:
 
 ```json fragment
-{ "type": "button", "name": "changing", "attributes": { "value": "no" }, "text": "Start now", "action": { "go": "kind" } }
+{ "type": "button", "name": "changing", "attributes": { "value": "no" }, "text": "Continue", "action": { "go": "kind" } }
 ```
 
 ## Naming a condition
