@@ -31,8 +31,9 @@ export const MAX_TOKENS = 10_000_000
 
 /**
  * The most tokens it may use in a day, by UTC, on everyone's prototypes
- * together: five conversations' worth. Counted and checked as MAX_TOKENS
- * is, so the requests under way when it's reached go past it.
+ * together: five conversations' worth. Checked as MAX_TOKENS is, so the
+ * requests under way when it's reached go past it. Counted in the store, so
+ * a restart doesn't start it again.
  */
 export const MAX_TOKENS_A_DAY = 50_000_000
 
@@ -83,23 +84,28 @@ export const WHILE_WORKING = 'The designer sent the following message while you 
 export const WAS_STOPPED = 'The designer stopped you here, before you finished.'
 
 /** The four kinds of tokens in the Messages API's `usage`, each a number, none if it isn't there. */
-function counts(usage) {
+export function counts(usage) {
   const count = name => Number.isFinite(usage?.[name]) ? usage[name] : 0
   return { input: count('input_tokens'), cacheWrite: count('cache_creation_input_tokens'), cacheRead: count('cache_read_input_tokens'), output: count('output_tokens') }
 }
 
-/** How many tokens a request used, of every kind. */
-export function tokensIn(usage) {
-  return Object.values(counts(usage)).reduce((sum, count) => sum + count, 0)
+/** How many tokens a request used, of every kind, from its `counts`. */
+export function tokensIn({ input, cacheWrite, cacheRead, output }) {
+  return input + cacheWrite + cacheRead + output
+}
+
+/** The day, by UTC, that a time, an ISO 8601 string, is on. */
+export function dayOf(at) {
+  return at.slice(0, 10)
 }
 
 /**
- * A line for the log: what a request used, what the conversation has used
- * so far, and what everyone's have today. Only numbers.
+ * A line for the log: what a request used, its `counts`, what the
+ * conversation has used so far, and what everyone's have today, if that's
+ * known. Only numbers.
  */
-export function usageLine(usage, soFar, today) {
-  const used = counts(usage)
-  return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation, ${today} today`
+export function usageLine(used, soFar, today) {
+  return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation${today === undefined ? '' : `, ${today} today`}`
 }
 
 /**

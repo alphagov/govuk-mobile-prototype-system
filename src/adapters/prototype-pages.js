@@ -8,7 +8,8 @@
  *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once
  *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
  *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, each live one with its
- *                                                 link to copy, and links to open and delete it
+ *                                                 link to copy, links to open and delete it, and
+ *                                                 what the built-in agent has cost on it, if anything
  *   POST /account/prototypes/<id>/invitations     invites people, then goes back to its page, where the link is listed
  *   POST /account/prototypes/<id>/invitations/<invitation>/withdraw
  *                                                 withdraws one, then goes back to its page
@@ -17,7 +18,8 @@
  *
  * And for an admin:
  *
- *   GET  /account/all-prototypes/                 every designer's, deleted ones too
+ *   GET  /account/all-prototypes/                 every designer's, deleted ones too, with what the
+ *                                                 built-in agent has cost on each, and this month
  *   POST /account/all-prototypes/<id>/restore     restores one, then goes back to them
  *
  * Every one is for the designer signed in, whom account.js has found, after
@@ -44,7 +46,10 @@
  * it isn't a secret given once. One made before then has only its key's
  * hash, so its row says its link can't be shown.
  */
+import { costWords } from '../domain/cost.js'
 import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
+
+const capitalised = words => words[0].toUpperCase() + words.slice(1)
 
 /** The breadcrumb back to a designer's list of their prototypes. */
 const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
@@ -102,7 +107,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
         </div>`
   }
 
-  const allPage = (all, { deleted, restored }) => {
+  const allPage = ({ found: all, costThisMonth }, { deleted, restored }) => {
     const gone = deleted && all.find(prototype => prototype.id === deleted && prototype.deletedAt)
     const back = restored && all.find(prototype => prototype.id === restored && !prototype.deletedAt)
     return admins.page(200, 'All prototypes', html`
@@ -114,7 +119,8 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
           <h1 class="govuk-heading-l">All prototypes</h1>
           ${all.length === 0
             ? html`<p class="govuk-body">No one has saved any prototypes yet.</p>`
-            : html`<p class="govuk-body">Every designer's prototypes. You are an admin, so you can open any of them, invite people to see it, and delete it. A deleted prototype cannot be opened by anyone until you restore it.</p>`}
+            : html`<p class="govuk-body">Every designer's prototypes. You are an admin, so you can open any of them, invite people to see it, and delete it. A deleted prototype cannot be opened by anyone until you restore it.</p>
+              <p class="govuk-body">Claude has cost ${costWords(costThisMonth) ?? 'nothing'} this month, for everyone.</p>`}
         </div>
       </div>
       ${all.length === 0 ? '' : html`
@@ -125,6 +131,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
             <th scope="col" class="govuk-table__header">Prototype</th>
             <th scope="col" class="govuk-table__header">Designer</th>
             <th scope="col" class="govuk-table__header">Saved</th>
+            <th scope="col" class="govuk-table__header">Cost</th>
             <th scope="col" class="govuk-table__header">Status</th>
             <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
           </tr>
@@ -134,6 +141,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
             <th scope="row" class="govuk-table__header">${prototype.deletedAt ? titled(prototype.title) : html`<a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a>`}</th>
             <td class="govuk-table__cell">${prototype.email}</td>
             <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
+            <td class="govuk-table__cell">${capitalised(costWords(prototype.cost) ?? 'nothing')}</td>
             <td class="govuk-table__cell">${prototype.deletedAt ? html`<strong class="govuk-tag govuk-tag--grey">Deleted</strong>` : html`<strong class="govuk-tag govuk-tag--green">Live</strong>`}</td>
             <td class="govuk-table__cell">${prototype.deletedAt ? html`
               <form method="post" action="/account/all-prototypes/${prototype.id}/restore" novalidate>
@@ -172,6 +180,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
 
   const prototypePage = (status, designer, found, { fields = {}, errors = [], withdrawn, made } = {}) => {
     const { id, title } = found
+    const cost = costWords(found.cost)
     const theirs = found.madeBy === designer.email
     const { invitations } = listInvitations(designer, id)
     const gone = withdrawn && invitations.find(invitation => invitation.id === withdrawn && invitation.withdrawnAt)
@@ -189,6 +198,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
           <p class="govuk-body">Invite people to see it. Anyone with an invitation's link can see the latest saved version, without an account, until you withdraw it.</p>
           <p class="govuk-body">On a phone, they can <a class="govuk-link" href="/home-screen/">add it to their home screen</a>, to open it like an app.</p>
           <a href="/build/${id}" role="button" draggable="false" class="govuk-button govuk-button--secondary" data-module="govuk-button">Open it</a>
+          ${cost ? html`<p class="govuk-body">Claude has cost ${cost} on this prototype.</p>` : ''}
           <h2 class="govuk-heading-m" id="invitations">Invitations</h2>
           ${invitations.length === 0 ? html`<p class="govuk-body">No one has been invited yet.</p>` : ''}
         </div>
@@ -323,7 +333,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
       if (method !== 'GET') return onlyMethods('GET')
       const all = allPrototypes(designer)
       if (all.notFound) return admins.notFound()
-      return allPage(all.found, { deleted: searchParams.get('deleted'), restored: searchParams.get('restored') })
+      return allPage(all, { deleted: searchParams.get('deleted'), restored: searchParams.get('restored') })
     }
     const restoring = /^\/account\/all-prototypes\/([^/]+)\/restore$/.exec(pathname)
     if (restoring) {

@@ -9,7 +9,6 @@ import { once } from 'node:events'
 import { WHY } from '../src/domain/built-in-agent.js'
 import { bedrock } from '../src/adapters/bedrock.js'
 import { taskCredentials } from '../src/adapters/task-credentials.js'
-import { tokensToday } from '../src/adapters/tokens-today.js'
 import { MODEL, says, startModel } from './helpers/model.js'
 
 let model
@@ -85,15 +84,28 @@ test('no answer in time, and no network, are each said, and never thrown', async
   for (const { failed } of [late, unreachable]) assert.equal(typeof WHY[failed], 'string')
 })
 
-test('it\'s stopped while it waits for an answer, or to ask again', async () => {
-  for (const answer of [() => new Promise(() => {}), () => ({ status: 529, error: 'overloaded_error', headers: { 'retry-after': '15' } })]) {
-    model.answer = answer
-    const controller = new AbortController()
-    setTimeout(() => controller.abort('asked'), 100)
-    const started = Date.now()
-    assert.deepEqual(await asking()(request, controller.signal), { failed: 'asked' })
-    assert.ok(Date.now() - started < 2000)
-  }
+test('it\'s stopped while it waits to ask again, or before it asks, and never asks again after', async () => {
+  model.answer = () => ({ status: 529, error: 'overloaded_error', headers: { 'retry-after': '15' } })
+  const controller = new AbortController()
+  setTimeout(() => controller.abort('asked'), 100)
+  const started = Date.now()
+  assert.deepEqual(await asking()(request, controller.signal), { failed: 'asked' })
+  assert.ok(Date.now() - started < 2000)
+  assert.equal(model.requests.length, 1)
+  // While it's getting credentials.
+  assert.deepEqual(await asking()(request, controller.signal), { failed: 'asked' })
+  assert.equal(model.requests.length, 1)
+})
+
+test('stopped while it waits for an answer, it still gives it, so what it used can be counted', async () => {
+  const controller = new AbortController()
+  model.answer = () => { controller.abort('asked'); return says('Too late', { usage: { output_tokens: 7 } }) }
+  assert.deepEqual((await asking()(request, controller.signal)).usage, { output_tokens: 7 })
+  // One that would be asked again isn't.
+  const another = new AbortController()
+  model.answer = () => { another.abort('asked'); return { status: 529, error: 'overloaded_error', headers: { 'retry-after': '0' } } }
+  assert.deepEqual(await asking()(request, another.signal), { failed: 'asked' })
+  assert.equal(model.requests.length, 2)
 })
 
 test('it follows no redirect, so what was said goes nowhere else', async () => {
@@ -161,15 +173,4 @@ test('credentials that have ended, or aren\'t whole, are none', async () => {
   }
   // Only a path, so they're only ever asked for at ECS's own address.
   for (const path of [undefined, '', '@example.com/', 'http://example.com/', '/a b']) assert.throws(() => taskCredentials({ path }), /AWS_CONTAINER_CREDENTIALS_RELATIVE_URI isn't set to a path/)
-})
-
-test('a day\'s tokens are counted together, and start again the next day', () => {
-  const today = tokensToday()
-  assert.equal(today.used('2026-12-23T00:00:00.000Z'), 0)
-  today.add('2026-12-23T09:00:00.000Z', 5)
-  today.add('2026-12-23T23:59:59.999Z', 7)
-  assert.equal(today.used('2026-12-23T23:59:59.999Z'), 12)
-  assert.equal(today.used('2026-12-24T00:00:00.000Z'), 0)
-  today.add('2026-12-24T00:00:00.000Z', 1)
-  assert.equal(today.used('2026-12-24T01:00:00.000Z'), 1)
 })

@@ -1,8 +1,8 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
  * each, marked if deleted, each one's draft, invitations, with their keys,
- * and the hashes of sign-in links and sessions, in one SQLite file, with
- * node:sqlite.
+ * the hashes of sign-in links and sessions, and how many tokens the built-in
+ * agent has used on each prototype, in one SQLite file, with node:sqlite.
  *
  * node:sqlite obeys Node's permission model since Node 26.15.1, which lets it
  * reach only `data/`. It's kept to its one file there too. The path comes
@@ -109,6 +109,21 @@ export const MIGRATIONS = [
   // 17 December 2026. It's still found by its hash. One made before has no
   // key, only its hash, so its link can't be shown.
   'ALTER TABLE invitations ADD COLUMN key TEXT;',
+  // How many tokens of each kind the agent built in to the Build page has
+  // used on each prototype, each day, by UTC, with each model. Only
+  // numbers: what they cost is worked out when it's shown, in
+  // src/domain/cost.js. Nothing used before this was kept.
+  `CREATE TABLE model_usage (
+    prototype TEXT NOT NULL REFERENCES prototypes (id),
+    day TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL,
+    output INTEGER NOT NULL,
+    PRIMARY KEY (prototype, day, model)
+  );
+  CREATE INDEX model_usage_by_day ON model_usage (day);`,
 ]
 
 /**
@@ -122,6 +137,9 @@ const BACKUP_PAGES = 10
 const INVITATION = `
   SELECT id, prototype, key, label, ends_at AS endsAt, created_at AS createdAt, withdrawn_at AS withdrawnAt
   FROM invitations`
+
+/** What a model used, added up, of each kind of token, as src/domain/cost.js takes it. */
+const USED = 'model, SUM(input) AS input, SUM(cache_write) AS cacheWrite, SUM(cache_read) AS cacheRead, SUM(output) AS output'
 
 /** Opens the store in the file at `path`, making or updating its tables. */
 export function openStore(path) {
@@ -200,6 +218,14 @@ export function openStore(path) {
       SELECT designers.id, designers.email, sessions.expires_at AS expiresAt, sessions.ended_at AS endedAt
       FROM sessions JOIN designers ON designers.id = sessions.designer WHERE sessions.hash = ?`),
     endSession: db.prepare('UPDATE sessions SET ended_at = ? WHERE hash = ? AND ended_at IS NULL'),
+    addUsage: db.prepare(`
+      INSERT INTO model_usage (prototype, day, model, input, cache_write, cache_read, output) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (prototype, day, model) DO UPDATE SET input = input + excluded.input, cache_write = cache_write + excluded.cache_write,
+        cache_read = cache_read + excluded.cache_read, output = output + excluded.output`),
+    tokensOn: db.prepare('SELECT COALESCE(SUM(input + cache_write + cache_read + output), 0) AS tokens FROM model_usage WHERE day = ?'),
+    usageOf: db.prepare(`SELECT ${USED} FROM model_usage WHERE prototype = ? GROUP BY model`),
+    usageOfEach: db.prepare(`SELECT prototype, ${USED} FROM model_usage GROUP BY prototype, model`),
+    usageBetween: db.prepare(`SELECT ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY model`),
   }
   const row = value => value && { ...value }
 
@@ -275,6 +301,16 @@ export function openStore(path) {
     /** A session, by its hash, with its designer's id and email. */
     session: hash => row(statements.session.get(hash)),
     endSession: (hash, at) => { statements.endSession.run(at, hash) },
+    /** Adds the tokens a model used on a prototype, on a day, such as 2026-12-23, to those it's used already. */
+    addUsage: ({ prototype, day, model, input, cacheWrite, cacheRead, output }) => { statements.addUsage.run(prototype, day, model, input, cacheWrite, cacheRead, output) },
+    /** How many tokens, of every kind, were used on a day, on everyone's prototypes. */
+    tokensOn: day => statements.tokensOn.get(day).tokens,
+    /** What each model has used on a prototype: `{ model, input, cacheWrite, cacheRead, output }`. */
+    usageOf: prototype => statements.usageOf.all(prototype).map(row),
+    /** The same for every prototype, deleted ones too, each with its id, `prototype`. */
+    usageOfEach: () => statements.usageOfEach.all().map(row),
+    /** The same for everyone's together, from one day to another, both counted. */
+    usageBetween: (from, to) => statements.usageBetween.all(from, to).map(row),
     /** SQLite's limits on this connection, so a test can see ATTACH is refused. */
     limits: () => ({ ...db.limits }),
     /** Whether the file answers, for the health check. */
