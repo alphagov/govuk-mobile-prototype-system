@@ -34,11 +34,26 @@ A screen pushed on top of another has a back button: `"back": true` on its navig
 - `present`: shows the screen in a sheet over the one it came from, for a task to finish or cancel. Screens it goes on to are in the sheet too.
 - `cover`: shows the screen in a full-screen cover, as the app does for a journey that takes it over until it's finished or closed, such as adding a driver and vehicles account. It works as `present` does: screens it goes on to are in the cover too, `"back"` from its first screen closes it, and `"dismiss"` closes it from any of them. Use a sheet for anything else.
 - `replace`: swaps the current screen out, so they can't go back to it.
-- `reset`: leaves nothing to go back to, in any tab, and closes any sheet or cover, as signing out does. Use it to end a journey back where it started.
+- `reset`: leaves nothing to go back to, in any tab, and closes any sheet or cover, as signing out does.
+- `return`: goes back to a screen the person has already been on, as finishing a task does.
+
+## Ending a task
+
+Back means the parent screen, not the last thing the person did. So when a task ends on a screen they've already been on, because it's saved, submitted or cancelled, or an answer is changed, go there with `return`:
+
+```json fragment
+"next": [{ "go": "vehicle", "history": "return" }]
+```
+
+Someone goes from Home to a vehicle, then to a screen to change it. Saving shows the vehicle, and Back then goes to Home. With `push` or `replace` there would be two of the vehicle, and Back would come to it again.
+
+- Leave `return` out when going on to a screen, even one they may have seen.
+- It leaves behind every screen after the one it goes to, and closes any sheet or cover over it. It looks only in the tab on show.
+- Cancel does the same. On a task's first screen, `"back"` is enough.
 
 ## A sheet
 
-A task the person finishes or cancels before going back, such as signing out or finding their council, is presented in a sheet. The row or button that opens it says so:
+The app presents a short task of its own in a sheet, such as signing out or finding their council. Don't use one only so that Back works: `return` does that. The row or button that opens it says so:
 
 ```json fragment
 { "type": "grouped-list-row", "attributes": { "type": "detail", "destructive": true }, "text": "Sign out", "action": { "go": "sign-out", "history": "present" } }

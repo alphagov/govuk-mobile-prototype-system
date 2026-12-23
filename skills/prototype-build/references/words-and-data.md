@@ -33,7 +33,7 @@ The words are most of a screen. Write them as GOV.UK does, following its [conten
 - **Buttons say what they do,** in a word or two: Continue, Confirm, Sign out, Add vehicle. Not "OK", "Submit" or "Click here".
 - **A question's heading is the question,** as the user would be asked it: "What is your postcode?". Its field's label is what to type: "Postcode". Its hint is an example: "For example SW1A 2AA".
 - **An error says how to put it right,** in the words [patterns.md](patterns.md) gives.
-- **Dates** as 28 March 2026. **Times** as 5:30pm. **Money** as £730. **Numbers** as digits.
+- **Dates** as 28 March 2026, all of them, a typed one too ([data.md](data.md)). **Times** as 5:30pm. **Money** as £730. **Numbers** as digits.
 - **No "please", no "simply", no exclamation marks,** and nothing that says how easy something is.
 - **Curly quotes and apostrophes:** “ ” and ’, as the app has: "You’re done".
 - **Real words, not filler.** No "Lorem ipsum", "Button" or "Title": write what the screen would say, with a made-up example where it shows the user's details.

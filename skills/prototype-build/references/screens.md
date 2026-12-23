@@ -87,7 +87,7 @@ Most screens in a journey are one of these.
 | Asks "are you sure?" before something that can't easily be undone | In a sheet ([moving.md](moving.md)): a white screen, a `heading`, `text`, and a `button-stack` with the action, `destructive` if it removes something, then Cancel |
 | Asks one question | A white screen, a `nav-bar` with only its back button, a level 1 `heading` asking it, a field or a list of choices, and a `button-stack` with Continue. See [questions.md](questions.md) |
 | Shows answers back to check | See [questions.md](questions.md) |
-| Says something has finished | A level 1 `heading` saying what's done, `text` saying what happens next, and a `button-stack` with Done |
+| Says something has finished | A level 1 `heading` saying what's done, `text` saying what happens next, and a `button-stack` with Done, which returns to where the task began ([moving.md](moving.md)). No back button |
 
 A list screen, pushed from another:
 

@@ -67,7 +67,7 @@ For a date they know, such as a date of birth, three fields, never a calendar. T
 
 - An example has a day of 13 or more and a month of 9 or less, to show the order.
 - A date on a document: match how it's written there. One they may not remember: take a month and year. One to choose, such as an appointment: list the dates, with the day of the week.
-- A prototype can't compare dates, or turn 3 into March. Show it back as `{{ birth-day }} {{ birth-month }} {{ birth-year }}`.
+- Show it back in words, as 31 March 1980, and refuse a day or month that isn't one: [data.md](data.md) says how. A prototype can't compare dates, or refuse 31 February.
 
 ### Bank details: `bank-details`
 
@@ -111,7 +111,7 @@ Then say what's happened to their answers, such as "We saved your answers. They 
 
 - **Starting**, `start-using-a-service`. The website has a start page, with Start now. In the app, a row or button on a screen it already has opens the journey. The first screen is like the template's Your local services: a heading naming the task, a sentence or two on what will happen, and Continue. Add what matters before they start, such as the cost, how long it takes, and what they'll need to hand.
 - **Navigating**, `navigate-a-service`. The tab bar, back and close are all there is: no service name, menu, breadcrumbs or footer.
-- **Several tasks**, `complete-multiple-tasks`. Only for something long, done over several visits. The app has no task list, so use a grouped list: a `detail` row for each task, starting with a verb, "Completed" or "Incomplete" on its right, and an `information` row for one that "Cannot start yet". Let people do them in any order they can.
+- **Several tasks**, `complete-multiple-tasks`. Only for something long, done over several visits. The app has no task list, so use a grouped list: a `detail` row for each task, starting with a verb, "Completed" or "Incomplete" on its right, and an `information` row for one that "Cannot start yet". Let people do them in any order they can. Each ends back on the list, with `return` ([moving.md](moving.md)).
 - **Stopping someone**, `interruption-pages`. Only before what can't be undone, or on an answer that's probably wrong. In the app it's a sheet, as Sign out is ([moving.md](moving.md)). Its buttons say what each does: "Yes, this is correct", "No, change my age".
 - **Accounts**, `create-accounts`. People sign in to the app with GOV.UK One Login. Don't write a screen to create an account or sign in, unless the journey is about that.
 

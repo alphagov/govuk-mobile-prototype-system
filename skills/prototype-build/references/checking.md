@@ -68,7 +68,7 @@ It lists up to 100 errors at once, and stops at the first kind of problem that f
 | `/…/validation/0: missing required property "message"` | Every rule but `required` needs a `message` |
 | `the prototype has no screen called "…"` | A `go`, a `tab` or `start` names a screen that isn't there: a misspelling, or a screen you meant to write |
 | `the prototype has no custom component called "…"` | The same, for a custom component |
-| `There's no table called "…" in the bank` | `uses` names a table the bank hasn't got. It has `councils` |
+| `There's no table called "…" in the bank` | `uses` names a table the bank hasn't got. It has `councils` and `dates` |
 
 Fix what's wrong, not the error: if a component doesn't take what the screen needs, choose the component that does, rather than leaving it out. Never take something out only to make the checker pass.
 
@@ -78,12 +78,13 @@ The checker knows the language, not the journey. Read the prototype through as t
 
 - **Every screen can be reached,** and none is left over from the template that the journey doesn't use.
 - **Every screen has a way on or back:** a back button on each screen pushed on top of another, a close on each sheet, and no dead end but the last screen.
+- **Back goes to the parent screen.** Follow each route, and check where Back goes from each screen a task ends on: never into the task, or to the same screen again ([moving.md](moving.md)).
 - **Every `"submit"` has somewhere to go.** Its screen has a `next`, and some `next` holds whatever was given: the last has no `when`, or the ones before it cover everything.
 - **Every name is spelled the same** where it's kept and where it's used: a field's `name`, and the `{{ }}`, `when`, `next` and `derived` that use it. The checker can't tell a value that's missing from one that's misspelled, and a misspelled one shows as nothing.
 - **Every value shown has been given** by the time its screen is reached, whichever way the person came, or is shown only `when` it's present.
 - **Each pair of `when`s covers both cases,** and never both at once.
 - **A choice's `required` has no `message`,** and its screen says what to choose.
-- **A table that's looked up is named in `uses`.**
+- **A table that's looked up is named in `uses`,** `dates` too, or it finds nothing.
 - **The tab bar** is on each tab's first screen and no other, with that tab's item selected, and never beside a button stack.
 - **At most two buttons in a button stack,** the main action first.
 - **The words** are as GOV.UK writes, and **every detail is made up** ([words-and-data.md](words-and-data.md)).
