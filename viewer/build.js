@@ -39,6 +39,11 @@
  * the same conversation. They can always send one. Until an agent reads
  * it, it says it's not read yet; then that it's been read.
  *
+ * A designer can have an agent built in to this page: Claude. Then the panel
+ * names it, so it's plain who gets what they type, unless an agent of
+ * theirs is connected, which is who answers instead: `answers`, in the
+ * `agent` event, says which. While Claude works, a button stops it.
+ *
  * Everything here is the viewer's own, outside <govuk-app>, so nothing
  * styles the library's components.
  */
@@ -155,6 +160,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   // Under the box, on the right, after "About this page", so the conversation keeps
   // the room: outside the form, and part of it by its `form` attribute.
   send.setAttribute('form', form.id)
+  // Stops Claude, built in to the page, while it's working.
+  const stop = make('button', 'govuk-button govuk-button--secondary viewer-build__stop', 'Stop')
+  stop.type = 'button'
+  stop.hidden = true
   form.append(label, hint, problem, box)
   // For an admin, in the box's place.
   const watching = make('p', 'govuk-body-s viewer-build__watching', 'Only the designer can talk to their agent.')
@@ -169,10 +178,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   aboutText.append(version,
     make('p', 'govuk-body-s', 'Each change the agent makes appears on the phone as it makes it. The agent saves a version when a piece of work is done.'),
     make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
+  const toClaude = make('p', 'govuk-body-s viewer-build__to-claude', 'Your messages and this prototype are sent to Claude, on Amazon Bedrock, in London.')
+  toClaude.hidden = true
+  aboutText.prepend(toClaude)
   about.append(aboutSummary, aboutText)
 
   const footer = make('div', 'viewer-build__footer')
-  footer.append(about, send)
+  footer.append(about, stop, send)
   panel.append(header, chatTitle, log, changing, form, watching, footer)
 
   document.body.append(panel)
@@ -237,6 +249,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   // Who's who in the conversation, as the person on the page reads it: the
   // designer, or an admin watching.
   let who = { designer: 'You', agent: 'Your agent' }
+  // Which agent it is: theirs, or Claude, built in to the page.
+  let answering = who.agent
 
   // The messages shown, by their ids: a stream opened again sends them again.
   const said = new Set()
@@ -288,6 +302,14 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       box.focus()
     }
   })
+  stop.addEventListener('click', async () => {
+    stop.disabled = true
+    const response = await fetch(`/build/${id}/stop`, { method: 'POST' }).catch(() => undefined)
+    stop.disabled = false
+    wrong(response?.ok ? undefined : 'Claude could not be stopped. Check your connection, then try again.')
+    box.focus()
+  })
+
   /**
    * Fits the box to what's written in it, as it's written: two lines
    * empty, so the conversation keeps the room, and growing a line at a
@@ -316,6 +338,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       send.hidden = !talk
       watching.hidden = talk
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
+      answering = who.agent
       chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
       back.textContent = talk ? 'Your prototypes' : 'All prototypes'
       back.href = talk ? '/account/prototypes/' : '/account/all-prototypes/'
@@ -364,7 +387,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (said.has(number)) return
       said.add(number)
       const item = make('li', `viewer-build__message viewer-build__message--${from === 'designer' ? 'designer' : 'agent'}`)
-      item.append(make('span', 'viewer-build__who govuk-visually-hidden', from === 'designer' ? who.designer : who.agent), drawText(text))
+      item.append(make('span', 'viewer-build__who govuk-visually-hidden', from === 'designer' ? who.designer : answering), drawText(text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
@@ -377,13 +400,18 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     /**
      * What their agent is doing: listening for a message, working on the
      * prototype, and the last of the designer's messages it's read. Either
-     * of the first is it connected.
+     * of the first is it connected. Claude, built in to the page, always is.
      */
-    agent({ listening: now, working: busy, delivered: upTo }) {
-      const on = now || busy
+    agent({ listening: now, working: busy, delivered: upTo, answers }) {
+      const claude = answers === 'built-in'
+      answering = claude ? 'Claude' : who.agent
+      label.textContent = claude ? 'Message Claude' : 'Message your agent'
+      toClaude.hidden = !claude
+      stop.hidden = !(claude && busy) || form.hidden
+      const on = now || busy || claude
       status.dataset.agent = on ? 'connected' : 'not-connected'
-      connected.textContent = on ? `${who.agent} is connected` : `${who.agent} is not connected`
-      doing.textContent = `${who.agent} is working`
+      connected.textContent = on ? `${answering} is connected` : `${answering} is not connected`
+      doing.textContent = `${answering} is working`
       if (busy && !working.isConnected) add(working)
       if (!busy) working.remove()
       delivered = Math.max(delivered, upTo)
@@ -401,7 +429,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (words === undefined && component === undefined) return
       const item = make('li', 'govuk-inset-text viewer-build__shown')
       item.append(
-        make('span', 'viewer-build__who', `${who.agent} is showing ${who.designer === 'You' ? 'you' : 'them'}:`),
+        make('span', 'viewer-build__who', `${answering} is showing ${who.designer === 'You' ? 'you' : 'them'}:`),
         make('p', 'viewer-build__caption', words ?? 'This, on the screen'),
       )
       add(item)

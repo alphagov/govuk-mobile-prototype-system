@@ -65,7 +65,7 @@ test('gives the server the Notify API key as a secret, from Parameter Store, by 
   const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.tf'))
   assert.ok(files.includes('ecs.tf') && files.includes('bootstrap/github.tf'))
   for (const file of files) assert.doesNotMatch(read(`infra/${file}`), /"aws_ssm_parameter"|NOTIFY_API_KEY", value =/, file)
-  assert.match(ecs, /secrets = local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\]/)
+  assert.match(ecs, /secrets = concat\(\s*local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\],/)
   assert.match(ecs, /notify_api_key_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.notify_api_key_parameter\}"/)
 })
 
@@ -81,7 +81,7 @@ test('signing in is switched on: the template\'s id is a Notify template\'s', ()
 test('lets ECS read that one parameter, and the boundary allows it, by the same name', () => {
   const name = defaultOf('notify_api_key_parameter')
   assert.equal(name, '/govuk-mobile-prototype-system/notify-api-key')
-  assert.match(ecs, /data "aws_iam_policy_document" "execution" {\s*statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[local\.notify_api_key_arn\]\s*}\s*}/)
+  assert.match(ecs, /data "aws_iam_policy_document" "execution" {\s*statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[local\.notify_api_key_arn\]\s*}\s/)
   assert.match(ecs, /resource "aws_iam_role_policy" "execution" {[^}]*role\s*= aws_iam_role\.execution\.id/)
   const allowed = /sid\s*= "ReadNotifyApiKey"\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \["arn:aws:ssm:\$\{var\.region\}:\$\{local\.account_id\}:parameter\/\$\{var\.project_name\}\/notify-api-key"\]/.exec(bootstrap)
   assert.ok(allowed, 'bootstrap/github.tf\'s boundary allows ssm:GetParameters on the parameter')
@@ -105,15 +105,18 @@ test('names the admins, as a list, none unless someone is added, and gives them 
   assert.match(main, /process\.env\.ADMINS/)
 })
 
-// What the role GitHub Actions deploys with may do: each statement of its
-// policy, in bootstrap/github.tf, with its comments taken out.
-const deployPolicy = /^data "aws_iam_policy_document" "github_deploy" {\n([\s\S]*?)^}$/m.exec(bootstrap)[1]
-const statements = deployPolicy.replace(/^\s*#.*$/gm, '').split(/^ {2}statement {$/m).slice(1).map(text => ({
+// Each statement of a policy in bootstrap/github.tf, by its name there, with
+// its comments taken out.
+const statementsOf = name => new RegExp(`^data "aws_iam_policy_document" "${name}" {\\n([\\s\\S]*?)^}$`, 'm').exec(bootstrap)[1].replace(/^\s*#.*$/gm, '').split(/^ {2}statement {$/m).slice(1).map(text => ({
   text,
   actions: [.../^ {4}actions\s*= \[([^\]]*)\]/m.exec(text)[1].matchAll(/"([^"]+)"/g)].map(([, action]) => action),
   resources: /^ {4}resources\s*= \[([^\]]*)\]/m.exec(text)[1].split(',').map(resource => resource.trim()).filter(Boolean),
   conditions: [...text.matchAll(/^ {4}condition {\n([\s\S]*?)^ {4}}$/gm)].map(([, condition]) => condition.trim().replace(/\s+/g, ' ')),
 }))
+// What the role GitHub Actions deploys with may do, and the most the roles it
+// makes may, the server's.
+const statements = statementsOf('github_deploy')
+const boundary = statementsOf('app_role_boundary')
 // Whether a statement allows an action, by its name or a wildcard, as IAM does.
 const allows = (statement, action) => statement.actions.some(pattern =>
   new RegExp(`^${pattern.replaceAll('*', '.*').replaceAll('?', '.')}$`, 'i').test(action))
@@ -176,4 +179,76 @@ test('the name the deploy role may change is the one infra/ serves the site at, 
   assert.equal(defaultOf('hosted_zone_name', bootstrap), defaultOf('hosted_zone_name'))
   // Lower case, with no dot at the end, and nothing that would need escaping.
   assert.match(name, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+})
+
+// The agent built in to the Build page, on Amazon Bedrock.
+const MODEL = /^\s*agent_model\s*= "([^"]+)"$/m.exec(ecs)[1]
+// Everything in infra/ecs.tf that's only there with the agent switched on.
+const switched = [...ecs.matchAll(/var\.built_in_agent \? (\[.*\]) : \[\]/g)].map(([, given]) => given)
+
+test('the built-in agent is off unless it\'s switched on, and then all it needs is given, and nothing else', () => {
+  assert.match(variables, /variable "built_in_agent" {[^}]*type\s*= bool\s*default\s*= (true|false)\s*}/)
+  assert.deepEqual(switched, [
+    '[local.agent_designers_arn]',
+    '[local.agent_model_arn]',
+    '[{ name = "AGENT_MODEL", value = local.agent_model }]',
+    '[{ name = "AGENT_DESIGNERS", valueFrom = local.agent_designers_arn }]',
+  ])
+  // Nothing to do with it is anywhere else, but where it's named: so with it
+  // off, neither the task nor its roles have anything of it.
+  const rest = ecs.replace(/^\s*#.*$/gm, '').split('\n').filter(line => /agent|bedrock/i.test(line) && !line.includes('var.built_in_agent ? ')).map(line => line.trim())
+  assert.deepEqual(rest.map(line => line.split(/\s+= /)[0]), ['agent_model', 'agent_model_arn', 'agent_designers_arn', 'actions'])
+  // The settings are the server's.
+  for (const setting of ['AGENT_MODEL', 'AGENT_DESIGNERS']) assert.ok(main.includes(`process.env.${setting}`), setting)
+  assert.ok(!ecs.includes('AGENT_TEST_URL'))
+})
+
+test('the task\'s role may ask one model, by its own name, in the Region the server asks, and never an inference profile', () => {
+  // As AWS writes it: a Region, and no account, as the model is AWS's own.
+  // https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonbedrock.html
+  assert.match(ecs, /agent_model_arn\s*= "arn:aws:bedrock:\$\{var\.region\}::foundation-model\/\$\{local\.agent_model\}"/)
+  assert.match(MODEL, /^anthropic\.claude-[a-z0-9-]+$/)
+  const task = /^data "aws_iam_policy_document" "task" {\n([\s\S]*?)^}$/m.exec(ecs)[1]
+  assert.match(task, /dynamic "statement" {\s*for_each = var\.built_in_agent \? \[local\.agent_model_arn\] : \[\]\s*content {\s*actions\s*= \["bedrock:InvokeModel"\]\s*resources = \[statement\.value\]\s*}\s*}/)
+  const region = /const REGION = '([^']+)'/.exec(read('src/adapters/bedrock.js'))[1]
+  assert.equal(region, defaultOf('region'))
+  assert.equal(region, defaultOf('region', read('infra/bootstrap/main.tf')))
+  for (const file of ['infra/ecs.tf', 'infra/bootstrap/github.tf']) assert.doesNotMatch(read(file).replace(/^\s*#.*$/gm, ''), /inference-profile/, file)
+})
+
+test('the boundary allows the same model, and no more of Bedrock', () => {
+  const asks = boundary.filter(statement => statement.actions.some(action => /^(bedrock|\*)/i.test(action)))
+  assert.deepEqual(asks.map(({ actions, resources }) => ({ actions, resources })), [
+    { actions: ['bedrock:InvokeModel'], resources: [`"arn:aws:bedrock:\${var.region}::foundation-model/${MODEL}"`] },
+  ])
+})
+
+test('who has the built-in agent is a parameter made by hand, which ECS and the boundary may read, by the same name', () => {
+  const name = defaultOf('agent_designers_parameter')
+  assert.equal(name, `/${defaultOf('project_name')}/agent-designers`)
+  assert.match(ecs, /agent_designers_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.agent_designers_parameter\}"/)
+  const execution = /^data "aws_iam_policy_document" "execution" {\n([\s\S]*?)^}$/m.exec(ecs)[1]
+  assert.match(execution, /dynamic "statement" {\s*for_each = var\.built_in_agent \? \[local\.agent_designers_arn\] : \[\]\s*content {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[statement\.value\]\s*}\s*}/)
+  // Those two parameters are all the server's roles may ever read.
+  const reads = boundary.filter(statement => statement.actions.some(action => /^(ssm:|\*)/i.test(action)))
+  assert.deepEqual(reads.map(({ actions, resources }) => ({ actions, resources })), ['notify-api-key', 'agent-designers'].map(parameter => (
+    { actions: ['ssm:GetParameters'], resources: [`"arn:aws:ssm:\${var.region}:\${local.account_id}:parameter/\${var.project_name}/${parameter}"`] })))
+  // Its value, designers' addresses, is never here: this repository is public.
+  const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.tf'))
+  for (const file of files) assert.doesNotMatch(read(`infra/${file}`), /AGENT_DESIGNERS", value =/, file)
+})
+
+test('a task starts only once its roles may read what it\'s given', () => {
+  assert.match(ecs, /depends_on = \[[^\]]*aws_iam_role_policy\.execution,[^\]]*aws_iam_role_policy\.task,/)
+})
+
+test('nothing is left of the old backup\'s schedule: neither the server\'s roles nor the deploy role may start a task, or use the scheduler', () => {
+  for (const [name, all] of Object.entries({ boundary, statements })) {
+    for (const action of ['ecs:RunTask', 'scheduler:CreateSchedule', 'scheduler:DeleteSchedule']) {
+      assert.ok(!all.some(statement => allows(statement, action)), `${name}: ${action}`)
+    }
+  }
+  assert.ok(!boundary.some(statement => allows(statement, 'iam:PassRole')))
+  const passes = statements.filter(statement => allows(statement, 'iam:PassRole'))
+  assert.deepEqual(passes.map(({ conditions }) => conditions), [['test = "StringEquals" variable = "iam:PassedToService" values = ["ecs-tasks.amazonaws.com"]']])
 })

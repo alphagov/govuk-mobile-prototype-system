@@ -222,6 +222,9 @@ Each step is one pull request, reviewed before the next.
 10. Agents edit a draft on the server, a piece at a time, and the Build page
     runs each change as it's made. A prototype is started only in the
     designer's account.
+11. An agent built in to the Build page: Claude, on Amazon Bedrock, in
+    London, for the few designers on a list. Built, and switched off. It has
+    never talked to the real Bedrock.
 
 ## Open questions
 

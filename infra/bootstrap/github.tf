@@ -119,25 +119,6 @@ data "aws_iam_policy_document" "app_role_boundary" {
     resources = ["*"]
   }
 
-  # The nightly backup schedule starts a task.
-  statement {
-    sid       = "RunBackupTask"
-    actions   = ["ecs:RunTask"]
-    resources = ["arn:aws:ecs:${var.region}:${local.account_id}:task-definition/${var.project_name}:*"]
-  }
-
-  statement {
-    sid       = "PassAppRolesToEcs"
-    actions   = ["iam:PassRole"]
-    resources = [local.app_roles_arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "iam:PassedToService"
-      values   = ["ecs-tasks.amazonaws.com"]
-    }
-  }
-
   # The GOV.UK Notify API key, which ECS gives the server as a secret. It's
   # made by hand, so nothing here or in infra/ ever has its value. Its name
   # must be infra/'s var.notify_api_key_parameter: tests/infra.test.js checks.
@@ -145,6 +126,24 @@ data "aws_iam_policy_document" "app_role_boundary" {
     sid       = "ReadNotifyApiKey"
     actions   = ["ssm:GetParameters"]
     resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/${var.project_name}/notify-api-key"]
+  }
+
+  # The addresses of the designers who have the agent built in to the Build
+  # page, given to the server the same way. Its name must be infra/'s
+  # var.agent_designers_parameter: tests/infra.test.js checks.
+  statement {
+    sid       = "ReadAgentDesigners"
+    actions   = ["ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/${var.project_name}/agent-designers"]
+  }
+
+  # That agent's one model, in this Region. Not an inference profile, which
+  # is a resource of its own, and can send what designers say to another
+  # Region. It must be infra/'s local.agent_model: tests/infra.test.js checks.
+  statement {
+    sid       = "AskAgentModel"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:${var.region}::foundation-model/anthropic.claude-sonnet-5-5"]
   }
 
   statement {
@@ -233,7 +232,6 @@ data "aws_iam_policy_document" "github_deploy" {
       "elasticfilesystem:*",
       "elasticloadbalancing:*",
       "acm:*",
-      "scheduler:*",
     ]
     resources = ["*"]
 
@@ -247,8 +245,8 @@ data "aws_iam_policy_document" "github_deploy" {
   # The cluster, the service and the task definition in infra/ecs.tf: what
   # Terraform's AWS provider calls to make, read, change, tag and delete them,
   # and to wait for a deployment to finish. People run commands in the task
-  # with their own access, and the backup's own role starts its task, so
-  # neither is here.
+  # with their own access, and only the service starts one, so neither is
+  # here.
   statement {
     sid = "EcsApp"
     actions = [
@@ -475,7 +473,7 @@ data "aws_iam_policy_document" "github_deploy" {
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values   = ["ecs-tasks.amazonaws.com", "scheduler.amazonaws.com"]
+      values   = ["ecs-tasks.amazonaws.com"]
     }
   }
 
