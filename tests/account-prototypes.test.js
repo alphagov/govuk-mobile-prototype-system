@@ -229,9 +229,11 @@ test('the navigation marks Prototypes on your prototypes and each of their pages
     assert.deepEqual(marked(await response.text()), ['/account/prototypes/'], path)
   }
   assert.deepEqual(marked((await invite(cookie, id)).html), ['/account/prototypes/'])
-  for (const path of ['/account/', '/account/agents', '/sign-in/']) {
+  for (const path of ['/account/', '/account/agents']) {
     assert.deepEqual(marked(await page(path, cookie)), ['/account/'], path)
   }
+  // Signed out, as signed in it goes to your prototypes.
+  assert.deepEqual(marked(await page('/sign-in/')), ['/account/'], '/sign-in/')
 })
 
 test('a prototype\'s page is for sharing it, by its latest title, with links to open it and to delete it, and says nothing of its versions', async () => {
