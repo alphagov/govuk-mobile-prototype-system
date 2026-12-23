@@ -97,7 +97,7 @@ Read the reference for each thing the journey needs, and not the others:
 
 As you write:
 
-- **Names.** Screens, and what's typed and chosen, are named in lower case with hyphens, for what they are: `hedge-length`, `postcode`. Use the same name everywhere a value appears.
+- **Names.** Screens, and what's typed and chosen, are named in lower case with hyphens, for what they are: `hedge-length`, `postcode`. Keep them short: 100 characters is the most. Use the same name everywhere a value appears.
 - **A way in, and a way out.** A new journey needs a row or button that opens it, and every screen needs a way on or back.
 - **Somewhere the prototype hasn't got.** Leave a row or button with no `action`, rather than sending it to a screen that isn't there. Mention it if it matters to the journey.
 - **Words.** Write as GOV.UK does: [references/words-and-data.md](references/words-and-data.md).

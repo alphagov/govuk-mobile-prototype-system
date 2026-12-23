@@ -61,6 +61,9 @@ It lists up to 100 errors at once, and stops at the first kind of problem that f
 | `missing required property "attributes"`, or `"label"` | The component needs an attribute it hasn't got, such as a field's `label` |
 | `expected boolean, got string` | `"true"` where `true` goes |
 | `does not match the pattern ^[a-z][a-z0-9-]*$` | A name with a capital, a space or an underscore. Lower case, with hyphens |
+| `is longer than 100 characters` | A name, a path with its dots, or an image's file name with its extension, is too long. The error may show only the start of it, ending in `…`. Give it a shorter one, everywhere it's used |
+| `/…/action: matches none of the … options` | A key or a value in the action that it can't have, or a name in it that's too long |
+| `/: has more than 100 errors: these are the first 100` | There are more than it lists. Fix these, and read the errors again for the rest |
 | `/…/text: matches none of the 2 options` | Text with something other than a name in `{{ }}`, or a `{{` left open |
 | `/…/validation/0: missing required property "message"` | Every rule but `required` needs a `message` |
 | `the prototype has no screen called "…"` | A `go`, a `tab` or `start` names a screen that isn't there: a misspelling, or a screen you meant to write |
