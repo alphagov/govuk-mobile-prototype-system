@@ -10,7 +10,8 @@
  * links, and the agent's from a little Markdown (message.js). Below it, whether the agent has changed the prototype since
  * the latest version, and the box to write to the agent in. What's useful
  * only now and then, such as when the latest version was saved, is behind
- * "About this page".
+ * "About this page". So is clearing the conversation, which is kept until
+ * the designer does: it asks first, in a dialog of the browser's own.
  *
  * The phone runs the prototype's draft, as the agent edits it: each change
  * that passes the checks appears in place, on the same screen, keeping
@@ -26,7 +27,7 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `draft`, `cost`, `show`, `message`, `agent` and `introduction`. Any other is ignored,
+ * `version`, `draft`, `cost`, `show`, `message`, `cleared`, `agent` and `introduction`. Any other is ignored,
  * so more can be added. They're handled one at a time, in the order they
  * came, so a screen shown in a new draft is shown once that draft is.
  *
@@ -197,15 +198,43 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   agentLinks.append(' (opens in new tab)')
   ownAgent.append(agentLinks, ', and tell it this prototype’s title.')
   ownAgent.hidden = true
-  aboutText.prepend(toClaude)
+  // For the designer alone, as only they can clear it.
+  const chat = make('div', 'viewer-build__chat')
+  const clear = make('button', 'govuk-button govuk-button--secondary viewer-build__clear', 'Clear this chat')
+  clear.type = 'button'
+  chat.append(make('p', 'govuk-body-s', 'This chat is kept, so it’s here when you come back. Do not put real personal details in it.'), clear)
+  chat.hidden = true
+  aboutText.prepend(toClaude, chat)
   aboutText.append(ownAgent)
   about.append(aboutSummary, aboutText)
+
+  // Asks if they're sure: the browser's own dialog, so Escape closes it, and
+  // nothing behind it can be used while it's open.
+  const sure = make('dialog', 'viewer-build__sure')
+  sure.setAttribute('aria-labelledby', 'viewer-build-sure')
+  const sureTitle = make('h2', 'govuk-heading-m', 'Are you sure you want to clear this chat?')
+  sureTitle.id = 'viewer-build-sure'
+  const sureClaude = make('p', 'govuk-body', 'Claude will forget the chat, and stop if it is working.')
+  const sureProblem = make('p', 'govuk-error-message')
+  sureProblem.setAttribute('role', 'alert')
+  const sureButtons = make('div', 'viewer-build__sure-buttons')
+  const yes = make('button', 'govuk-button govuk-button--warning', 'Yes, clear it')
+  yes.type = 'button'
+  const no = make('button', 'govuk-button govuk-button--secondary', 'No, keep it')
+  no.type = 'button'
+  no.autofocus = true
+  sureButtons.append(yes, no)
+  sure.append(sureTitle,
+    make('p', 'govuk-body', 'Every message will be deleted. This site’s backups will still have them for about 5 weeks.'),
+    sureClaude,
+    make('p', 'govuk-body', 'Your prototype will stay as it is.'),
+    sureProblem, sureButtons)
 
   const footer = make('div', 'viewer-build__footer')
   footer.append(about, stop, send)
   panel.append(header, chatTitle, log, changing, form, watching, footer)
 
-  document.body.append(panel)
+  document.body.append(panel, sure)
   document.documentElement.classList.add('viewer--build')
 
   // The draft on show, as JSON, to tell a new one from it.
@@ -388,6 +417,24 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     box.focus()
   })
 
+  clear.addEventListener('click', () => {
+    sureProblem.textContent = ''
+    sure.showModal()
+  })
+  no.addEventListener('click', () => sure.close())
+  yes.addEventListener('click', async () => {
+    yes.disabled = true
+    const response = await fetch(`/build/${id}/clear`, { method: 'POST' }).catch(() => undefined)
+    yes.disabled = false
+    if (!response?.ok) {
+      sureProblem.textContent = 'The chat could not be cleared. Check your connection, then try again.'
+      return
+    }
+    sure.close()
+    about.open = false
+    box.focus()
+  })
+
   /**
    * Fits the box to what's written in it, as it's written: two lines
    * empty, so the conversation keeps the room, and growing a line at a
@@ -414,6 +461,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     talk({ talk }) {
       form.hidden = !talk
       send.hidden = !talk
+      chat.hidden = !talk
       watching.hidden = talk
       who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
       answering = who.agent
@@ -467,7 +515,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
      * The designer or their agent said something. Who said it is for
      * screen readers: where it is, and its colour, say it for sight.
      */
-    message({ id: number, from, text }) {
+    message({ id: number, from, text, kept }) {
       if (said.has(number)) return
       said.add(number)
       // Too late to introduce itself, if it hasn't.
@@ -481,7 +529,22 @@ export function createBuild(document, { id, prototype, app, reload, open, events
         theirs.set(number, state)
         mark(number, state)
       }
+      // The site couldn't keep it, so it's said, rather than lost without a word.
+      if (kept === false) item.append(make('span', 'viewer-build__state', 'This could not be saved, so it will not be here when you come back.'))
       add(item)
+    },
+
+    /**
+     * The chat has been cleared, up to the message `upTo`: just now, or, as
+     * the stream opens, some time ago, when a page opened since then has
+     * only messages after that.
+     */
+    cleared({ upTo }) {
+      if (said.size > 0 && Math.min(...said) > upTo) return
+      log.replaceChildren(...(working.isConnected ? [working] : []))
+      said.clear()
+      theirs.clear()
+      introduction = undefined
     },
 
     /**
@@ -494,6 +557,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       answering = claude ? 'Claude' : who.agent
       label.textContent = claude ? 'Message Claude' : 'Message your agent'
       toClaude.hidden = !claude
+      sureClaude.hidden = !claude
       ownAgent.hidden = answers === undefined || form.hidden
       introduce()
       stop.hidden = !(claude && busy) || form.hidden
@@ -509,8 +573,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
     /**
      * What Claude says first, as nothing's been said: sent each time the
-     * stream opens, and shown once. A page with a conversation on it already
-     * has one the server has forgotten, as it restarted.
+     * stream opens, and once the chat's cleared, and shown once.
      */
     introduction({ text }) {
       if (introduction || said.size > 0) return

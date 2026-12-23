@@ -187,6 +187,33 @@ test('an answer that comes after the designer presses Stop is in the total', asy
   }
 })
 
+test('clearing the chat leaves the total as it was, and an answer that comes after is still added to it', async () => {
+  const id = fresh(ada)
+  const page = await watch(id, ada)
+  try {
+    const [first, second] = held({ ...using(['view_draft', {}]), usage: DOLLAR_FORTY }, { ...says('Too late'), usage: DOLLAR })
+    await say(id, ada)
+    first()
+    await eventually(() => model.requests.length === 2, 'the model being asked again')
+    assert.deepEqual(await (await post(`/build/${id}/clear`, ada)).json(), { cleared: true })
+    await eventually(() => page.events.some(([event]) => event === 'cleared'), 'clearing')
+    // The chat's gone, and the total isn't, on a page opened now too.
+    const later = await watch(id, ada)
+    later.close()
+    assert.ok(!later.events.some(([event]) => event === 'message'))
+    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.40' }])
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.40' })
+    assert.equal(await listed(id, ada), '$1.40')
+
+    second()
+    await eventually(() => page.costs().at(-1).text !== 'Estimated cost: $1.40', 'the total changing')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $2.40' })
+    assert.ok(!page.heard('Too late'))
+  } finally {
+    page.close()
+  }
+})
+
 test('if a count can\'t be stored, it says some is missing, on pages opened later too, and never the total as if it were right', async () => {
   const id = fresh(ada)
   const page = await watch(id, ada)
@@ -289,6 +316,14 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         announced: cost.closest('[role=status], [role=log], [role=alert], [aria-live]') !== null,
         read: cost.closest('[aria-hidden=true]') === null,
       }))(${COST})`), { visible: true, lines: true, announced: false, read: true })
+
+      // The chat is cleared, and the cost stays, as it's the prototype's.
+      assert.equal((await post(`/build/${id}/clear`, ada)).status, 200)
+      await until(page, `!document.querySelector('.viewer-build__messages').textContent.includes('Done')`, 'the chat being cleared')
+      await page.settle()
+      assert.equal(await page.evaluate(costIs('Estimated cost: $1.40')), true)
+      assert.equal(await page.evaluate(`${COST}.checkVisibility()`), true)
+      assert.deepEqual(await place(page), was)
 
       // The server stops, more is used, and it starts again: the page's stream opens again by itself.
       const { port } = new URL(running.base)

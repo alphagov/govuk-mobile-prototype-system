@@ -217,8 +217,7 @@ Each step is one pull request, reviewed before the next.
 9. The Build page: a designer's prototype, in the viewer, changing as their
    agent saves it, with what the agent shows them, and a conversation with
    the agent beside it. Built, with the prototype-live skill, which runs a
-   build session through it. The conversation is held in memory, as who's
-   watching is, and forgotten: see below.
+   build session through it. The conversation is kept: see below.
 10. Agents edit a draft on the server, a piece at a time, and the Build page
     runs each change as it's made. A prototype is started only in the
     designer's account.
@@ -234,9 +233,10 @@ Each step is one pull request, reviewed before the next.
       Notify, which works once, for 15 minutes. Anyone with an address at
       dsit.gov.uk can, and no one else. No passwords. Decided 10 December
       2026.
-- [x] **Is the conversation on the Build page kept?** No. It's held in
-      the server's memory only, and forgotten when the server stops, or
-      the prototype is deleted. Decided by David, 10 December 2026.
+- [x] **Is the conversation on the Build page kept?** Yes, in the store, so
+      it's there when a designer comes back, until they clear it or delete
+      the prototype. Decided by David, 23 December 2026, in place of his
+      decision of 10 December that it's forgotten.
 - [x] **Do agents send whole prototypes?** No, for now. A designer starts
       a prototype in their account, the only way to start one, and their
       agent changes it by editing its draft on the server, then saves the

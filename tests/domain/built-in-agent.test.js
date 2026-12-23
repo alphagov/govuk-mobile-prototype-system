@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
-import { INTRODUCTION, REFERENCES, WHY, counts, dayOf, hasAgent, introductionFor, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
-import { MAX_MESSAGE } from '../../src/domain/conversation.js'
+import { INTRODUCTION, MAX_RETOLD, REFERENCES, WHY, counts, dayOf, hasAgent, introductionFor, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { KEPT, MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
 
 test('only a prototype whose designer is on the list has it, and with no list, none does', () => {
@@ -60,4 +60,26 @@ test('it introduces itself only where it\'s there, nothing\'s been said, and the
   for (const other of [{ answers: undefined }, { messages: [{}] }, { talk: false }]) assert.equal(introductionFor({ ...opened, ...other }), undefined)
   // It knows what the page said for it.
   assert.ok(systemPrompt('').includes(INTRODUCTION))
+})
+
+test('what was said is told again as turns the API takes: the designer\'s first, and several together as one', () => {
+  const [designer, agent] = ['designer', 'agent'].map(from => text => ({ from, text }))
+  const turn = (role, ...texts) => ({ role, content: texts.map(text => ({ type: 'text', text })) })
+  assert.deepEqual(retold([]), [])
+  assert.deepEqual(retold([agent('Hello')]), [])
+  assert.deepEqual(retold([agent('Hello'), designer('One'), designer('Two'), agent('Done'), agent('Both'), designer('Three')]), [
+    turn('user', 'One', 'Two'), turn('assistant', 'Done', 'Both'), turn('user', 'Three'),
+  ])
+})
+
+test('only the latest of what was said is told again, in whole messages, however long the chat', () => {
+  // The longest chat there can be, of the longest messages.
+  const messages = Array.from({ length: KEPT }, (_, index) => ({ from: index % 2 ? 'agent' : 'designer', text: `${index} `.padEnd(MAX_MESSAGE, '.') }))
+  const turns = retold(messages)
+  const texts = turns.flatMap(({ content }) => content.map(({ text }) => text))
+  assert.deepEqual(texts, messages.slice(-MAX_RETOLD / MAX_MESSAGE).map(({ text }) => text))
+  assert.equal(turns[0].role, 'user')
+  // One that doesn't fit isn't cut, and nothing before it is told.
+  const exact = [{ from: 'designer', text: 'Old' }, { from: 'designer', text: '.'.repeat(MAX_RETOLD) }]
+  assert.deepEqual(retold(exact).flatMap(({ content }) => content.map(({ text }) => text.length)), [MAX_RETOLD])
 })

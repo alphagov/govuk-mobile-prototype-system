@@ -26,16 +26,18 @@ import { costSoFar, mayOpenPrototype } from './prototypes.js'
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
  * end }`, is told of each version saved, each change to its draft, each
- * thing shown, each message, and what their agent is doing, until
- * `stop()`. Returns `{ latest, draft, messages, agent, talk, introduction,
- * stop }`: the
+ * thing shown, each message, the chat being cleared, and what their agent is
+ * doing, until `stop()`. Returns `{ latest, draft, clearedTo, messages,
+ * agent, talk, introduction, stop }`: the
  * latest version's number and when it was saved, whether the draft is that
- * version and passes the checks, what's been said so far, what their agent
+ * version and passes the checks, the last message cleared, by its id, or 0,
+ * what's been said since, what their agent
  * is doing now, `{ listening, working, delivered }`, whether they may
  * talk to it: an admin only watches; and what the agent built in to the page
- * says first, if it's there and nothing's been said. And `cost`, what that
- * agent has cost on it so far, if they're to be told: the watcher is told of
- * each change to that, too. Or `{ notFound }`.
+ * says first, if it's there and nothing's been said, which it says again
+ * when the chat's cleared. And `cost`, what that agent has cost on it so far,
+ * if they're to be told: the watcher is told of each change to that, too. Or
+ * `{ notFound }`.
  */
 export function watch(designer, id, watcher, ports) {
   const { store, watching, conversations } = ports
@@ -44,15 +46,21 @@ export function watch(designer, id, watcher, ports) {
   const messages = conversations.messages(id)
   const agent = conversations.agent(id)
   const talk = mayTalk(store.prototype(id), designer)
+  const tell = (event, data) => {
+    watcher.tell(event, data)
+    const introduction = event === 'cleared' ? introductionFor({ answers: agent.answers, messages: [], talk }) : undefined
+    if (introduction !== undefined) watcher.tell('introduction', { text: introduction })
+  }
   return {
     latest: { version, savedAt },
     draft: draftState(id, ports),
     cost: costSoFar(id, ports),
+    clearedTo: conversations.clearedTo(id),
     messages,
     agent,
     talk,
     introduction: introductionFor({ answers: agent.answers, messages, talk }),
-    stop: watching.add(id, watcher),
+    stop: watching.add(id, { tell, end: watcher.end }),
   }
 }
 
@@ -77,7 +85,8 @@ export function show(designer, id, asked, ports) {
  * The designer says something to their agent, from the Build page. Returns
  * `{ sent: { id } }`, or `{ errors }`, or `{ tooMany }`, a sentence saying
  * so, or `{ notFound }`. An admin may watch someone else's prototype, but
- * not talk to its agent: to them it's `{ notFound }`.
+ * not talk to its agent: to them it's `{ notFound }`. Throws, having said
+ * nothing, if it can't be kept, so the page can say it wasn't sent.
  */
 export function say(designer, id, asked, ports) {
   if (!mayTalk(ports.store.prototype(id), designer)) return { notFound: true }
@@ -86,9 +95,23 @@ export function say(designer, id, asked, ports) {
 }
 
 /**
+ * The designer clears the conversation on their prototype `id`'s Build page:
+ * what's been said is deleted, for good, the agent built in to the page
+ * stops, and forgets it, and every page open on it is told. What it's cost,
+ * and the day's limit, stay as they are. Returns `{ cleared: true }`, or
+ * `{ notFound }`, as `say` does. Throws, having done nothing, if it can't.
+ */
+export function clearChat(designer, id, { store, watching, conversations }) {
+  if (!mayTalk(store.prototype(id), designer)) return { notFound: true }
+  watching.tell(id, 'cleared', { upTo: conversations.clear(id) })
+  return { cleared: true }
+}
+
+/**
  * The designer's agent says something to them, on the Build page. Returns
  * `{ sent: { id, watching } }`, with how many pages it reached, or what
- * `say` does.
+ * `say` does. If it can't be kept, the pages are still sent it, with `kept:
+ * false`, so they say so.
  */
 export function reply(designer, id, asked, ports) {
   return send('agent', designer, id, asked, ports)
@@ -99,7 +122,7 @@ function send(from, designer, id, asked, { store, watching, conversations, now }
   const read = readMessage(asked)
   if (read.errors) return read
   const at = now()
-  if (tooMany(conversations.messages(id), from, at)) return { tooMany: slowDown(from) }
+  if (tooMany(conversations.sent(id), from, at)) return { tooMany: slowDown(from) }
   const message = conversations.add(id, { from, text: read.text, at })
   return { sent: { id: message.id, watching: watching.tell(id, 'message', message) } }
 }
