@@ -218,3 +218,29 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
     removeStore(old)
   }
 })
+
+test('a prototype made before looks were kept has the app\'s own, until its designer chooses another, which is kept', () => {
+  const old = testStore()
+  try {
+    // A file as the store made it just before, with a prototype.
+    const before = MIGRATIONS.findIndex(step => step.includes('ADD COLUMN look'))
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO prototypes (id, designer, created_at) VALUES ('paaaaaaaaaaaaaaaaaaaa', 1, '2026-11-30T00:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    assert.equal(updated.prototype('paaaaaaaaaaaaaaaaaaaa').look, null)
+    updated.setLook('paaaaaaaaaaaaaaaaaaaa', 'sketch')
+    updated.close()
+    const again = openStore(storePath(old))
+    assert.equal(again.prototype('paaaaaaaaaaaaaaaaaaaa').look, 'sketch')
+    again.close()
+  } finally {
+    removeStore(old)
+  }
+})

@@ -60,15 +60,15 @@ import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
 import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
 import { answer, stopAnswering } from './use-cases/built-in-agent.js'
-import { hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
+import { chooseLook, hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
 import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
-import { invite, linkToShare, listInvitations, prototypeForKey, withdraw } from './use-cases/invitations.js'
+import { invite, linkToShare, listInvitations, lookForKey, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
 import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { REFERENCES, hasAgent, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
-import { mayTalk } from './domain/prototype.js'
+import { PROTOTYPE_ID, mayTalk } from './domain/prototype.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
@@ -232,6 +232,7 @@ const handleBuild = build({
   say: sayFrom,
   stop: builtIn && ((session, id) => agentOn(id) ? stopAnswering(designerFor(session), id, ports) : { notFound: true }),
   linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
+  chooseLook: (session, id, asked) => chooseLook(designerFor(session), id, asked, ports),
   draft: (session, id) => draftFor(designerFor(session), id, ports).found?.body,
   origin: () => origin(),
 })
@@ -250,8 +251,19 @@ const titleOf = name => {
   return typeof title === 'string' ? title : undefined
 }
 
+// How rough a designer's prototype looks, to whoever may be given it, as
+// handleGuests gives it: by a live invitation's key, or by its id, to its
+// designer, signed in. Undefined for the app's own look, as a template has,
+// and for anyone else.
+const lookOf = (session, name) => {
+  if (INVITATION_KEY.test(name)) return lookForKey(name, ports)
+  if (PROTOTYPE_ID.test(name) && owns(session, name)) return store.prototype(name).look ?? undefined
+  return undefined
+}
+
 const theViewer = await viewer({
   titleOf,
+  lookOf,
   app: fileURLToPath(new URL('../viewer', import.meta.url)),
   invitationIsLive: key => prototypeForKey(key, ports) !== undefined,
   ownsPrototype: owns,

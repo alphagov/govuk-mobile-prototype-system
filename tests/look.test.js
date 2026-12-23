@@ -1,25 +1,33 @@
 // A look draws the phone rougher (viewer/look.js, viewer/looks.css), and
-// changes nothing else: only when it's asked for, and never one it doesn't
-// know, and every press and field works in each as without one. Moved here
-// from the schema repo's tests, with the app. In a browser, each test opens
-// the viewer as this server serves it, under /preview/, which opens it for
-// any template.
+// changes nothing else: every press and field works in each as without one.
+// Moved here from the schema repo's tests, with the app. In a browser, each
+// test opens a shared link, as someone sent it does, to a prototype whose
+// designer has chosen the look. Choosing one is in
+// tests/prototype-look.test.js, and in tests/look-page.test.js, in a browser.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
-import { LOOKS, createLook, frameStyles, lookNamed } from '../viewer/look.js'
+import { LOOKS, createLook, frameStyles, lookClass, lookNamed } from '../viewer/look.js'
 import { CHROME, launch } from '../tools/chrome.js'
 import { FIREFOX, launch as launchFirefox } from '../tools/firefox.js'
 import { needs, shown } from './helpers/browsers.js'
-import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
+import { startPrototype } from './helpers/prototypes.js'
+import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 let running
-let viewer
+// A link to the GOV.UK app in each look, by its name, '' for the app's own.
+const links = {}
 
 before(async () => {
-  running = await startServer({ STORE: store })
-  viewer = `${running.base}/preview/viewer/`
+  running = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  const headers = { Origin: running.base, Cookie: await signIn(running, 'ada@dsit.gov.uk'), 'Content-Type': 'application/json' }
+  for (const look of ['', ...Object.keys(LOOKS)]) {
+    const id = startPrototype(store, 'ada@dsit.gov.uk', readFileSync(`${ROOT}templates/app.json`, 'utf8'))
+    const { url } = await (await fetch(`${running.base}/build/${id}/invitations`, { method: 'POST', headers })).json()
+    if (look) assert.equal((await fetch(`${running.base}/build/${id}/look`, { method: 'POST', headers, body: JSON.stringify({ look }) })).status, 200)
+    links[look] = url
+  }
 })
 
 after(() => {
@@ -27,104 +35,61 @@ after(() => {
   removeStore(store)
 })
 
-/** Just enough of a page for the adapter: its root's classes, and the elements it makes. */
-function fakeDocument() {
-  const classes = new Set()
-  const element = () => {
-    const listeners = {}
-    return {
-      children: [],
-      append(...nodes) { this.children.push(...nodes) },
-      setAttribute() {},
-      addEventListener: (type, listener) => { listeners[type] = listener },
-      fire: type => listeners[type]?.(),
-    }
-  }
-  const body = element()
+/** Just enough of a page for the adapter: its root's classes, `sent` the ones the server sent it with. */
+function fakeDocument(...sent) {
+  const classes = new Set(sent)
   return {
-    documentElement: { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } },
-    body,
-    createElement: element,
+    documentElement: { classList: { contains: name => classes.has(name), toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } },
     classes: () => [...classes],
-    inputs: () => body.children[0].children[0].children[1].children.map(item => item.children[0]),
   }
 }
 
-test('with no look asked for, the phone is drawn as it is', () => {
-  const document = fakeDocument()
-  createLook(document, { look: undefined })
-  assert.deepEqual(document.classes(), [])
-  assert.deepEqual(document.inputs().map(input => input.checked), [true, false, false, false])
+test('the look is the one the server sent the page with, and the app\'s own if it sent none', () => {
+  assert.equal(createLook(fakeDocument()).look(), undefined)
+  assert.equal(createLook(fakeDocument('viewer--build')).look(), undefined)
+  for (const look of Object.keys(LOOKS)) assert.equal(createLook(fakeDocument(lookClass(look))).look(), look)
 })
 
-test('a look asked for is drawn', () => {
-  for (const look of Object.keys(LOOKS)) {
-    const document = fakeDocument()
-    assert.equal(createLook(document, { look }).look(), look)
-    assert.deepEqual(document.classes(), [`viewer--look-${look}`])
+test('drawing a look takes the place of the last, and one it doesn\'t know is the app\'s own', () => {
+  const document = fakeDocument('viewer--build', lookClass('grayscale'))
+  const look = createLook(document)
+  look.draw('crayon')
+  assert.deepEqual(document.classes(), ['viewer--build', 'viewer--look-crayon'])
+  assert.equal(look.look(), 'crayon')
+  for (const unknown of [null, 'sepia', 'GRAYSCALE', '', 'constructor', '__proto__', 'toString']) {
+    look.draw('crayon')
+    look.draw(unknown)
+    assert.deepEqual(document.classes(), ['viewer--build'], unknown)
+    assert.equal(look.look(), undefined, unknown)
+    assert.equal(lookNamed(unknown), undefined, unknown)
   }
 })
 
-test('a look it doesn\'t know is no look', () => {
-  for (const look of ['sepia', 'GRAYSCALE', '', 'constructor', '__proto__', 'toString']) {
-    const document = fakeDocument()
-    assert.equal(createLook(document, { look }).look(), undefined, look)
-    assert.deepEqual(document.classes(), [], look)
-    assert.equal(lookNamed(look), undefined, look)
-  }
-})
-
-test('choosing a look draws it, and remembers it, so a link can share it', () => {
-  const document = fakeDocument()
-  const remembered = []
-  createLook(document, { look: 'grayscale', remember: look => remembered.push(look) })
-  const [app, , crayon] = document.inputs()
-  crayon.checked = true
-  crayon.fire('change')
-  assert.deepEqual(document.classes(), ['viewer--look-crayon'])
-  app.checked = true
-  app.fire('change')
-  assert.deepEqual(document.classes(), [])
-  assert.deepEqual(remembered, ['crayon', undefined])
-})
-
-test('in a browser, each look is drawn only when asked for, and pressing, typing and choosing work in it', needs('Chrome', CHROME), async () => {
+test('in a browser, each look is drawn on a shared link, with no control, whatever ?look= says, and pressing, typing and choosing work in it', needs('Chrome', CHROME), async () => {
   const { page, close } = await launch()
   // The screen's filter, the phone's around it, and the stage's, which fills
   // the window: a filter there is worked out over all of it, every frame.
   const filter = () => page.evaluate(`[document.getElementById('app'), document.getElementById('app').parentElement, document.querySelector('.viewer-stage')].map(element => getComputedStyle(element).filter).join(' / ')`)
   const shows = text => page.evaluate(`document.getElementById('app').textContent.includes(${JSON.stringify(text)})`)
   try {
-    for (const [look, drawn] of [['', /^none \/ none \/ none$/], ['sepia', /^none \/ none \/ none$/], ['grayscale', /^grayscale\(1\) \/ none \/ none$/], ['crayon', /^none \/ saturate\(0\.8\) url\("?#viewer-crayon"?\) \/ none$/], ['sketch', /^none \/ grayscale\(1\) url\("?#viewer-crayon"?\) \/ none$/]]) {
+    for (const [look, drawn] of [['', /^none \/ none \/ none$/], ['grayscale', /^grayscale\(1\) \/ none \/ none$/], ['crayon', /^none \/ saturate\(0\.8\) url\("?#viewer-crayon"?\) \/ none$/], ['sketch', /^none \/ grayscale\(1\) url\("?#viewer-crayon"?\) \/ none$/]]) {
       // A press goes to its screen.
-      await shown(page, `${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
-      assert.match(await filter(), drawn, look)
+      // Asked for another look, as links once could, it's no different.
+      for (const asked of ['', '&look=grayscale', '&look=crayon']) {
+        await shown(page, `${links[look]}${asked}`)
+        assert.match(await filter(), drawn, `${look}${asked}`)
+        assert.equal(await page.evaluate(`document.querySelector('.viewer-look, input[name="viewer-look"]')`), null)
+      }
       await page.tap('Settings')
       assert.ok(await shows('Face ID'), `${look}: pressing Settings went nowhere`)
 
       // A field takes what's typed, and its screen's submit button goes on with it.
-      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${links[look]}&screen=postcode`)
       await page.evaluate(`document.querySelector('#app input').focus()`)
       await page.send('Input.insertText', { text: 'RV1 2AB' })
       await page.tap('Confirm postcode')
       assert.ok(await shows('Your local council is'), `${look}: the postcode wasn't taken`)
     }
-
-    // Chosen in the viewer, a look is drawn at once, without drawing the screen again.
-    await shown(page, `${viewer}?prototype=app&screen=postcode`)
-    await page.evaluate(`document.querySelector('#app input').focus()`)
-    await page.send('Input.insertText', { text: 'RV1' })
-    // Clicked, as a person would, on its label.
-    const box = await page.evaluate(`(() => {
-      const label = [...document.querySelectorAll('.viewer-look__option')].find(label => label.textContent === 'Crayon')
-      const { x, y, width, height } = label.getBoundingClientRect()
-      return { x: x + width / 2, y: y + height / 2 }
-    })()`)
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 })
-    await page.settle()
-    assert.match(await filter(), /url/)
-    assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'RV1')
-    assert.match(await page.evaluate('location.search'), /[?&]look=crayon(&|$)/)
   } finally {
     await close()
   }
@@ -151,14 +116,14 @@ test('in a browser, crayon and sketch load their font and write in it, and no ot
   }))`)
   try {
     for (const look of ['', 'grayscale']) {
-      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${links[look]}&screen=postcode`)
       const { status, fetched, heading } = await font()
       assert.equal(status, 'unloaded', look)
       assert.equal(fetched, false, look)
       assert.doesNotMatch(heading, /Patrick Hand/, look)
     }
     for (const look of ['crayon', 'sketch']) {
-      await shown(page, `${viewer}?prototype=app&screen=postcode&look=${look}`)
+      await shown(page, `${links[look]}&screen=postcode`)
       const { status, fetched, heading } = await font()
       assert.equal(status, 'loaded', look)
       assert.equal(fetched, true, look)
@@ -201,7 +166,7 @@ test('in a browser, crayon keeps the app\'s colours, and grayscale and sketch ha
   const { page, close } = await launch()
   try {
     const button = async look => {
-      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${links[look]}&screen=postcode`)
       // Green once there's a postcode to confirm, and grey till then.
       await page.evaluate(`document.querySelector('#app input').focus()`)
       await page.send('Input.insertText', { text: 'RV1 2AB' })
@@ -263,7 +228,7 @@ for (const [browser, path, start] of [['Chrome', CHROME, launch], ['Firefox', FI
         try {
           for (const look of ['', ...Object.keys(LOOKS)]) {
             const where = `${look || 'no look'}, ${scheme}, ${width}×${height}`
-            await shown(page, `${viewer}?prototype=app${look ? `&look=${look}` : ''}`)
+            await shown(page, links[look])
             const { phone, tabs, clips } = await page.evaluate(`(() => {
               const box = element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
               const app = document.getElementById('app')
@@ -320,7 +285,7 @@ test('in a browser, crayon\'s text is as big as the app\'s', needs('Chrome', CHR
   const { page, close } = await launch()
   try {
     const measure = async look => {
-      await shown(page, `${viewer}?prototype=app&screen=postcode${look ? `&look=${look}` : ''}`)
+      await shown(page, `${links[look]}&screen=postcode`)
       return page.evaluate(`document.fonts.ready.then(() => {
         const paragraph = [...document.querySelectorAll('#app p')].find(p => p.textContent.includes('We only use'))
         const context = new OffscreenCanvas(1, 1).getContext('2d')

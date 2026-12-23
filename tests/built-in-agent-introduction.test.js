@@ -57,7 +57,7 @@ async function opened(id, who) {
 test('a designer who has it is sent its introduction, last, until something\'s said, and it\'s in no conversation', async () => {
   const id = fresh(ada)
   const events = await opened(id, ada)
-  assert.deepEqual(events.map(([event]) => event), ['talk', 'version', 'draft', 'agent', 'introduction'])
+  assert.deepEqual(events.map(([event]) => event), ['talk', 'version', 'draft', 'look', 'agent', 'introduction'])
   assert.deepEqual(events.at(-1)[1], { text: INTRODUCTION })
   // An agent of theirs doesn't hear it said, and the model isn't asked for it.
   assert.deepEqual((await (await api(id, ada, 'messages?wait=0')).json()).messages, [])
@@ -71,8 +71,8 @@ test('a designer who has it is sent its introduction, last, until something\'s s
 })
 
 test('nobody else is sent it: a designer who hasn\'t the agent, or an admin watching one who has', async () => {
-  assert.deepEqual((await opened(fresh(cat), cat)).map(([event]) => event), ['talk', 'version', 'draft', 'agent'])
-  assert.deepEqual((await opened(fresh(ada), admin)).map(([event]) => event), ['talk', 'version', 'draft', 'agent'])
+  assert.deepEqual((await opened(fresh(cat), cat)).map(([event]) => event), ['talk', 'version', 'draft', 'look', 'agent'])
+  assert.deepEqual((await opened(fresh(ada), admin)).map(([event]) => event), ['talk', 'version', 'draft', 'look', 'agent'])
 })
 
 /** Waits until `expression` is true in the page, for up to 15 seconds. */

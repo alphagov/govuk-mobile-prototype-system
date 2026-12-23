@@ -1,6 +1,6 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, marked if deleted, each one's draft, invitations, with their keys,
+ * each, marked if deleted, with its look, each one's draft, invitations, with their keys,
  * the hashes of sign-in links and sessions, and how many tokens the built-in
  * agent has used on each prototype, in one SQLite file, with node:sqlite.
  *
@@ -124,6 +124,9 @@ export const MIGRATIONS = [
     PRIMARY KEY (prototype, day, model)
   );
   CREATE INDEX model_usage_by_day ON model_usage (day);`,
+  // How rough a prototype looks, to everyone it's shown to: the name of a
+  // look, which its designer chooses, or nothing for the app's own.
+  'ALTER TABLE prototypes ADD COLUMN look TEXT;',
 ]
 
 /**
@@ -172,8 +175,9 @@ export function openStore(path) {
     withdrawTokensOf: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE designer = ? AND withdrawn_at IS NULL'),
     addPrototype: db.prepare('INSERT INTO prototypes (id, designer, created_at) VALUES (?, ?, ?)'),
     prototype: db.prepare(`
-      SELECT prototypes.id, prototypes.designer, designers.email, prototypes.created_at AS createdAt, prototypes.deleted_at AS deletedAt
+      SELECT prototypes.id, prototypes.designer, designers.email, prototypes.created_at AS createdAt, prototypes.deleted_at AS deletedAt, prototypes.look
       FROM prototypes JOIN designers ON designers.id = prototypes.designer WHERE prototypes.id = ?`),
+    setLook: db.prepare('UPDATE prototypes SET look = ? WHERE id = ?'),
     deletePrototype: db.prepare('UPDATE prototypes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'),
     restorePrototype: db.prepare('UPDATE prototypes SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL'),
     addVersion: db.prepare(`
@@ -252,8 +256,10 @@ export function openStore(path) {
     /** Withdraws every live token of the designer. Returns how many. */
     withdrawTokensOf: (designer, at) => Number(statements.withdrawTokensOf.run(at, designer).changes),
     addPrototype: ({ id, designer, createdAt }) => { statements.addPrototype.run(id, designer, createdAt) },
-    /** A prototype, deleted or not, with its designer's id. */
+    /** A prototype, deleted or not, with its designer's id, and its look, null for the app's own. */
     prototype: id => row(statements.prototype.get(id)),
+    /** Keeps how rough a prototype looks: a look's name, or null for the app's own. */
+    setLook: (id, look) => { statements.setLook.run(look, id) },
     /** Marks a prototype deleted. Nothing of it is removed. */
     deletePrototype: (id, at) => { statements.deletePrototype.run(at, id) },
     /** Marks a deleted prototype not deleted. Returns whether it was this that restored it. */

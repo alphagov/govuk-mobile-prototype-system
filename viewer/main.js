@@ -23,7 +23,7 @@ import { hasNotes } from '../src/domain/journey.js'
 import { loadPrototype, loadSchemas, loadTable } from './load.js'
 import { createNotes } from './notes.js'
 import { onShake } from './shake.js'
-import { createLook, frameStyles } from './look.js'
+import { createLook, createLookControl, frameStyles } from './look.js'
 import { createBuild, markFrames, markWhere } from './build.js'
 import { createShare } from './share.js'
 
@@ -84,17 +84,9 @@ const notes = createNotes(document, {
     history.replaceState(null, '', url)
   },
 })
-// How rough it looks: the app's own, or lower-fidelity, with ?look=grayscale,
-// ?look=crayon or ?look=sketch, so a link can share it. Anything else is the app's own.
-const look = createLook(document, {
-  look: new URLSearchParams(location.search).get('look') ?? undefined,
-  remember: look => {
-    const url = new URL(location.href)
-    if (look) url.searchParams.set('look', look)
-    else url.searchParams.delete('look')
-    history.replaceState(null, '', url)
-  },
-})
+// How rough it looks: what its designer chose, which the server sent the
+// page with. Only the Build page has a control to change it, below.
+const look = createLook(document)
 // The prototype's custom components, each in a sandboxed frame, with the
 // library's foundation so they look like the app.
 const LIBRARY = '../node_modules/govuk-mobile-prototype-components/src/foundation/'
@@ -108,8 +100,7 @@ const sandbox = (prototype['custom-components'] || building) && createSandbox(do
   runtime: await text('sandbox/runtime.js'),
   styles: await Promise.all(['tokens.css', 'base.css'].map(file => text(LIBRARY + file))),
   scheme: () => document.getElementById('app').getAttribute('colour-scheme') ?? undefined,
-  // Given when it starts: a look chosen later reaches it when its screen is
-  // drawn again.
+  // Given when it starts, so a look that changes it draws its screen again.
   look: () => frameStyles(look.look()),
   stopped: (component, why) => {
     notice.textContent = `The component "${component}" was stopped: ${why}.`
@@ -146,13 +137,31 @@ if (screen !== undefined && !Object.hasOwn(prototype.screens, screen)) {
 journey = runJourney({ prototype, tables, screen }, { show })
 
 if (building) {
+  const events = new EventSource(`/build/${id}/events`)
+  // How rough it looks, for the designer to choose, for everyone they share
+  // it with. Drawn at once. A custom component's frame, if what it's given
+  // changes, only by drawing its screen again, with what's been typed.
+  const lookControl = createLookControl(document, {
+    look: look.look(),
+    draw: chosen => {
+      const before = frameStyles(look.look()).join()
+      look.draw(chosen)
+      if (running.prototype['custom-components'] && frameStyles(look.look()).join() !== before) journey.load(running)
+    },
+    save: chosen => fetch(`/build/${id}/look`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ look: chosen }),
+    }).then(response => response.ok, () => false),
+  })
+  events.addEventListener('look', message => lookControl.heard(JSON.parse(message.data).look))
   // Share, beside the notes' button: a link to the prototype, an invitation.
   createShare(document, { actions: document.getElementById('actions'), id, clipboard: navigator.clipboard })
   createBuild(document, {
     id,
     prototype,
     app: document.getElementById('app'),
-    events: new EventSource(`/build/${id}/events`),
+    events,
     // Checked as the first was, then run in its place, as like the journey
     // so far as it can be: on the same screen, with what's been typed.
     reload: async next => {

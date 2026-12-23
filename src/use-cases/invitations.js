@@ -71,18 +71,29 @@ export function withdraw(designer, prototype, id, ports) {
 }
 
 /**
- * The latest version of the prototype an invitation's key opens, or undefined
+ * The prototype an invitation's key opens, as it's kept, or undefined
  * if the key is no invitation's, its invitation has been withdrawn, or has
  * reached the end an older one was given,
  * or its prototype has been deleted. Asked on every request, so withdrawing
  * and deleting work at once.
  */
-export function prototypeForKey(key, { store, hash, now }) {
+function openedBy(key, { store, hash, now }) {
   if (typeof key !== 'string' || !INVITATION_KEY.test(key)) return undefined
   const invitation = store.invitationByHash(hash(key))
   if (!invitation || !isLive(invitation, now())) return undefined
-  if (store.prototype(invitation.prototype).deletedAt) return undefined
-  return store.latestVersion(invitation.prototype)
+  const prototype = store.prototype(invitation.prototype)
+  return prototype.deletedAt ? undefined : prototype
+}
+
+/** The latest version of the prototype an invitation's key opens, or undefined if it opens none. */
+export function prototypeForKey(key, ports) {
+  const prototype = openedBy(key, ports)
+  return prototype && ports.store.latestVersion(prototype.id)
+}
+
+/** How rough the prototype an invitation's key opens looks, or undefined if it opens none, or it has the app's own look. */
+export function lookForKey(key, ports) {
+  return openedBy(key, ports)?.look ?? undefined
 }
 
 /**
