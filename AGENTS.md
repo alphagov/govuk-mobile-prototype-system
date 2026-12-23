@@ -307,6 +307,9 @@ subdomains. `src/adapters/account.js` lists its addresses.
   a cookie: `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`,
   `Path=/`, no `Domain`. It lasts 7 days. Signing out ends it at once. An
   ended session is kept, marked, as a withdrawn token is.
+- **Someone already signed in who opens `/sign-in/`** goes to their
+  prototypes, with a `303`. A link in an email still opens, as it may be for
+  a different address.
 - **The first time someone signs in, they're added as a designer**, by their
   address, lower-cased. If `npm run token` made one for that address, it's
   them.

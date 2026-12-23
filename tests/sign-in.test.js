@@ -32,8 +32,15 @@ after(() => {
   removeStore(store)
 })
 
-const { send, get, askForLink, signInWith, signIn } = browser({ origin: ORIGIN, base: () => base, notify: () => notify })
+const { send, get, pathOf, askForLink, signInWith, signIn } = browser({ origin: ORIGIN, base: () => base, notify: () => notify })
 const db = () => new DatabaseSync(storePath(store))
+
+/** Makes a session's 7 days have passed, given its cookie. */
+function expireSession(cookie) {
+  const file = db()
+  file.prepare('UPDATE sessions SET expires_at = ? WHERE hash = ?').run(new Date(Date.now() - 1000).toISOString(), createHash('sha256').update(cookie.split('=')[1]).digest('hex'))
+  file.close()
+}
 
 /** A new address, for a test of its own, so none asks for more than 5 links an hour. */
 let people = 0
@@ -159,6 +166,57 @@ test('not signed in, your account goes to the sign-in page', async () => {
   }
 })
 
+/** Checks that the sign-in page is the form, and the page it would go to, signed in, comes back to it. */
+async function assertAsksForEmail(cookie, what) {
+  const response = await get('/sign-in/', { cookie })
+  assert.equal(response.status, 200, what)
+  assert.match(await response.text(), /<input class="govuk-input" id="email"/, what)
+  const prototypes = await get('/account/prototypes/', { cookie })
+  assert.equal(prototypes.status, 303, what)
+  assert.equal(prototypes.headers.get('location'), '/sign-in/', what)
+}
+
+test('already signed in, the sign-in page goes to your prototypes, which opens', async () => {
+  const cookie = await signIn(someone())
+  const response = await get('/sign-in/', { cookie })
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), '/account/prototypes/')
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal((await get('/account/prototypes/', { cookie })).status, 200)
+})
+
+test('the sign-in page asks for an email address without a live session: signed out, or with a cookie that\'s made up, ended or expired', async () => {
+  await assertAsksForEmail(undefined, 'signed out')
+  await assertAsksForEmail('__Host-session=cnotone', 'made up')
+  await assertAsksForEmail(`__Host-session=c${'a'.repeat(52)}`, 'made up, but the right shape')
+
+  const ended = await signIn(someone())
+  await send('/sign-out', {}, { cookie: ended })
+  await assertAsksForEmail(ended, 'ended')
+
+  const expired = await signIn(someone())
+  expireSession(expired)
+  await assertAsksForEmail(expired, 'expired')
+})
+
+test('already signed in, you can still ask for a link, and use it to sign in with a different address', async () => {
+  const cookie = await signIn(someone())
+  const other = someone()
+  const asked = await send('/sign-in/', { email: other }, { cookie })
+  assert.equal(asked.status, 303)
+  assert.equal(asked.headers.get('location'), '/sign-in/check-your-email')
+  assert.equal((await get('/sign-in/check-your-email', { cookie })).status, 200)
+
+  const path = pathOf(notify.linkFor(other))
+  const opened = await get(path, { cookie })
+  assert.equal(opened.status, 200)
+  assert.ok((await opened.text()).includes(`Sign in as <strong>${other}</strong>`))
+  const signedIn = await send(path, {}, { cookie })
+  assert.equal(signedIn.status, 303)
+  const session = signedIn.headers.getSetCookie().find(header => header.startsWith('__Host-session=')).split(';')[0]
+  assert.ok((await (await get('/account/', { cookie: session })).text()).includes(other))
+})
+
 test('there\'s nothing else under /account/', async () => {
   const cookie = await signIn('mary@dsit.gov.uk')
   for (const path of ['/account/shell.html', '/account/prototypes/shell.html', '/account/other', '/account']) {
@@ -233,9 +291,7 @@ test('signing out without a session goes to the home page too', async () => {
 
 test('a session lasts 7 days', async () => {
   const cookie = await signIn(someone())
-  const file = db()
-  file.prepare('UPDATE sessions SET expires_at = ? WHERE hash = ?').run(new Date(Date.now() - 1000).toISOString(), createHash('sha256').update(cookie.split('=')[1]).digest('hex'))
-  file.close()
+  expireSession(cookie)
   assert.equal((await get('/account/', { cookie })).status, 303)
 })
 
