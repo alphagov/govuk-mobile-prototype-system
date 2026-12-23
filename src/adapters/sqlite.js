@@ -1,14 +1,21 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, marked if deleted, with its look, each one's draft, invitations, with their keys,
- * the hashes of sign-in links and sessions, and how many tokens the built-in
- * agent has used on each prototype, in one SQLite file, with node:sqlite.
+ * each, marked if deleted, with its look, each one's draft, invitations,
+ * with their keys,
+ * the hashes of sign-in links and sessions, how many tokens the built-in
+ * agent has used on each prototype, and what's been said on its Build page,
+ * in one SQLite file, with node:sqlite.
  *
  * node:sqlite obeys Node's permission model since Node 26.15.1, which lets it
  * reach only `data/`. It's kept to its one file there too. The path comes
  * only from the composition root; `ATTACH` is refused, so SQL can't open
  * another; defensive mode refuses SQL that could corrupt the file; and no SQL
  * is ever made from what a request sends, only given it as parameters.
+ *
+ * What's deleted is overwritten, as `secure_delete` is on, which it isn't
+ * unless it's asked for. SQLite writes each change to a log beside the file
+ * first, `-wal`, and leaves it there once it's in the file, so the log is
+ * emptied too, whenever something said is deleted.
  */
 import { DatabaseSync, backup } from 'node:sqlite'
 import { setTimeout } from 'node:timers/promises'
@@ -124,6 +131,27 @@ export const MIGRATIONS = [
     PRIMARY KEY (prototype, day, model)
   );
   CREATE INDEX model_usage_by_day ON model_usage (day);`,
+  // What's been said on each prototype's Build page, by the designer or an
+  // agent, as David decided on 23 December 2026: until then it was only in
+  // the server's memory. And, for each conversation, the last of the
+  // designer's messages an agent has read; the last message cleared, and the
+  // last the built-in agent has had to forget, each 0 if there's none; and
+  // whether that agent is part-way through its work.
+  `CREATE TABLE messages (
+    prototype TEXT NOT NULL REFERENCES prototypes (id),
+    id INTEGER NOT NULL,
+    sender TEXT NOT NULL,
+    body TEXT NOT NULL,
+    said_at TEXT NOT NULL,
+    PRIMARY KEY (prototype, id)
+  );
+  CREATE TABLE conversations (
+    prototype TEXT PRIMARY KEY REFERENCES prototypes (id),
+    read_to INTEGER NOT NULL DEFAULT 0,
+    cleared_to INTEGER NOT NULL DEFAULT 0,
+    forgotten_to INTEGER NOT NULL DEFAULT 0,
+    working INTEGER NOT NULL DEFAULT 0
+  );`,
   // How rough a prototype looks, to everyone it's shown to: the name of a
   // look, which its designer chooses, or nothing for the app's own.
   'ALTER TABLE prototypes ADD COLUMN look TEXT;',
@@ -147,7 +175,7 @@ const USED = 'model, SUM(input) AS input, SUM(cache_write) AS cacheWrite, SUM(ca
 /** Opens the store in the file at `path`, making or updating its tables. */
 export function openStore(path) {
   const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, defensive: true, limits: { attach: 0 } })
-  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON')
   const { user_version: version } = db.prepare('PRAGMA user_version').get()
   if (version > MIGRATIONS.length) throw new Error(`${path} is a store of version ${version}, which this doesn't know`)
   for (let step = version; step < MIGRATIONS.length; step++) {
@@ -234,8 +262,44 @@ export function openStore(path) {
       GROUP BY prototype, model`),
     usageOfEach: db.prepare(`SELECT prototype, ${USED} FROM model_usage GROUP BY prototype, model`),
     usageBetween: db.prepare(`SELECT ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY model`),
+    addMessage: db.prepare('INSERT INTO messages (prototype, id, sender, body, said_at) VALUES (?, ?, ?, ?, ?)'),
+    // All but the latest so many.
+    dropOldMessages: db.prepare(`
+      DELETE FROM messages WHERE prototype = ? AND id <= (SELECT id FROM messages WHERE prototype = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`),
+    messagesOf: db.prepare('SELECT id, sender AS "from", body AS text, said_at AS at FROM messages WHERE prototype = ? ORDER BY id'),
+    conversation: db.prepare('SELECT read_to AS readTo, cleared_to AS clearedTo, forgotten_to AS forgottenTo FROM conversations WHERE prototype = ?'),
+    setConversation: db.prepare(`
+      INSERT INTO conversations (prototype, read_to, cleared_to, forgotten_to, working) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (prototype) DO UPDATE SET read_to = excluded.read_to, cleared_to = excluded.cleared_to,
+        forgotten_to = excluded.forgotten_to, working = excluded.working`),
+    // Notes the last message there was, before they're deleted.
+    markCleared: db.prepare(`
+      INSERT INTO conversations (prototype, cleared_to) SELECT prototype, MAX(id) FROM messages WHERE prototype = ? GROUP BY prototype
+      ON CONFLICT (prototype) DO UPDATE SET cleared_to = excluded.cleared_to, working = 0`),
+    dropMessages: db.prepare('DELETE FROM messages WHERE prototype = ?'),
+    interrupted: db.prepare('SELECT prototype FROM conversations WHERE working = 1 ORDER BY prototype'),
   }
   const row = value => value && { ...value }
+  /** Makes several changes at once: in one transaction, so none is ever made without the others. Returns what `changes` does. */
+  const together = changes => {
+    db.exec('BEGIN')
+    try {
+      const result = changes()
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  const dropConversation = id => {
+    statements.markCleared.run(id)
+    statements.dropMessages.run(id)
+  }
+  // Puts what's in the log in the file, and cuts the log to nothing. It
+  // leaves it for next time if another program is using the store, such as
+  // `npm run backup`.
+  const emptyLog = () => { db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() }
 
   return {
     designerByEmail: email => row(statements.designerByEmail.get(email)),
@@ -260,8 +324,14 @@ export function openStore(path) {
     prototype: id => row(statements.prototype.get(id)),
     /** Keeps how rough a prototype looks: a look's name, or null for the app's own. */
     setLook: (id, look) => { statements.setLook.run(look, id) },
-    /** Marks a prototype deleted. Nothing of it is removed. */
-    deletePrototype: (id, at) => { statements.deletePrototype.run(at, id) },
+    /** Marks a prototype deleted. Nothing of it is removed but its conversation, which is deleted for good. */
+    deletePrototype: (id, at) => {
+      together(() => {
+        statements.deletePrototype.run(at, id)
+        dropConversation(id)
+      })
+      emptyLog()
+    },
     /** Marks a deleted prototype not deleted. Returns whether it was this that restored it. */
     restorePrototype: id => Number(statements.restorePrototype.run(id).changes) === 1,
     /**
@@ -269,18 +339,11 @@ export function openStore(path) {
      * once: in one transaction, so neither is ever done without the other.
      * Returns its number.
      */
-    addVersion: ({ prototype, body, title, schemaVersion, savedAt }) => {
-      db.exec('BEGIN')
-      try {
-        const { number } = statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt)
-        statements.dropDraft.run(prototype)
-        db.exec('COMMIT')
-        return number
-      } catch (error) {
-        db.exec('ROLLBACK')
-        throw error
-      }
-    },
+    addVersion: ({ prototype, body, title, schemaVersion, savedAt }) => together(() => {
+      const { number } = statements.addVersion.get(prototype, prototype, body, title ?? null, schemaVersion ?? null, savedAt)
+      statements.dropDraft.run(prototype)
+      return number
+    }),
     /** A prototype's draft, `{ body, changedAt }`, if it's been edited since its latest version. */
     draft: id => row(statements.draft.get(id)),
     /** Keeps a prototype's draft, as edited. */
@@ -321,6 +384,27 @@ export function openStore(path) {
     usageOfEach: () => statements.usageOfEach.all().map(row),
     /** The same for everyone's together, not each prototype's, from one day to another, both counted. */
     usageBetween: (from, to) => statements.usageBetween.all(from, to).map(row),
+    /** Keeps a message said on a prototype's Build page, `from` the designer or the agent, and deletes all but the latest `keep`. */
+    addMessage: ({ prototype, id, from, text, at, keep }) => {
+      const dropped = together(() => {
+        statements.addMessage.run(prototype, id, from, text, at)
+        return statements.dropOldMessages.run(prototype, prototype, keep).changes
+      })
+      if (dropped > 0) emptyLog()
+    },
+    /** What's been said on a prototype's Build page, oldest first, each `{ id, from, text, at }`. */
+    messagesOf: id => statements.messagesOf.all(id).map(row),
+    /** How a prototype's conversation stands: `{ readTo, clearedTo, forgottenTo }`, each a message's id, or 0. */
+    conversation: id => row(statements.conversation.get(id)) ?? { readTo: 0, clearedTo: 0, forgottenTo: 0 },
+    /** Keeps that, and whether the built-in agent is part-way through its work, `working`. */
+    setConversation: ({ prototype, readTo, clearedTo, forgottenTo, working }) => { statements.setConversation.run(prototype, readTo, clearedTo, forgottenTo, working ? 1 : 0) },
+    /** Deletes what's been said on a prototype's Build page, for good. */
+    clearConversation: id => {
+      together(() => dropConversation(id))
+      emptyLog()
+    },
+    /** The ids of the prototypes the built-in agent is kept as part-way through its work on. */
+    interrupted: () => statements.interrupted.all().map(({ prototype }) => prototype),
     /** SQLite's limits on this connection, so a test can see ATTACH is refused. */
     limits: () => ({ ...db.limits }),
     /** Whether the file answers, for the health check. */
@@ -345,12 +429,14 @@ export function openStore(path) {
 }
 
 /**
- * How to read the whole of each table that holds whole prototypes, so nearly
- * all of the store: each row's body, and what's kept after it.
+ * How to read the whole of each table that holds whole prototypes, or what's
+ * been said about them, so nearly all of the store: each row's body, and
+ * what's kept after it.
  */
 export const SLICED = {
   versions: 'SELECT length(body) + length(saved_at) FROM versions NOT INDEXED',
   drafts: 'SELECT length(body) + length(changed_at) FROM drafts NOT INDEXED',
+  messages: 'SELECT length(body) + length(said_at) FROM messages NOT INDEXED',
 }
 
 /** The longest the check of a copy holds up the server at once, but for one row, in milliseconds. */

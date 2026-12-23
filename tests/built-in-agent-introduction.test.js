@@ -137,8 +137,9 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `document.querySelectorAll('.viewer-build__message').length === 3`, 'the reply')
       assert.deepEqual((await page.evaluate(said)).map(text => text.slice(0, 18)), ['Claude: Hello, I’m', 'You: Hello', 'Claude: Hello your'])
 
-      // The server restarts, and forgets the conversation: the page, whose
-      // stream opens again, says it no more than once. Opened again, it starts afresh.
+      // The server restarts, and the page's stream opens again: it's said no
+      // more than once. Opened again, the page has the conversation, which
+      // has started, so it isn't said.
       const { port } = new URL(running.base)
       running.stop()
       await running.exited
@@ -149,8 +150,8 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.equal(await page.evaluate(introductions), 1)
       assert.equal(await page.evaluate(`document.querySelectorAll('.viewer-build__message').length`), 3)
       await shown(page, `${running.base}/build/${id}`)
-      await until(page, `${introductions} === 1`, 'introducing itself again')
-      assert.equal(await page.evaluate(`document.querySelectorAll('.viewer-build__message').length`), 1)
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 2`, 'the conversation')
+      assert.equal(await page.evaluate(introductions), 0)
 
       // How to use an agent of their own is out of the way, behind "About this page".
       assert.deepEqual(await page.evaluate(`(() => {

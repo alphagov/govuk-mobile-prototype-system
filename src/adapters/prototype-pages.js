@@ -327,8 +327,9 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
     <h1 class="govuk-heading-l">Are you sure you want to delete ${titled(found.title)}?</h1>
     ${warning('Everyone you have invited will stop being able to see it at once.')}
     ${found.madeBy === designer.email
-      ? html`<p class="govuk-body">It will leave your prototypes, and your agent will not be able to change it. If you need it back, ask whoever runs this site.</p>`
-      : html`<p class="govuk-body">It will leave ${found.madeBy}'s prototypes, and their agent will not be able to change it. You can restore it from all prototypes.</p>`}
+      ? html`<p class="govuk-body">It will leave your prototypes, and your agent will not be able to change it. If you need it back, ask whoever runs this site.</p>
+        <p class="govuk-body">The chat on its Build page will be deleted for good.</p>`
+      : html`<p class="govuk-body">It will leave ${found.madeBy}'s prototypes, and their agent will not be able to change it. You can restore it from all prototypes, but not the chat on its Build page, which will be deleted for good.</p>`}
     <form method="post" action="/account/prototypes/${found.id}/delete" novalidate>
       <div class="govuk-button-group">
         <button type="submit" class="govuk-button govuk-button--warning" data-module="govuk-button">Yes, delete it</button>

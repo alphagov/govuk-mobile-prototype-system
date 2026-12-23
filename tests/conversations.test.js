@@ -1,7 +1,7 @@
-// The conversations held in the server's memory: ended one at a time, as
-// when a prototype is deleted, and what the agent is doing, which goes
+// The conversations on Build pages, with a fake store: ended one at a time,
+// as when a prototype is deleted, and what the agent is doing, which goes
 // quiet by itself. What an agent and a page see of them is tested through
-// the server, in build-chat.test.js.
+// the server, in build-chat.test.js and kept-chat.test.js.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -9,15 +9,29 @@ import { conversations } from '../src/adapters/conversations.js'
 
 const at = '2026-12-10T14:00:00.000Z'
 
-test('ending a conversation forgets what was said, answers the agents waiting at once, and leaves the others as they were', async () => {
+/** A store that keeps what's said in memory. Deleting a prototype empties it, as the real one's does. */
+function fakeStore() {
+  const said = new Map()
+  return {
+    addMessage: ({ prototype, id, from, text, at }) => said.set(prototype, [...(said.get(prototype) ?? []), { id, from, text, at }]),
+    messagesOf: id => said.get(id) ?? [],
+    conversation: () => ({ readTo: 0, clearedTo: 0, forgottenTo: 0 }),
+    setConversation: () => {},
+    clearConversation: id => said.delete(id),
+  }
+}
+
+test('ending a conversation answers the agents waiting at once, and leaves the others as they were', async () => {
+  const store = fakeStore()
   const told = []
-  const held = conversations({ onChange: (id, agent) => told.push([id, agent.listening]) })
+  const held = conversations({ store, onChange: (id, agent) => told.push([id, agent.listening]) })
   held.add('p1', { from: 'designer', text: 'Make it blue', at })
   held.add('p2', { from: 'designer', text: 'Make it green', at })
   const waiting = held.wait('p1', 50_000)
   held.wait('p2', 50, undefined)
   assert.equal(held.waiting('p1'), 1)
 
+  store.clearConversation('p1')
   held.end('p1')
   await waiting
   assert.deepEqual(held.messages('p1'), [])
@@ -34,7 +48,7 @@ test('ending a conversation forgets what was said, answers the agents waiting at
 
 test('an agent is working from when it does something, or reads a message, until it replies, or goes quiet', async () => {
   const told = []
-  const held = conversations({ onChange: (id, agent) => told.push(agent), workingFor: 100 })
+  const held = conversations({ store: fakeStore(), onChange: (id, agent) => told.push(agent), workingFor: 100 })
   const designers = held.add('p1', { from: 'designer', text: 'Make it blue', at })
 
   held.delivered('p1', designers.id)
@@ -61,7 +75,7 @@ test('an agent is working from when it does something, or reads a message, until
 
 test('the built-in agent works for as long as its turn takes, one at a time, and can be stopped', async () => {
   const told = []
-  const held = conversations({ builtIn: id => id !== 'p3', workingFor: 50, onChange: (id, agent) => told.push([agent.working, agent.answers]) })
+  const held = conversations({ store: fakeStore(), builtIn: id => id !== 'p3', workingFor: 50, onChange: (id, agent) => told.push([agent.working, agent.answers]) })
   assert.deepEqual(held.agent('p1'), { listening: false, working: false, delivered: 0, answers: 'built-in' })
   // Only on a prototype whose designer has it.
   assert.deepEqual(held.agent('p3'), { listening: false, working: false, delivered: 0 })
@@ -93,8 +107,30 @@ test('the built-in agent works for as long as its turn takes, one at a time, and
   assert.equal(held.begin('p2'), undefined)
 })
 
+test('a conversation that\'s cleared stops the built-in agent, whose next turn starts afresh, and isn\'t ended by the last', async () => {
+  const store = fakeStore()
+  const held = conversations({ store, builtIn: () => true })
+  const { id } = held.add('p1', { from: 'designer', text: 'Make it blue', at })
+  const first = held.begin('p1')
+  first.history.tokens = 7
+  const waiting = held.wait('p1', 50_000)
+
+  assert.equal(held.clear('p1'), id)
+  assert.deepEqual([held.messages('p1'), first.signal.reason, held.agent('p1').working], [[], 'cleared', false])
+  // An agent waiting for a message goes on waiting.
+  assert.equal(held.waiting('p1'), 1)
+  const second = held.begin('p1')
+  assert.equal(second.history.tokens, 0)
+  first.finish()
+  assert.equal(held.agent('p1').working, true)
+  // Its id is after the last, though it's cleared, and the clock hasn't moved.
+  assert.ok(held.add('p1', { from: 'designer', text: 'Make it green', at }).id > id)
+  await waiting
+  held.endAll()
+})
+
 test('an agent of the designer\'s own is who answers, while it\'s listening or working', async () => {
-  const held = conversations({ builtIn: () => true, workingFor: 50 })
+  const held = conversations({ store: fakeStore(), builtIn: () => true, workingFor: 50 })
   held.worked('p1')
   assert.equal(held.outside('p1'), true)
   assert.equal(held.agent('p1').answers, 'outside')

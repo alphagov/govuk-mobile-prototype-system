@@ -9,6 +9,8 @@
  *                               the page to run: JSON, if it passes the checks
  *   POST /build/<id>/messages   the designer says something to their agent:
  *                               { text }, answered 201 { id }
+ *   POST /build/<id>/clear      the designer clears the chat: what's been
+ *                               said is deleted, for good: 200 { cleared }
  *   POST /build/<id>/invitations   the prototype's link, for the page's Share
  *                               button: its newest live invitation whose link
  *                               can be shown, 200 { url, invitation }, or, if
@@ -47,9 +49,13 @@
  *   each time someone changes it: a look's name, or null for the app's own
  * - `show`, `{ screen, component, caption }`: what the designer's agent
  *   asked to show them, in the draft (src/domain/show.js)
+ * - `cleared`, `{ upTo }`: the designer has cleared the chat, up to the
+ *   message with that id. As the stream opens too, before the messages, if
+ *   they ever have, as a page that opens it again may have missed it
  * - `message`, `{ id, from, text, at }`: something the designer or their
  *   agent said. As soon as the stream opens, what's been said so far,
- *   which a page that opens it again has already, by their ids
+ *   which a page that opens it again has already, by their ids. With `kept:
+ *   false`, the store couldn't keep it
  * - `agent`, `{ listening, working, delivered }`: what their agent is
  *   doing: whether it's waiting for a message, whether it's working on the
  *   prototype, and the id of the designer's last message it has read. With
@@ -59,7 +65,7 @@
  *   (src/adapters/conversations.js)
  * - `introduction`, `{ text }`: what the agent built in to the page says
  *   first, if it's there, and nothing's been said, to the designer. Only as
- *   the stream opens, last. It's no message: it has no id, it's in no
+ *   the stream opens, last, or once the chat's cleared. It's no message: it has no id, it's in no
  *   conversation, and the page shows it only while that agent is who answers
  *
  * More can be added, by name, and a page ignores any it doesn't know.
@@ -104,13 +110,14 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * link to share, making an invitation, with no label, only if it has none,
  * as the use cases do. `chooseLook(session, id, asked)` keeps how rough it
  * looks. `stop(session, id)` stops the built-in agent, as
- * they asked, and isn't given if there's none. `draft(session,
+ * they asked, and isn't given if there's none. `clear(session, id)` clears
+ * the chat. `draft(session,
  * id)` is the prototype's draft's text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
-export function build({ owns, watch, say, linkToShare, chooseLook, stop, draft, origin, repeat = every }) {
-  const posts = ['messages', 'invitations', 'look', ...(stop ? ['stop'] : [])]
+export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, draft, origin, repeat = every }) {
+  const posts = ['messages', 'invitations', 'look', 'clear', ...(stop ? ['stop'] : [])]
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
@@ -125,7 +132,7 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, draft, 
     // this site does nothing.
     if (posted && request.headers.origin !== origin()) {
       request.resume()
-      return json(403, { errors: [`This site takes ${['look', 'stop'].includes(rest) ? 'this' : rest} only from its own pages`] })
+      return json(403, { errors: [`This site takes ${['look', 'stop', 'clear'].includes(rest) ? 'this' : rest} only from its own pages`] })
     }
 
     const session = sessionOf(request)
@@ -151,9 +158,9 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, draft, 
       return json(result.made ? 201 : 200, { url: result.invitation.url, invitation: result.invitation })
     }
 
-    if (rest === 'stop') {
+    if (rest === 'stop' || rest === 'clear') {
       request.resume()
-      const result = stop(session, id)
+      const result = rest === 'stop' ? stop(session, id) : clear(session, id)
       return result.notFound ? NO_SUCH : json(200, result)
     }
 
@@ -203,6 +210,7 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, draft, 
         message('draft', watched.draft)
         message('look', { look: watched.look })
         message('agent', watched.agent)
+        if (watched.clearedTo > 0) message('cleared', { upTo: watched.clearedTo })
         for (const said of watched.messages) message('message', said)
         if (watched.introduction !== undefined) message('introduction', { text: watched.introduction })
         const stopRepeating = repeat(KEEP_ALIVE_SECONDS * 1000, () => {

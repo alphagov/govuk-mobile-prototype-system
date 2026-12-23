@@ -48,8 +48,9 @@ export const MAX_STEPS = 40
  * cache, which costs a twentieth as much, so this is about 15 requests from
  * the designer on the app's template, and $2 or so at Anthropic's own
  * prices: AWS's for London weren't found. Checked before each request, so
- * the last can go past it. It's over when the server restarts, as the
- * conversation is.
+ * the last can go past it. It starts again when the designer clears the
+ * chat, and when the server restarts, as the model then starts a new
+ * conversation, from what was said.
  */
 export const MAX_TOKENS = 10_000_000
 
@@ -114,6 +115,39 @@ export const WHILE_WORKING = 'The designer sent the following message while you 
 /** What it's told, when it's next asked for something, if the designer stopped it. */
 export const WAS_STOPPED = 'The designer stopped you here, before you finished.'
 
+/**
+ * The most it's told of what was said before the server restarted, in
+ * characters: about 6,000 tokens. It's sent with every request after that, up
+ * to 40 for each thing it's asked, so 200 of the longest messages, 100,000
+ * tokens, would cost far more than they help.
+ */
+export const MAX_RETOLD = 24_000
+
+/**
+ * What was said, `messages`, each `{ from, text }`, oldest first, as turns of
+ * the Messages API, which starts with one of the user's: the latest, whole,
+ * of up to MAX_RETOLD characters, from one of the designer's on. Several from
+ * one side together are one turn.
+ */
+export function retold(messages) {
+  let room = MAX_RETOLD
+  const tooOld = messages.findLastIndex(({ text }) => (room -= text.length) < 0)
+  const recent = messages.slice(tooOld + 1)
+  const first = recent.findIndex(({ from }) => from === 'designer')
+  const turns = []
+  for (const { from, text } of first < 0 ? [] : recent.slice(first)) {
+    const role = from === 'designer' ? 'user' : 'assistant'
+    if (turns.at(-1)?.role !== role) turns.push({ role, content: [] })
+    turns.at(-1).content.push({ type: 'text', text })
+  }
+  return turns
+}
+
+/** What it's told after those turns, before what the designer now says. */
+export const CARRYING_ON = `You're carrying on after a break: the site restarted after the messages above. You have only what was said, not what your tools showed you, or what you did with them. Older messages may be missing, and some replies may be the site's own words, or another agent's.
+
+The draft may not be as you remember. Look at it again, with view_draft, before you change it. The designer now says:`
+
 /** The four kinds of tokens in the Messages API's `usage`, each a number, none if it isn't there. */
 export function counts(usage) {
   const count = name => Number.isFinite(usage?.[name]) ? usage[name] : 0
@@ -144,8 +178,9 @@ export const WHY = {
   // The designer, or a limit, stopped it.
   asked: 'Claude has stopped. What it had changed is still in the draft.',
   signedOut: 'Claude stopped, as you signed out.',
+  restarted: 'Claude stopped before it finished, as this site restarted. What it had changed is still in the draft. Send “carry on” if it should go on.',
   steps: `Claude has taken ${MAX_STEPS} steps on this, the most it may at once, so it has stopped. Send “carry on” if it should go on.`,
-  tokens: 'Claude has used all the tokens it may on this conversation. It can start again when the site is next updated.',
+  tokens: 'Claude has used all the tokens it may on this conversation. To go on, clear the chat, in “About this page”. Claude forgets what was said, and your prototype stays as it is.',
   today: 'Claude has used all the tokens it may today, for everyone on this site. Ask again tomorrow.',
   // The model stopped by itself.
   refusal: 'Claude’s safety checks stopped this, so it has forgotten this conversation. Try asking in a different way.',
