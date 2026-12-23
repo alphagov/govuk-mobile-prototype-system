@@ -20,6 +20,9 @@
  * - `references`: the skill's references, by name
  * - `store`: where what it's used is kept, so it outlasts the server
  * - `model`: the model's name, which that's kept by
+ * - `uncounted`: the prototypes with tokens the store couldn't keep the
+ *   count of, a set, in memory
+ * - `watching`: the Build pages open on each prototype, told what it's cost
  * - `now()`: the time, as an ISO 8601 string
  * - `log` and `logError`: given only numbers, and the names of errors,
  *   never anything said
@@ -33,6 +36,7 @@ import { MAX_MESSAGE } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
 import { pieces } from '../domain/reply.js'
 import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, dayOf, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { costSoFar } from './prototypes.js'
 import { TOOLS, said } from './tools.js'
 
 const OWN_TOOLS = TOOLS.filter(({ name }) => TOOL_NAMES.includes(name))
@@ -171,9 +175,11 @@ async function ask(request, history, signal, id, ports) {
  * Counts the tokens an answer used: towards its conversation's limit, in
  * memory; and in the store, towards what the prototype has cost and the
  * day's limit. If the store can't keep them, the designer still gets the
- * answer, and the log says so: the line after it says how many.
+ * answer, the log says so, the line after it saying how many, and so do the
+ * Build pages open on it, which are told what it's cost so far either way.
  */
-function count(used, history, prototype, { store, model, now, log, logError }) {
+function count(used, history, prototype, ports) {
+  const { store, watching, uncounted, model, now, log, logError } = ports
   history.tokens += tokensIn(used)
   const day = dayOf(now())
   let today
@@ -181,10 +187,12 @@ function count(used, history, prototype, { store, model, now, log, logError }) {
     store.addUsage({ prototype, day, model, ...used })
     today = store.tokensOn(day)
   } catch (error) {
+    uncounted.add(prototype)
     // SQLite's own words for the kind of error, such as "database is locked".
     logError(`The built-in agent couldn't keep the count of these tokens, so they're missing from costs and the daily limit: ${error.errstr ?? error.name}`)
   }
   log(usageLine(used, history.tokens, today))
+  watching.tell(prototype, 'cost', costSoFar(prototype, ports))
 }
 
 /** Uses a tool on the prototype `id`, with what the model asked, `input`. Returns `{ text, isError }`. */

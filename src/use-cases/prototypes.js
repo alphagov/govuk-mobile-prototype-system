@@ -17,7 +17,7 @@
  * A prototype that's someone else's is answered as one that doesn't exist, so
  * nobody can find out which ids are in use. So is one that's been deleted.
  */
-import { costOf } from '../domain/cost.js'
+import { costLine, costOf } from '../domain/cost.js'
 import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
 import { hasConnected } from '../domain/token.js'
 import { makeToken } from './designers.js'
@@ -179,6 +179,18 @@ export function listPrototypes(designer, { store }) {
 export function listPrototypesWithCosts(designer, { store, hasBuiltIn }) {
   const used = store.usageOfTheirs(designer.id)
   return { found: withCosts(listPrototypes(designer, { store }), used), showCosts: hasBuiltIn(designer) || used.length > 0 }
+}
+
+/**
+ * What the Build page says the built-in agent has cost on the prototype
+ * `id`, `{ text }`, by the same rule as the list: only if it has that agent,
+ * or it's been used on it. Otherwise undefined. `uncounted` has the
+ * prototypes with tokens the store couldn't keep the count of.
+ */
+export function costSoFar(id, { store, hasBuiltIn, uncounted }) {
+  const used = store.usageOf(id)
+  if (!hasBuiltIn(store.prototype(id)) && used.length === 0) return undefined
+  return { text: costLine(costOf(used), uncounted.has(id)) }
 }
 
 /** These prototypes, each with its cost, as `costOf` gives it, from what's been used on them all, each with its `prototype`. */

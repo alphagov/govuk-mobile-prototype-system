@@ -95,7 +95,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; when the nightly copy of the store is due; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent; what the built-in agent's tokens cost, and how that's said, in `cost.js`, the one place with prices. Pure |
+| `src/domain/` | What a prototype must be to be kept, what its id is, who may open it, and who's an admin; what a designer may start one with, and how a template takes their title; what a draft is shown as, how it's edited, and how often; what a designer may ask for in the form to invite people; when an invitation is live, and what one may say; who may sign in, and when a sign-in link and a session are live; when the nightly copy of the store is due; what a token's id and label may be, and when its use is recorded; what an agent may show a designer on the Build page; what a message to or from one may be, and how many may be sent; which looks a prototype may have; what the built-in agent's tokens cost, and how that's said, in `cost.js`, the one place with prices. Pure |
 | `src/use-cases/` | Saving, reading and listing a designer's prototypes, with what the built-in agent has cost on each, for those who may see it, whether they may open one, starting one from a template, with a link for their agent, finding one to share it, and deleting one; viewing, editing and saving a prototype's draft, and starting it again; listing every designer's, and restoring one deleted, for an admin; making, listing and withdrawing tokens, and finding whose a token is; inviting people, and what someone invited can see; signing in with a link, and the sessions it starts; watching a prototype on the Build page, showing the designer something on it, and talking with them there; making the nightly copy of the store, one at a time, and logging how it went |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`, and the page where they make and withdraw their agents' links, `/account/agents`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
@@ -107,7 +107,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. It says so if a restart stopped it. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what it's told again of the chat after a restart, how it introduces itself, and what the designer is told when it stops. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, where how rough it looks is chosen, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
 | `src/adapters/bedrock.js` | Asks Claude, on Amazon Bedrock, in London, for the agent built in to the Build page: its address, the model's name, caching and errors. See "The built-in agent", below |
 | `src/adapters/task-credentials.js` | The server's own credentials for AWS, its ECS task's role's, from the address ECS gives them at, held in memory and renewed before they end |
 | `src/adapters/aws-signature.js` | Signs a request to AWS, with Signature Version 4, made with `node:crypto`. Checked against AWS's own published examples |
@@ -115,11 +115,11 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and their agent have said on each prototype's Build page, which it keeps in the store; and which agents are waiting to hear, what each is doing, and the model's side of each conversation, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, the tokens the built-in agent has used, and what's been said on each Build page, in one SQLite file. Overwrites what's deleted. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
+| `src/adapters/sqlite.js` | The store: designers, token hashes, prototypes, marked if deleted, with how rough each looks, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, the tokens the built-in agent has used, and what's been said on each Build page, in one SQLite file. Overwrites what's deleted. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
 | `src/adapters/nightly-files.js` | The nightly copy's files, in `data/`: made as `part-nightly.db`, checked, and only then renamed over `nightly.db` |
 | `src/adapters/secrets.js` | Tokens, sign-in links' and sessions' secrets, their hashes, and prototypes', invitations' and tokens' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
-| `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to |
+| `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to. Puts the look a prototype's designer chose on its page |
 | `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are read, an agent's from a little Markdown (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/token.js` | Makes the link a designer gives their agent, `/agents.md#token=<token>`, and withdraws tokens, for whoever runs the site. Designers make and withdraw their own, in their account |
 | `tools/backup.js` | Copies the store by hand, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs. Never to `nightly.db`, which is the server's. Run only on the server's own machine: see "Hosting" |
@@ -535,8 +535,8 @@ lists its addresses.
   to the draft, saying whether it's the latest version and whether it
   passes the checks; `show`, `message` and `agent`; `cleared`, when the chat
   is, and as the stream opens if it ever has been, so a page that was cut off
-  doesn't go on showing it; and `introduction`, for
-  the built-in agent alone, below. A page ignores any it
+  doesn't go on showing it; `look`, how rough it looks; and `cost` and
+  `introduction`, for the built-in agent alone, below. A page ignores any it
   doesn't know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -556,7 +556,8 @@ lists its addresses.
   `data-viewer-at`, on the Build page alone.
 - **The panel is mostly the conversation.** Above it, a link back to the
   list of prototypes, "Your prototypes", or, for an admin, "All
-  prototypes", the prototype's title, and whether the agent is connected.
+  prototypes", the prototype's title, whether the agent is connected, and,
+  under that, what the built-in agent has cost on it, for those who see it.
   In it, between the messages, a short notice of each version saved, and
   what the agent shows, and, last, the agent working, while it is. Below
   it, a short line while the draft isn't the latest version, and the box
@@ -760,6 +761,8 @@ has yet checked in the log that the cache works.
 - **If the store can't keep a count**, the designer still gets the reply, and
   the log says those tokens are missing from costs and the day's limit, with
   how many on the next line. The conversation's limit still counts them.
+  Until the server restarts, the prototype's Build page says its total has
+  "some missing", or is "not known" if there's no other. The lists don't.
 - **What it costs is worked out only when it's shown**, by
   `src/domain/cost.js`, so correcting a price there corrects what came before
   too. The prices are Anthropic's own, as AWS's for London weren't found, so
@@ -769,11 +772,22 @@ has yet checked in the log that the cache works.
   price", never as nothing, and a test fails if the model that's hosted has
   none. Under a cent is "Less than $0.01". With no tokens kept, it's "None
   recorded", not "Nothing", as not everything paid for could be: see above.
-  `costWords` has all these words, for both lists and the month's total.
-- **It's shown in the lists of prototypes**, never on a prototype's own page:
-  to its designer, in theirs, and to an admin, in all prototypes. See "Your
-  prototypes" and "Admins", above. A designer's list asks the store for their
+  `costWords` has all these words, for both lists, the month's total and the
+  Build page, whose line, `costLine`, says "No cost recorded yet" for none.
+- **It's shown in the lists of prototypes**, never on a prototype's own page
+  in the account: to its designer, in theirs, and to an admin, in all
+  prototypes. See "Your prototypes" and "Admins", above. A designer's list asks the store for their
   own alone, in one query. The API and MCP don't give it.
+- **It's on the Build page too, and changes as Claude works**, as David asked
+  on 23 December 2026: the prototype's whole total, the same as the list's,
+  under whether Claude is connected. The `cost` event has the words, as the
+  stream opens and after each answer is counted, one that comes after Stop
+  too. Clearing the chat leaves it as it was, as it's the prototype's.
+  `costSoFar`, in `src/use-cases/prototypes.js`, decides who's sent it, by
+  the list's rule, but for this prototype alone: if it has the agent, or it's
+  been used on it. To anyone else, no event is sent. It's one line, so the
+  conversation doesn't move as it changes, and isn't in a live region, so a
+  screen reader can read it, and isn't told each time.
 - **Each answer logs its tokens**, never what was said, whose it was, or
   which prototype it was on. No cost is logged.
 - **An error from Bedrock is logged** as its status, its kind and the
@@ -876,13 +890,38 @@ What carries over from the schema repo, where each was decided:
 ### Lower-fidelity looks
 
 - **A prototype can be drawn rougher,** so people looking at an early idea
-  comment on the idea, not the polish: `?look=grayscale`, `?look=crayon` or
-  `?look=sketch`, or the Look control in the viewer's corner. With no look,
-  or one it doesn't know, nothing changes. Only how the phone's screen is
-  drawn changes: every press, field, choice and journey works as without
-  one. `tests/look.test.js` holds that, in each look.
-- **It's the viewer's, not the language's, for now.** Whether a designer
-  sets it in a prototype, per invitation, or both, is David's decision.
+  comment on the idea, not the polish: grayscale, crayon or sketch. Only how
+  the phone's screen is drawn changes: every press, field, choice and
+  journey works as without one. `tests/look.test.js` holds that, in each
+  look.
+- **The designer chooses it, on the Build page,** for everyone with any of
+  the prototype's links, those already shared too. David decided this on 23
+  December 2026: "users shouldn't be able to select the style used on
+  shared links. that should be up to the designer on the build page." There's
+  one for each prototype, not one for each link. Until they choose, it's the
+  app's own.
+- **Nobody with a link can choose another**: there's no control, and
+  `?look=` in an address, as links had before, does nothing. A template,
+  under `/preview/`, has no designer, so it's in the app's own look. A
+  shared link's key put under `/preview/` still has its designer's.
+- **It's kept with the prototype, not in it**: `prototypes.look`, in the
+  store, a look's name, or `NULL` for the app's own. So the language doesn't
+  change, and saving a version, or starting the draft again, leaves it.
+- **It's set with `POST /build/<id>/look`**, `{ "look": "sketch" }`, or `null`
+  for the app's own, checked for its `Origin`, then the session. Whoever may
+  open the Build page may, by `mayOpen`, so an admin too. `LOOKS`, in
+  `viewer/look.js`, is the one list of looks, and the server refuses any
+  other. Each Build page open on the prototype hears, by the `look` event on
+  its stream, sent as it opens too. Someone with a link sees a change when
+  they next open or reload it.
+- **The server sends the page with the look already on it**, as a class on
+  its `<html>`, which `viewer/looks.css` draws. So the first paint is right,
+  without waiting for a script, and the Content Security Policy is as it
+  was. It's put only on a page for someone who may be given the prototype:
+  `lookOf`, in `src/main.js`. That page is `no-store`, so the service worker
+  never keeps it.
+- **The control draws a choice at once, then keeps it.** If it can't, it
+  says so, and goes back to what's kept.
 - **`viewer/looks.css` is the one stylesheet that reaches inside
   `<govuk-app>`**: on `#app`, and the phone that holds it, by where it is,
   never a class of the library's: a filter, a clip-path, a font, and some
@@ -904,7 +943,9 @@ What carries over from the schema repo, where each was decided:
   Only these looks fetch it.
 - **A custom component isn't sketched**: its frame is drawn with none of the
   filters around it. In sketch, the viewer gives it a stylesheet that makes
-  it grey (`frameStyles`, in `viewer/look.js`).
+  it grey (`frameStyles`, in `viewer/look.js`). The frame is given it as it
+  starts, so choosing or leaving sketch on the Build page draws a screen of
+  a prototype with custom components again, keeping what's been typed.
 - **Crayon and sketch clip the screen themselves**, to the phone's corners,
   in every browser, as Firefox draws an SVG filter as if nothing inside it
   clipped what overflows it (Mozilla bug 1961378). A test holds the clip is
@@ -1214,7 +1255,9 @@ against the server as `npm run serve` runs it.
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
   `tests/components.test.js`, `tests/build-page.test.js`,
-  `tests/built-in-agent-page.test.js`, `tests/kept-chat-page.test.js`,
+  `tests/built-in-agent-page.test.js`, `tests/build-page-cost.test.js`,
+  `tests/kept-chat-page.test.js`,
+  `tests/look-page.test.js`,
   `tests/wait-for-agent.test.js`,
   `tests/invitation-links.test.js` and `tests/prototype-list.test.js` drive
   the installed Chrome, and Firefox

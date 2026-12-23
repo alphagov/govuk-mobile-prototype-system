@@ -1,6 +1,7 @@
 /**
  * The store: designers, their tokens' hashes, prototypes and every version of
- * each, marked if deleted, each one's draft, invitations, with their keys,
+ * each, marked if deleted, with its look, each one's draft, invitations,
+ * with their keys,
  * the hashes of sign-in links and sessions, how many tokens the built-in
  * agent has used on each prototype, and what's been said on its Build page,
  * in one SQLite file, with node:sqlite.
@@ -151,6 +152,9 @@ export const MIGRATIONS = [
     forgotten_to INTEGER NOT NULL DEFAULT 0,
     working INTEGER NOT NULL DEFAULT 0
   );`,
+  // How rough a prototype looks, to everyone it's shown to: the name of a
+  // look, which its designer chooses, or nothing for the app's own.
+  'ALTER TABLE prototypes ADD COLUMN look TEXT;',
 ]
 
 /**
@@ -199,8 +203,9 @@ export function openStore(path) {
     withdrawTokensOf: db.prepare('UPDATE tokens SET withdrawn_at = ? WHERE designer = ? AND withdrawn_at IS NULL'),
     addPrototype: db.prepare('INSERT INTO prototypes (id, designer, created_at) VALUES (?, ?, ?)'),
     prototype: db.prepare(`
-      SELECT prototypes.id, prototypes.designer, designers.email, prototypes.created_at AS createdAt, prototypes.deleted_at AS deletedAt
+      SELECT prototypes.id, prototypes.designer, designers.email, prototypes.created_at AS createdAt, prototypes.deleted_at AS deletedAt, prototypes.look
       FROM prototypes JOIN designers ON designers.id = prototypes.designer WHERE prototypes.id = ?`),
+    setLook: db.prepare('UPDATE prototypes SET look = ? WHERE id = ?'),
     deletePrototype: db.prepare('UPDATE prototypes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'),
     restorePrototype: db.prepare('UPDATE prototypes SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL'),
     addVersion: db.prepare(`
@@ -255,6 +260,7 @@ export function openStore(path) {
       JOIN prototypes ON prototypes.id = model_usage.prototype
       WHERE prototypes.designer = ? AND prototypes.deleted_at IS NULL
       GROUP BY prototype, model`),
+    usageOf: db.prepare(`SELECT ${USED} FROM model_usage WHERE prototype = ? GROUP BY model`),
     usageOfEach: db.prepare(`SELECT prototype, ${USED} FROM model_usage GROUP BY prototype, model`),
     usageBetween: db.prepare(`SELECT ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY model`),
     addMessage: db.prepare('INSERT INTO messages (prototype, id, sender, body, said_at) VALUES (?, ?, ?, ?, ?)'),
@@ -315,8 +321,10 @@ export function openStore(path) {
     /** Withdraws every live token of the designer. Returns how many. */
     withdrawTokensOf: (designer, at) => Number(statements.withdrawTokensOf.run(at, designer).changes),
     addPrototype: ({ id, designer, createdAt }) => { statements.addPrototype.run(id, designer, createdAt) },
-    /** A prototype, deleted or not, with its designer's id. */
+    /** A prototype, deleted or not, with its designer's id, and its look, null for the app's own. */
     prototype: id => row(statements.prototype.get(id)),
+    /** Keeps how rough a prototype looks: a look's name, or null for the app's own. */
+    setLook: (id, look) => { statements.setLook.run(look, id) },
     /** Marks a prototype deleted. Nothing of it is removed but its conversation, which is deleted for good. */
     deletePrototype: (id, at) => {
       together(() => {
@@ -373,6 +381,8 @@ export function openStore(path) {
     tokensOn: day => statements.tokensOn.get(day).tokens,
     /** What each model has used on each of a designer's prototypes, but not those deleted: `{ prototype, model, input, cacheWrite, cacheRead, output }`. */
     usageOfTheirs: designer => statements.usageOfTheirs.all(designer).map(row),
+    /** The same for one prototype, without its `prototype`. */
+    usageOf: prototype => statements.usageOf.all(prototype).map(row),
     /** The same for every designer's, deleted ones too. */
     usageOfEach: () => statements.usageOfEach.all().map(row),
     /** The same for everyone's together, not each prototype's, from one day to another, both counted. */

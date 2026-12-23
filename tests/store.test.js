@@ -206,6 +206,8 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
     // A designer's own, without those deleted, or anyone else's.
     assert.deepEqual(updated.usageOfTheirs(1), [times(4, 'one'), times(1, 'two')].map(each => ({ prototype: 'paaaaaaaaaaaaaaaaaaaa', ...each })))
     assert.deepEqual(updated.usageOfTheirs(2), [])
+    assert.deepEqual(updated.usageOf('paaaaaaaaaaaaaaaaaaaa'), [times(4, 'one'), times(1, 'two')])
+    assert.deepEqual(updated.usageOf('pccccccccccccccccccc'), [])
     assert.deepEqual(updated.usageOfEach().map(({ prototype, model, input }) => [prototype[1], model, input]), [['a', 'one', 4], ['a', 'two', 1], ['b', 'one', 1]])
     assert.deepEqual(updated.usageBetween('2026-12-01', '2026-12-31'), [times(4, 'one'), times(1, 'two')])
     assert.throws(() => updated.addUsage({ ...used, prototype: 'pccccccccccccccccccc' }), /FOREIGN KEY/)
@@ -285,5 +287,31 @@ test('what\'s deleted isn\'t left in the file, or in SQLite\'s log beside it', (
   } finally {
     store.close()
     removeStore(kept)
+  }
+})
+
+test('a prototype made before looks were kept has the app\'s own, until its designer chooses another, which is kept', () => {
+  const old = testStore()
+  try {
+    // A file as the store made it just before, with a prototype.
+    const before = MIGRATIONS.findIndex(step => step.includes('ADD COLUMN look'))
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO prototypes (id, designer, created_at) VALUES ('paaaaaaaaaaaaaaaaaaaa', 1, '2026-11-30T00:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    assert.equal(updated.prototype('paaaaaaaaaaaaaaaaaaaa').look, null)
+    updated.setLook('paaaaaaaaaaaaaaaaaaaa', 'sketch')
+    updated.close()
+    const again = openStore(storePath(old))
+    assert.equal(again.prototype('paaaaaaaaaaaaaaaaaaaa').look, 'sketch')
+    again.close()
+  } finally {
+    removeStore(old)
   }
 })

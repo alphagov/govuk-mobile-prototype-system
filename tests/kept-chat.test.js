@@ -293,7 +293,7 @@ test('the designer clears the chat: it\'s deleted, Claude stops and forgets it, 
   // A page opened since, after a restart too, has none of it, and Claude starts afresh.
   await restart()
   await onPage(id, async page => {
-    assert.deepEqual(page.events.map(({ event }) => event), ['talk', 'version', 'draft', 'agent', 'cleared', 'introduction'])
+    assert.deepEqual(page.events.map(({ event }) => event), ['talk', 'version', 'draft', 'look', 'cost', 'agent', 'cleared', 'introduction'])
     script(says(`Afresh, ${SAID}`))
     const { id: next } = await (await say(id, `Third, ${SAID}`)).json()
     assert.ok(next > page.sent('cleared')[0].upTo)
