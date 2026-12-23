@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
-import { INTRODUCTION, REFERENCES, WHY, hasAgent, introductionFor, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { INTRODUCTION, REFERENCES, WHY, counts, dayOf, hasAgent, introductionFor, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
 import { MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
 
@@ -15,13 +15,19 @@ test('only a prototype whose designer is on the list has it, and with no list, n
 })
 
 test('what a request used is added up, and logged as numbers alone', () => {
-  const usage = { input_tokens: 1_000_000, cache_creation_input_tokens: 2_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 4_000_000 }
-  assert.equal(tokensIn(usage), 10_000_000)
-  const line = usageLine(usage, 12, 34)
-  assert.equal(line, 'Built-in agent: 1000000 tokens in, 2000000 written to the cache, 3000000 read from it, 4000000 out. 12 tokens in this conversation, 34 today')
+  const used = counts({ input_tokens: 1_000_000, cache_creation_input_tokens: 2_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 4_000_000 })
+  assert.equal(tokensIn(used), 10_000_000)
+  assert.equal(usageLine(used, 12, 34), 'Built-in agent: 1000000 tokens in, 2000000 written to the cache, 3000000 read from it, 4000000 out. 12 tokens in this conversation, 34 today')
+  // If it couldn't be counted.
+  assert.match(usageLine(used, 12, undefined), / 12 tokens in this conversation$/)
   // An answer that doesn't say.
-  assert.equal(tokensIn(undefined), 0)
-  assert.equal(tokensIn({ input_tokens: 'lots', output_tokens: 5 }), 5)
+  assert.equal(tokensIn(counts(undefined)), 0)
+  assert.equal(tokensIn(counts({ input_tokens: 'lots', output_tokens: 5 })), 5)
+})
+
+test('a day is by UTC', () => {
+  assert.equal(dayOf('2026-12-23T23:59:59.999Z'), '2026-12-23')
+  assert.equal(dayOf('2026-12-24T00:00:00.000Z'), '2026-12-24')
 })
 
 test('every reference in the skill is one it may read, but the one about designs, which it can\'t see', () => {

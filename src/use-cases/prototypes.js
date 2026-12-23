@@ -17,6 +17,7 @@
  * A prototype that's someone else's is answered as one that doesn't exist, so
  * nobody can find out which ids are in use. So is one that's been deleted.
  */
+import { costOf } from '../domain/cost.js'
 import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
 import { hasConnected } from '../domain/token.js'
 import { makeToken } from './designers.js'
@@ -104,12 +105,13 @@ export function getPrototype(designer, id, { store }) {
 
 /**
  * A prototype the designer may open, for its page in their account: its id,
- * its latest version's title, and its designer's address, `madeBy`.
+ * its latest version's title, its designer's address, `madeBy`, and what
+ * the built-in agent has cost on it, `cost`, as `costOf` gives it.
  */
 export function findPrototype(designer, id, { store }) {
   const prototype = store.prototype(id)
   if (!mayOpen(prototype, designer)) return { notFound: true }
-  return { found: { id, title: store.latestTitle(id), madeBy: prototype.email } }
+  return { found: { id, title: store.latestTitle(id), madeBy: prototype.email, cost: costOf(store.usageOf(id)) } }
 }
 
 /**
@@ -138,11 +140,19 @@ export function deletedTitle(designer, id, { store }) {
 /**
  * Every designer's prototypes, deleted ones too, most recently saved first,
  * each with its designer's address, `email`, and when it was deleted,
- * `deletedAt`, if it was: for an admin alone.
+ * `deletedAt`, if it was, and what the built-in agent has cost on it,
+ * `cost`; and what it's cost on all of them this month, by UTC,
+ * `costThisMonth`: for an admin alone.
  */
-export function allPrototypes(designer, { store }) {
+export function allPrototypes(designer, { store, now }) {
   if (!isAdmin(designer)) return { notFound: true }
-  return { found: store.allPrototypes() }
+  const used = Map.groupBy(store.usageOfEach(), ({ prototype }) => prototype)
+  const month = now().slice(0, 7)
+  return {
+    found: store.allPrototypes().map(prototype => ({ ...prototype, cost: costOf(used.get(prototype.id) ?? []) })),
+    // No month has a day after its 31st.
+    costThisMonth: costOf(store.usageBetween(`${month}-01`, `${month}-31`)),
+  }
 }
 
 /**

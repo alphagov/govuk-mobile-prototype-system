@@ -140,7 +140,9 @@ of its own copies the file across. That task never opens the store.
 **Everything since the copy was made is lost**, so tell designers first. What
 was stopped since then works again: tokens and invitations withdrawn,
 sessions signed out of, and prototypes deleted. Ask designers to look at
-their agents' links and invitations, and withdraw those again.
+their agents' links and invitations, and withdraw those again. What the
+built-in agent used since then is no longer in its costs, or in the day's
+limit.
 
 The site is down from step 1 to step 6. Merge nothing to `main` until it's
 done, as a deploy would start the server again.
