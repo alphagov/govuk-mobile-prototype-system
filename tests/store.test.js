@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { MIGRATIONS, openStore, storePath } from '../src/adapters/sqlite.js'
-import { ROOT, nightlyOf, removeStore, testStore } from './helpers/run.js'
+import { ROOT, removeStore, testStore } from './helpers/run.js'
 
 const name = testStore()
 const elsewhere = testStore()
@@ -260,7 +260,7 @@ test('a file made before what\'s said was kept has nothing said, and keeps it fr
   }
 })
 
-test('what\'s deleted isn\'t left in the file, or in SQLite\'s log beside it', async () => {
+test('what\'s deleted isn\'t left in the file, or in SQLite\'s log beside it', () => {
   const kept = testStore()
   const store = openStore(storePath(kept))
   const inFiles = text => ['', '-wal'].some(suffix => existsSync(storePath(kept) + suffix) && readFileSync(storePath(kept) + suffix).includes(text))
@@ -278,9 +278,8 @@ test('what\'s deleted isn\'t left in the file, or in SQLite\'s log beside it', a
     store.deletePrototype(deleted, '2026-12-23T13:00:00.000Z')
     assert.equal(inFiles(`said on ${deleted}`), false)
     assert.deepEqual(store.messagesOf(deleted), [])
-    // Older messages, dropped as others are said, go from the log once it's copied, as it is each night.
+    // Older messages, dropped as another is said, go too.
     store.addMessage({ prototype: trimmed, id: 21, from: 'designer', text: 'The latest', at: '2026-12-23T12:00:00.000Z', keep: 1 })
-    await store.backupTo(storePath(nightlyOf(kept)))
     assert.equal(inFiles(`said on ${trimmed}`), false)
     assert.ok(inFiles('The latest'))
   } finally {

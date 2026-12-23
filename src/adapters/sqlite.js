@@ -14,7 +14,7 @@
  * What's deleted is overwritten, as `secure_delete` is on, which it isn't
  * unless it's asked for. SQLite writes each change to a log beside the file
  * first, `-wal`, and leaves it there once it's in the file, so the log is
- * emptied too, when a conversation is deleted, and each night.
+ * emptied too, whenever something said is deleted.
  */
 import { DatabaseSync, backup } from 'node:sqlite'
 import { setTimeout } from 'node:timers/promises'
@@ -379,10 +379,11 @@ export function openStore(path) {
     usageBetween: (from, to) => statements.usageBetween.all(from, to).map(row),
     /** Keeps a message said on a prototype's Build page, `from` the designer or the agent, and deletes all but the latest `keep`. */
     addMessage: ({ prototype, id, from, text, at, keep }) => {
-      together(() => {
+      const dropped = together(() => {
         statements.addMessage.run(prototype, id, from, text, at)
-        statements.dropOldMessages.run(prototype, prototype, keep)
+        return statements.dropOldMessages.run(prototype, prototype, keep).changes
       })
+      if (dropped > 0) emptyLog()
     },
     /** What's been said on a prototype's Build page, oldest first, each `{ id, from, text, at }`. */
     messagesOf: id => statements.messagesOf.all(id).map(row),
@@ -413,13 +414,9 @@ export function openStore(path) {
      * storePath, never from a request. It's made off the main thread, a few
      * pages at a time, but a query waits for the step under way. `signal`
      * gives it up between steps, leaving the file part made. Returns how many
-     * pages it copied. The log is emptied first, so each night at least,
-     * nothing deleted is left in it.
+     * pages it copied.
      */
-    backupTo: (path, { signal } = {}) => {
-      emptyLog()
-      return backup(db, path, { rate: BACKUP_PAGES, progress: () => signal?.throwIfAborted() })
-    },
+    backupTo: (path, { signal } = {}) => backup(db, path, { rate: BACKUP_PAGES, progress: () => signal?.throwIfAborted() }),
     close: () => db.close(),
   }
 }

@@ -609,9 +609,10 @@ lists its addresses.
 - **What's deleted isn't left in the store's files.** SQLite leaves deleted
   text in its file unless `secure_delete` is on, which it isn't by default,
   so `openStore` switches it on. It leaves text in the log beside the file,
-  `-wal`, too, so that's emptied when a chat is cleared or deleted, and
-  before each nightly copy, which sees to older messages dropped one at a
-  time. The copies are another matter: a chat deleted here stays in
+  `-wal`, too, so that's emptied whenever a message is deleted: when a chat is
+  cleared, or deleted, or its oldest message dropped. It isn't as a server
+  starts, or makes its nightly copy, as emptying it stops any other program,
+  such as `npm run token`, writing for a moment. The copies are another matter: a chat deleted here stays in
   `nightly.db` until the next night, and in AWS Backup's copies until they
   expire, after 35 days. The dialog that asks says about 5 weeks.
 - **If a message can't be kept, whoever's on the page is told.** The
