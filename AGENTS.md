@@ -527,8 +527,8 @@ lists its addresses.
   talk to the agent, which an admin may not; `version`, as soon as it
   opens and on each save; `draft`, as soon as it opens and on each change
   to the draft, saying whether it's the latest version and whether it
-  passes the checks; `show`, `message` and `agent`; and `introduction`, for
-  the built-in agent alone, below. A page ignores any it
+  passes the checks; `show`, `message` and `agent`; and `cost` and
+  `introduction`, for the built-in agent alone, below. A page ignores any it
   doesn't know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -548,7 +548,8 @@ lists its addresses.
   `data-viewer-at`, on the Build page alone.
 - **The panel is mostly the conversation.** Above it, a link back to the
   list of prototypes, "Your prototypes", or, for an admin, "All
-  prototypes", the prototype's title, and whether the agent is connected.
+  prototypes", the prototype's title, whether the agent is connected, and,
+  under that, what the built-in agent has cost on it, for those who see it.
   In it, between the messages, a short notice of each version saved, and
   what the agent shows, and, last, the agent working, while it is. Below
   it, a short line while the draft isn't the latest version, and the box
@@ -723,6 +724,8 @@ has yet checked in the log that the cache works.
 - **If the store can't keep a count**, the designer still gets the reply, and
   the log says those tokens are missing from costs and the day's limit, with
   how many on the next line. The conversation's limit still counts them.
+  Until the server restarts, the prototype's Build page says its total has
+  "some missing", or is "not known" if there's no other. The lists don't.
 - **What it costs is worked out only when it's shown**, by
   `src/domain/cost.js`, so correcting a price there corrects what came before
   too. The prices are Anthropic's own, as AWS's for London weren't found, so
@@ -732,11 +735,21 @@ has yet checked in the log that the cache works.
   price", never as nothing, and a test fails if the model that's hosted has
   none. Under a cent is "Less than $0.01". With no tokens kept, it's "None
   recorded", not "Nothing", as not everything paid for could be: see above.
-  `costWords` has all these words, for both lists and the month's total.
-- **It's shown in the lists of prototypes**, never on a prototype's own page:
-  to its designer, in theirs, and to an admin, in all prototypes. See "Your
-  prototypes" and "Admins", above. A designer's list asks the store for their
+  `costWords` has all these words, for both lists, the month's total and the
+  Build page, whose line, `costLine`, says "No cost recorded yet" for none.
+- **It's shown in the lists of prototypes**, never on a prototype's own page
+  in the account: to its designer, in theirs, and to an admin, in all
+  prototypes. See "Your prototypes" and "Admins", above. A designer's list asks the store for their
   own alone, in one query. The API and MCP don't give it.
+- **It's on the Build page too, and changes as Claude works**, as David asked
+  on 23 December 2026: the prototype's whole total, the same as the list's,
+  under whether Claude is connected. The `cost` event has the words, as the
+  stream opens and after each answer is counted, one that comes after Stop
+  too. `costSoFar`, in `src/use-cases/prototypes.js`, decides who's sent it, by
+  the list's rule, but for this prototype alone: if it has the agent, or it's
+  been used on it. To anyone else, no event is sent. It's one line, so the
+  conversation doesn't move as it changes, and isn't in a live region, so a
+  screen reader can read it, and isn't told each time.
 - **Each answer logs its tokens**, never what was said, whose it was, or
   which prototype it was on. No cost is logged.
 - **An error from Bedrock is logged** as its status, its kind and the
@@ -1164,7 +1177,8 @@ against the server as `npm run serve` runs it.
   tricky.
 - **In a browser**: `tests/look.test.js`, `tests/offline.test.js`,
   `tests/components.test.js`, `tests/build-page.test.js`,
-  `tests/built-in-agent-page.test.js`, `tests/wait-for-agent.test.js`,
+  `tests/built-in-agent-page.test.js`, `tests/build-page-cost.test.js`,
+  `tests/wait-for-agent.test.js`,
   `tests/invitation-links.test.js` and `tests/prototype-list.test.js` drive
   the installed Chrome, and Firefox
   for the looks, the Build page, the built-in agent, waiting for an agent,

@@ -301,6 +301,13 @@
     background: var(--govuk-error-colour);
   }
 
+  /* What Claude has cost so far, on a line of its own, as the longest that's
+     usual doesn't fit beside whether it's connected. */
+  .viewer-build__cost {
+    margin: 0;
+    color: var(--govuk-secondary-text-colour);
+  }
+
   .viewer-build__connection {
     margin: 5px 0 0;
   }

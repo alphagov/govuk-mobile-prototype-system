@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PRICES, costOf, costWords } from '../../src/domain/cost.js'
+import { PRICES, costLine, costOf, costWords } from '../../src/domain/cost.js'
 import { ROOT } from '../helpers/run.js'
 
 const MODEL = 'anthropic.claude-sonnet-5-5'
@@ -36,6 +36,14 @@ test('with no tokens, it says none are recorded, not that it cost nothing, as no
   assert.equal(costWords(costOf([])), 'None recorded')
   // An answer that didn't say what it used.
   assert.equal(costWords(costOf([used({}), used({}, 'anthropic.claude-not-real')])), 'None recorded')
+})
+
+test('the Build page\'s line has the list\'s words, and never a total that\'s missing some as if it were right', () => {
+  const some = costOf([used({ output: 140_000 })])
+  assert.equal(costLine(some, false), `Estimated cost: ${costWords(some)}`)
+  assert.equal(costLine(some, true), 'Estimated cost: $1.40, with some missing')
+  assert.equal(costLine(costOf([]), false), 'No cost recorded yet')
+  assert.equal(costLine(costOf([]), true), 'Estimated cost: not known')
 })
 
 test('the model that\'s hosted has a price', () => {

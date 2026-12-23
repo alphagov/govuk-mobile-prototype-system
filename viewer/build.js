@@ -26,7 +26,7 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `draft`, `show`, `message`, `agent` and `introduction`. Any other is ignored,
+ * `version`, `draft`, `cost`, `show`, `message`, `agent` and `introduction`. Any other is ignored,
  * so more can be added. They're handled one at a time, in the order they
  * came, so a screen shown in a new draft is shown once that draft is.
  *
@@ -45,7 +45,8 @@
  * `agent` event, says which. While Claude works, a button stops it. Where
  * nothing's been said yet, the server sends what Claude says first,
  * `introduction`: it's first in the conversation, only while Claude is who
- * answers.
+ * answers. What Claude has cost on the prototype so far, `cost`, is under
+ * whether it's connected, and changes as it works.
  *
  * Everything here is the viewer's own, outside <govuk-app>, so nothing
  * styles the library's components.
@@ -113,10 +114,14 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   light.setAttribute('aria-hidden', 'true')
   const connected = make('span')
   status.append(light, connected)
+  // What Claude has cost on the prototype so far, once the server says. It
+  // changes as Claude works, so it's in nothing that's announced each time.
+  const cost = make('p', 'govuk-body-s viewer-build__cost')
+  cost.hidden = true
   // Only when something's wrong with the connection.
   const connection = make('p', 'govuk-body-s viewer-build__connection', 'Connecting…')
   connection.setAttribute('role', 'status')
-  header.append(back, name, status, connection)
+  header.append(back, name, status, cost, connection)
 
   // The conversation fills the rest, with what's happened to the prototype
   // between its messages: each version saved, and what the agent shows.
@@ -450,6 +455,12 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (!(await reload(next))) return
       running = JSON.stringify(next)
       name.textContent = next.title
+    },
+
+    /** What Claude has cost on the prototype so far, in words. */
+    cost({ text }) {
+      cost.textContent = text
+      cost.hidden = false
     },
 
     /**

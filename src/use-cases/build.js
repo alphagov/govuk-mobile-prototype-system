@@ -11,6 +11,7 @@
  * - `conversations`: what the designer and their agent have said about each,
  *   and the agents waiting for the designer's next message
  * - `now()`: the time, as an ISO 8601 string
+ * - `hasBuiltIn` and `uncounted`: what `costSoFar` needs (prototypes.js)
  *
  * A prototype that's someone else's is answered as one that doesn't exist,
  * as everywhere else.
@@ -20,7 +21,7 @@ import { readAsking, readMessage, slowDown, tooMany } from '../domain/conversati
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
 import { draftOnShow, draftState } from './drafts.js'
-import { mayOpenPrototype } from './prototypes.js'
+import { costSoFar, mayOpenPrototype } from './prototypes.js'
 
 /**
  * Starts the designer watching their prototype `id`: `watcher`, `{ tell,
@@ -32,7 +33,9 @@ import { mayOpenPrototype } from './prototypes.js'
  * version and passes the checks, what's been said so far, what their agent
  * is doing now, `{ listening, working, delivered }`, whether they may
  * talk to it: an admin only watches; and what the agent built in to the page
- * says first, if it's there and nothing's been said. Or `{ notFound }`.
+ * says first, if it's there and nothing's been said. And `cost`, what that
+ * agent has cost on it so far, if they're to be told: the watcher is told of
+ * each change to that, too. Or `{ notFound }`.
  */
 export function watch(designer, id, watcher, ports) {
   const { store, watching, conversations } = ports
@@ -44,6 +47,7 @@ export function watch(designer, id, watcher, ports) {
   return {
     latest: { version, savedAt },
     draft: draftState(id, ports),
+    cost: costSoFar(id, ports),
     messages,
     agent,
     talk,

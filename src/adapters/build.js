@@ -40,6 +40,9 @@
  *   checks. The page fetches it, if it does, and runs it, if it isn't
  *   what it's showing. If it doesn't, the agent is part-way through a
  *   change, and the page keeps what it's showing
+ * - `cost`, `{ text }`: what the agent built in to the page has cost on the
+ *   prototype so far, in words. As soon as the stream opens, and after each
+ *   of the model's answers. Only if it has that agent, or it's been used on it
  * - `show`, `{ screen, component, caption }`: what the designer's agent
  *   asked to show them, in the draft (src/domain/show.js)
  * - `message`, `{ id, from, text, at }`: something the designer or their
@@ -178,6 +181,7 @@ export function build({ owns, watch, say, linkToShare, stop, draft, origin, repe
         message('talk', { talk: watched.talk })
         message('version', watched.latest)
         message('draft', watched.draft)
+        if (watched.cost !== undefined) message('cost', watched.cost)
         message('agent', watched.agent)
         for (const said of watched.messages) message('message', said)
         if (watched.introduction !== undefined) message('introduction', { text: watched.introduction })
