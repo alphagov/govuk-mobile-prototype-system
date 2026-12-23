@@ -48,6 +48,12 @@ test('it\'s told to follow GOV.UK\'s patterns, that the app\'s way wins over the
   assert.match(told, /What the designer asks for wins\. If it goes against a pattern, do it, and say so in one line .* with the link/)
 })
 
+test('it\'s told to use British English, in the prototype and in what it says, but to leave the names in the code alone', () => {
+  const told = systemPrompt('')
+  assert.match(told, /Use British English, in the prototype and in your messages/)
+  assert.match(told, /Leave the names of parts, attributes and CSS as they are/)
+})
+
 test('everything it tells the designer fits in a message', () => {
   for (const words of [INTRODUCTION, ...Object.values(WHY)]) assert.ok(words.length <= MAX_MESSAGE)
 })

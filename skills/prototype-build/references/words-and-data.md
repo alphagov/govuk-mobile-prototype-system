@@ -28,6 +28,7 @@ A prototype is shared, saved and shown to people in research, so nothing in it m
 The words are most of a screen. Write them as GOV.UK does, following its [content design guidance](https://www.gov.uk/guidance/content-design/writing-for-gov-uk) and [style guide](https://www.gov.uk/guidance/style-guide/a-to-z):
 
 - **Plain, short and direct.** The words the user would use, not the department's. "Enter your postcode", not "Please provide your postal code".
+- **British English,** in spelling and words: “organisation”, “colour”, “postcode”, “mobile phone”. “Licence” is the thing you hold, and “license” is to give one.
 - **Sentence case** for everything: titles, headings, buttons, rows. "Check your answers", not "Check Your Answers". Proper names keep their capitals: Face ID, GOV.UK One Login.
 - **"You" for the user, "we" for the service.**
 - **Buttons say what they do,** in a word or two: Continue, Confirm, Sign out, Add vehicle. Not "OK", "Submit" or "Click here".
