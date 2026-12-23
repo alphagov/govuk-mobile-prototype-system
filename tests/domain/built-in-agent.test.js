@@ -40,6 +40,14 @@ test('what it\'s told has the skill, without its front matter', () => {
   assert.match(told, /<skill>\n# Build\n\n---\n\nMore\n<\/skill>$/)
 })
 
+test('it\'s told to follow GOV.UK\'s patterns, that the app\'s way wins over them, and the designer over both', () => {
+  const told = systemPrompt('')
+  assert.match(told, /Follow the GOV\.UK Design System's patterns\./)
+  assert.match(told, /where the app has its own way, .* the app's way wins/)
+  assert.match(told, /Read patterns with read_reference before you plan, add or change a question, a form or a journey/)
+  assert.match(told, /What the designer asks for wins\. If it goes against a pattern, do it, and say so in one line .* with the link/)
+})
+
 test('everything it tells the designer fits in a message', () => {
   for (const words of [INTRODUCTION, ...Object.values(WHY)]) assert.ok(words.length <= MAX_MESSAGE)
 })

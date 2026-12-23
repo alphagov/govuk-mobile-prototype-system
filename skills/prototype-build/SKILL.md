@@ -61,7 +61,7 @@ Before building more than one screen, show the plan in plain words, and wait for
 > 2. **What do you want to plant?**: choose Hedge or Topiary, with Continue to 3 for a hedge, or 4.
 > 3. **How long will the hedge be?**: one question, with Continue to 4.
 > 4. **How tall will it grow?**: one question, with Continue to 5.
-> 5. **Check your answers**: each answer, which they can press to change, and Confirm to 6.
+> 5. **Check your answers**: each answer, which they can press to change, and Register shrub to 6.
 > 6. **Shrub registered**: a short "done" screen, with Done back to Home.
 >
 > Remembered: what they're planting, its length and its height, shown on 5.
@@ -91,6 +91,8 @@ Read the reference for each thing the journey needs, and not the others:
 | --- | --- |
 | Any new screen: which components, the tab bar, text that shows a value | [references/screens.md](references/screens.md) |
 | Buttons, rows and links that go somewhere, back buttons, sheets, tabs | [references/moving.md](references/moving.md) |
+| A question, a form or a new journey: what to ask, in GOV.UK's words, and what to leave out | [references/patterns.md](references/patterns.md) |
+| Optional questions about equality, such as ethnic group or disability | [references/equality-questions.md](references/equality-questions.md) |
 | Questions to answer, errors, a "Check your answers" screen | [references/questions.md](references/questions.md) |
 | Something shown or hidden, or a way through that depends on an answer | [references/values.md](references/values.md) |
 | Facts looked up, such as the council for a postcode, or a list of results | [references/data.md](references/data.md) |

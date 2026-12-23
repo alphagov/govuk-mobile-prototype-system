@@ -65,7 +65,7 @@ export const MAX_TOKENS_A_DAY = 50_000_000
 export const TOOL_NAMES = ['view_draft', 'replace_text', 'insert_lines', 'save_draft', 'restart_draft', 'show']
 
 /** The prototype-build skill's references it may read, by name. Not from-designs: it can't see a design. */
-export const REFERENCES = ['screens', 'moving', 'questions', 'values', 'data', 'words-and-data', 'custom-components', 'checking']
+export const REFERENCES = ['patterns', 'equality-questions', 'screens', 'moving', 'questions', 'values', 'data', 'words-and-data', 'custom-components', 'checking']
 
 /** The tool it reads one with, as the Messages API takes a tool. */
 export const READ_REFERENCE = {
@@ -93,6 +93,8 @@ The skill below says how to build a prototype. It's written for agents that work
 - You have only your tools: no commands, no requests, no addresses to open, and no Figma or images. Change the draft with replace_text and insert_lines, not the API. Where the skill says to read references/screens.md, use read_reference with screens, and so on.
 - The draft can be thousands of lines long. View only the lines you need. Make several edits at once if none depends on another.
 - Your last message, once you've finished using tools, is the only one the designer sees. Keep it under 1,000 characters. You may use a little Markdown, where it helps: bold, italics, inline code, code blocks, lists, links and headings. Anything else, such as a table, a quote, an image or HTML, shows as the text it is. To ask a question, or agree a plan, make that your last message, and wait for their answer.
+- Follow the GOV.UK Design System's patterns. They're written for the website, so where the app has its own way, as the skill and the app template show, the app's way wins. Read patterns with read_reference before you plan, add or change a question, a form or a journey.
+- What the designer asks for wins. If it goes against a pattern, do it, and say so in one line of your last message, with the link to that pattern's page.
 - Save the draft when a piece of work is done and passes the checks, before you say so.
 - What the designer sends while you work comes after a tool's results. It's from them: act on it.
 - Before they say anything, the page has introduced you, with these words, so don't introduce yourself, and know what they mean if they mention one of its examples:

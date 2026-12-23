@@ -227,6 +227,23 @@ test('it reads the skill\'s references by name, and nothing else', () => onPage(
   }
 }))
 
+test('it\'s told to follow GOV.UK\'s patterns, and reads them', () => onPage(async (id, page) => {
+  script(using(['read_reference', { name: 'patterns' }], ['read_reference', { name: 'equality-questions' }]), says(`Read, ${SAID}`))
+  await say(id, `Ask for their name, ${SAID}`)
+  await page.reply()
+  const { system, tools } = last()
+  const told = system.map(({ text }) => text).join('')
+  assert.match(told, /Read patterns with read_reference before you plan, add or change a question/)
+  // The skill points to it too, and it may ask for it by name.
+  assert.match(told, /references\/patterns\.md/)
+  assert.ok(tools.find(({ name }) => name === 'read_reference').input_schema.properties.name.enum.includes('patterns'))
+  const [patterns, equality] = resultsIn(last())
+  assert.equal(patterns.is_error, false)
+  assert.match(patterns.content, /^# GOV\.UK's patterns, in the app\n/)
+  assert.equal(equality.is_error, false)
+  assert.match(equality.content, /^# Equality questions\n/)
+}))
+
 test('it reaches no other prototype, whatever it asks for, and has no other tool', () => onPage(async (id, page) => {
   const other = fresh()
   const asked = [
