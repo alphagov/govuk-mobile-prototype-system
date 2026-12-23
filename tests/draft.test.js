@@ -85,6 +85,31 @@ test('replacing a piece changes the draft, not the latest version, and answers w
   assert.ok(errors.some(error => error.includes('away')), errors.join('\n'))
 })
 
+test('a screen\'s name can be too long, and what\'s wrong is said in short, however long it is', async () => {
+  const shown = `${'a'.repeat(100)}…`
+  for (const length of [101, 60_000]) {
+    const id = await create()
+    const response = await insert(id, 6, `    "${'a'.repeat(length)}": { "components": [7] },`)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), {
+      lines: 14,
+      changed: { from: 7, to: 7 },
+      errors: [`/screens: property name "${shown}" is longer than 100 characters`, `/screens/${shown}/components/0: expected object, got number`],
+    }, `${length} characters`)
+  }
+})
+
+test('a draft with very many things wrong answers the first hundred, and says there are more', async () => {
+  const id = await create()
+  const button = '        { "type": "button", "text": "Next", "action": { "go": "away" } },'
+  const response = await insert(id, 8, Array(500).fill(button).join('\n'))
+  assert.equal(response.status, 200)
+  const { errors } = await response.json()
+  assert.equal(errors.length, 101)
+  assert.equal(errors[0], '/screens/home/components/0/action/go: the prototype has no screen called "away"')
+  assert.equal(errors[100], '/: has more than 100 errors: these are the first 100')
+})
+
 test('an edit says when the draft isn\'t JSON', async () => {
   const id = await create()
   const response = await replace(id, '"title": "Hello",', '"title": "Hello"')
