@@ -8,20 +8,46 @@ on:
   workflow_call:
   workflow_dispatch:
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
 permissions:
   contents: read
   id-token: write
 
 jobs:
+  # Two merges close together are tested at the same time, and the older one's
+  # tests can finish last. It stops here, as the newer one has its changes
+  # too. This must be a job of its own, before `deploy`: a deploy that joins
+  # the queue takes the place of any already waiting, so an older one that was
+  # only stopped there would have pushed the newer one out.
+  latest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      latest: ${{ steps.check.outputs.latest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check main hasn't moved on
+        id: check
+        run: infra/latest.sh origin "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Say it isn't being deployed
+        if: steps.check.outputs.latest != 'true'
+        run: echo "::notice title=Not deployed::main has a newer commit, which is deployed once its own tests pass."
+
   deploy:
+    needs: latest
+    # One at a time. Only the latest to join waits, in place of any other.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     # The service runs on ARM, so the image is built on ARM, not emulated.
     runs-on: ubuntu-24.04-arm
     # The AWS role trusts main only, so another branch would fail to sign in.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.latest.outputs.latest == 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v7

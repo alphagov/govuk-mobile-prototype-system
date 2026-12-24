@@ -1097,6 +1097,13 @@ above, so merging is releasing. Deploys run one at a time. A merge made
 while one runs waits for it, but only the latest waits: if there are
 several, the others are skipped, as the latest has their changes too.
 
+**An older commit is never deployed over a newer one.** Merges close together
+are tested at the same time, so the older one's tests can finish last. Before
+it joins the queue, the Deploy workflow checks its commit is still the latest
+on `main`, with `infra/latest.sh`, and if it isn't, says so and deploys
+nothing. So if the newer one's tests fail, neither is live until `main` is
+fixed.
+
 To deploy `main` again by hand, go to Actions, Deploy, and run the
 workflow, or:
 
