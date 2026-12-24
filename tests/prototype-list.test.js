@@ -56,7 +56,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
             return { left, right, top, bottom }
           })),
         })`))
-        assert.ok(seen.text.includes(width > 320 ? '$123.46 plus 12,345,678 tokens with no price' : '$123.46'), seen.text)
+        assert.ok(seen.text.includes(width > 320 ? '$135.80 plus 12,345,678 tokens with no price' : '$135.80'), seen.text)
         assert.ok(seen.wide <= seen.room, `the page scrolls sideways: ${seen.wide} in ${seen.room}`)
         assert.deepEqual(seen.past, [], 'something is wider than its place')
         assert.equal(seen.rows.length, TITLES.length)

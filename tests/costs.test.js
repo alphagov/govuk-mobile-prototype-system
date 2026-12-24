@@ -13,10 +13,10 @@ import { removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 // In everything said here, so a test can find it's nowhere it shouldn't be.
 const SAID = 'marmalade'
-// $0.20 in, $0.50 written to the cache, $0.10 read from it, $0.60 out: $1.40.
-const DOLLAR_FORTY = { input_tokens: 100_000, cache_creation_input_tokens: 200_000, cache_read_input_tokens: 1_000_000, output_tokens: 60_000 }
-// $1.00, and nothing else.
-const DOLLAR = { output_tokens: 100_000 }
+// $0.22 in, $0.55 written to the cache, $0.11 read from it, $0.66 out: $1.54.
+const EACH_KIND = { input_tokens: 100_000, cache_creation_input_tokens: 200_000, cache_read_input_tokens: 1_000_000, output_tokens: 60_000 }
+// $1.10, and nothing else.
+const OUTPUT_ONLY = { output_tokens: 100_000 }
 
 const stores = []
 const ada = { email: 'ada@dsit.gov.uk' }
@@ -145,10 +145,10 @@ test('a designer\'s list says what Claude has cost on each prototype, of every k
   const other = fresh('Untouched')
   assert.deepEqual(table(await page('/account/prototypes/', ada)).headings, ['Prototype', 'Last saved', 'Cost estimate', 'Actions'])
   assert.equal(await costOn(id), 'None recorded')
-  script({ ...using(['view_draft', {}]), usage: DOLLAR_FORTY }, { ...says('Done'), usage: DOLLAR_FORTY })
+  script({ ...using(['view_draft', {}]), usage: EACH_KIND }, { ...says('Done'), usage: EACH_KIND })
   assert.equal(await ask(id), 'Done')
   const costs = await listed()
-  assert.deepEqual([costs[id], costs[other]], ['$2.80', 'None recorded'])
+  assert.deepEqual([costs[id], costs[other]], ['$3.08', 'None recorded'])
   // Less than a cent isn't nothing.
   script({ ...says('Done'), usage: { output_tokens: 1 } })
   await ask(other)
@@ -157,9 +157,9 @@ test('a designer\'s list says what Claude has cost on each prototype, of every k
 
 test('a prototype\'s own page says nothing of what it\'s cost, to its designer or an admin', async () => {
   const id = fresh('Only in the list')
-  script({ ...says('Done'), usage: DOLLAR })
+  script({ ...says('Done'), usage: OUTPUT_ONLY })
   await ask(id)
-  assert.equal(await costOn(id), '$1.00')
+  assert.equal(await costOn(id), '$1.10')
   for (const who of [ada, admin]) assert.doesNotMatch(await page(`/account/prototypes/${id}`, who), /cost|Claude|token|\$/i, who.email)
 })
 
@@ -177,7 +177,7 @@ test('a designer without the agent has no such column, and hears nothing of Clau
   const file = openStore(storePath(store))
   file.addUsage({ prototype: used, day: '2026-01-31', model: MODEL, input: 0, cacheWrite: 0, cacheRead: 0, output: 300_000 })
   file.close()
-  assert.deepEqual(await listed(cat), { [id]: 'None recorded', [used]: '$3.00' })
+  assert.deepEqual(await listed(cat), { [id]: 'None recorded', [used]: '$3.30' })
 
   assert.equal((await post(`/account/prototypes/${used}/delete`, cat)).status, 303)
   await without()
@@ -185,10 +185,10 @@ test('a designer without the agent has no such column, and hears nothing of Clau
 
 test('a designer\'s list never has another\'s costs, even an admin\'s own list', async () => {
   const [bobs, admins] = [fresh('Bob\'s dear one', bob), fresh('The admin\'s own', admin)]
-  // $7.77.
+  // $8.55.
   script({ ...says('Done'), usage: { output_tokens: 777_000 } })
   await ask(bobs, bob)
-  assert.equal(await costOn(bobs, bob), '$7.77')
+  assert.equal(await costOn(bobs, bob), '$8.55')
   const adas = await page('/account/prototypes/', ada)
   assert.ok(!adas.includes(bobs) && !adas.includes('7.77'))
   const own = table(await page('/account/prototypes/', admin))
@@ -197,7 +197,7 @@ test('a designer\'s list never has another\'s costs, even an admin\'s own list',
 
 test('someone else can\'t see what a prototype cost, or that it did', async () => {
   const id = fresh('Ada\'s own')
-  script({ ...says('Done'), usage: DOLLAR })
+  script({ ...says('Done'), usage: OUTPUT_ONLY })
   await ask(id)
   const theirs = await get(`/account/prototypes/${id}`, bob)
   const nothing = await get('/account/prototypes/paaaaaaaaaaaaaaaaaaaa', bob)
@@ -206,7 +206,7 @@ test('someone else can\'t see what a prototype cost, or that it did', async () =
   assert.equal((await get(`/account/prototypes/${id}`)).status, 303)
   for (const who of [ada, bob]) assert.equal((await get('/account/all-prototypes/', who)).status, 404)
   // An admin can, with every designer's.
-  assert.equal((await adminSees()).costs[id], '$1.00')
+  assert.equal((await adminSees()).costs[id], '$1.10')
 })
 
 test('an answer that\'s then discarded is counted too, as it\'s paid for', async () => {
@@ -217,9 +217,9 @@ test('an answer that\'s then discarded is counted too, as it\'s paid for', async
     ['unknown', { ...using(['view_draft', {}]), stop_reason: 'pause_turn' }, WHY.unknown],
   ]) {
     const id = fresh(what)
-    script({ ...answer, usage: DOLLAR })
+    script({ ...answer, usage: OUTPUT_ONLY })
     assert.equal(await ask(id), told)
-    assert.equal(await costOn(id), '$1.00', what)
+    assert.equal(await costOn(id), '$1.10', what)
   }
 })
 
@@ -227,7 +227,7 @@ test('an answer that comes after the designer stops it is still counted, though 
   const id = fresh('Stopped')
   let release
   const asked = new Promise(arrived => script(() => new Promise(resolve => {
-    release = () => resolve({ ...using(['replace_text', { old: '"Home"', new: '"Too late"' }]), usage: DOLLAR })
+    release = () => resolve({ ...using(['replace_text', { old: '"Home"', new: '"Too late"' }]), usage: OUTPUT_ONLY })
     arrived()
   })))
   const { id: sent } = await (await say(id)).json()
@@ -237,25 +237,25 @@ test('an answer that comes after the designer stops it is still counted, though 
   assert.equal(await replyAfter(id, sent), WHY.asked)
   assert.equal(await costOn(id), 'None recorded')
   release()
-  await costBecomes(id, '$1.00')
+  await costBecomes(id, '$1.10')
   assert.doesNotMatch(await (await get(`/build/${id}/draft`, ada)).text(), /Too late/)
 })
 
 test('a new conversation adds to what a prototype has cost: it doesn\'t start it again', async () => {
   const id = fresh('Two conversations')
   // A refusal makes it forget the conversation.
-  script({ stop_reason: 'refusal', content: [], usage: DOLLAR }, { ...says('Hello again'), usage: DOLLAR })
+  script({ stop_reason: 'refusal', content: [], usage: OUTPUT_ONLY }, { ...says('Hello again'), usage: OUTPUT_ONLY })
   await ask(id)
   assert.equal(await ask(id), 'Hello again')
   assert.equal(model.requests.at(-1).body.messages.length, 1, 'it went on with the last conversation')
-  assert.equal(await costOn(id), '$2.00')
+  assert.equal(await costOn(id), '$2.20')
 })
 
 test('if what an answer used can\'t be kept, the designer still gets it, and the log says so, with its tokens', async () => {
   const id = fresh('Not kept')
   // Something else is writing to the store when the answer comes.
   const writing = new DatabaseSync(storePath(store))
-  script(() => { writing.exec('BEGIN IMMEDIATE'); return { ...says('Still here'), usage: { ...DOLLAR, input_tokens: 4321 } } })
+  script(() => { writing.exec('BEGIN IMMEDIATE'); return { ...says('Still here'), usage: { ...OUTPUT_ONLY, input_tokens: 4321 } } })
   try {
     assert.equal(await ask(id), 'Still here')
   } finally {
@@ -278,7 +278,7 @@ test('an admin sees what each prototype cost, deleted ones too, and what this mo
       const [adas, bobs, unused, old] = [fresh('Ada\'s', ada, name), fresh('Bob\'s', bob, name), fresh('Unused', ada, name), fresh('Old', ada, name)]
       assert.deepEqual(await adminSees(server), { month: 'Claude\'s estimated cost this month, for everyone: None recorded', costs: { [adas]: 'None recorded', [bobs]: 'None recorded', [unused]: 'None recorded', [old]: 'None recorded' } })
 
-      script({ ...says('Done'), usage: DOLLAR_FORTY }, { ...says('Done'), usage: DOLLAR })
+      script({ ...says('Done'), usage: EACH_KIND }, { ...says('Done'), usage: OUTPUT_ONLY })
       await ask(adas, ada, server)
       await ask(bobs, bob, server)
       // Long before this month, so it's in its prototype's cost, and not in the month's.
@@ -287,7 +287,7 @@ test('an admin sees what each prototype cost, deleted ones too, and what this mo
       file.close()
       assert.equal((await post(`/account/prototypes/${bobs}/delete`, bob, undefined, server)).status, 303)
 
-      const all = { month: 'Claude\'s estimated cost this month, for everyone: $2.40', costs: { [adas]: '$1.40', [bobs]: '$1.00', [unused]: 'None recorded', [old]: '$5.00' } }
+      const all = { month: 'Claude\'s estimated cost this month, for everyone: $2.64', costs: { [adas]: '$1.54', [bobs]: '$1.10', [unused]: 'None recorded', [old]: '$5.50' } }
       assert.deepEqual(await adminSees(server), all)
     } finally {
       [ada.cookie, bob.cookie, admin.cookie] = cookies
@@ -306,8 +306,8 @@ test('tokens of a model with no price are said, never left out or counted as not
   assert.equal((await adminSees()).costs[id], '1,234 tokens with no price')
   file.addUsage({ ...usage, model: MODEL, input: 0, cacheWrite: 0, cacheRead: 0, output: 100_000 })
   file.close()
-  assert.equal(await costOn(id), '$1.00 plus 1,234 tokens with no price')
-  assert.equal((await adminSees()).costs[id], '$1.00 plus 1,234 tokens with no price')
+  assert.equal(await costOn(id), '$1.10 plus 1,234 tokens with no price')
+  assert.equal((await adminSees()).costs[id], '$1.10 plus 1,234 tokens with no price')
 })
 
 test('what\'s been used is kept when the server restarts, and so is the day\'s limit', async () => {
@@ -317,13 +317,13 @@ test('what\'s been used is kept when the server restarts, and so is the day\'s l
   try {
     ada.cookie = await signIn(server, ada.email)
     const id = fresh('Before the restart', ada, name)
-    // Read from the cache: $5.00.
+    // Read from the cache: $5.50.
     script({ ...says('Done'), usage: { cache_read_input_tokens: MAX_TOKENS_A_DAY } })
     assert.equal(await ask(id, ada, server), 'Done')
     await stopped(server)
     server = await start(name)
 
-    assert.equal(await costOn(id, ada, server), '$5.00')
+    assert.equal(await costOn(id, ada, server), '$5.50')
     const asked = model.requests.length
     // On another, whose conversation has used nothing.
     assert.equal(await ask(fresh('After it', ada, name), ada, server), WHY.today)

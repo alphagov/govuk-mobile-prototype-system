@@ -46,11 +46,10 @@ export const MAX_STEPS = 40
  * The most tokens the model may use on one prototype's conversation, of
  * every kind: read, read from the cache, and written. Most are read from the
  * cache, which costs a twentieth as much, so this is about 15 requests from
- * the designer on the app's template, and $2 or so at Anthropic's own
- * prices: AWS's for London weren't found. Checked before each request, so
- * the last can go past it. It starts again when the designer clears the
- * chat, and when the server restarts, as the model then starts a new
- * conversation, from what was said.
+ * the designer on the app's template, and $2 or so at AWS's prices for
+ * London (cost.js). Checked before each request, so the last can go past
+ * it. It starts again when the designer clears the chat, and when the server
+ * restarts, as the model then starts a new conversation, from what was said.
  */
 export const MAX_TOKENS = 10_000_000
 
