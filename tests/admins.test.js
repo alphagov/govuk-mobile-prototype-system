@@ -9,6 +9,7 @@ import { request } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { assertGovukPage, browser } from './helpers/browser.js'
+import { finished } from './helpers/claude.js'
 import { agentSettings, says, startModel } from './helpers/model.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
 import { startPrototype } from './helpers/prototypes.js'
@@ -194,6 +195,7 @@ test('an admin watches anyone\'s Build page, but can\'t talk to Claude, which wo
     headers: { Cookie: admin.cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'From the admin' }),
   })).status, 201)
+  await finished(store, own)
 })
 
 test('an admin invites people to anyone\'s prototype, and withdraws invitations, as its designer would', async () => {

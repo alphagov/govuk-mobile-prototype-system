@@ -112,7 +112,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
       // They ask Claude for something, and it edits the draft: each change is
       // drawn in place, on the same screen, with what was typed, before it's saved.
-      const claude = await askClaude(model, running.base, id, cookie)
+      const claude = await askClaude(model, { store, base: running.base, cookie }, id)
       const use = async (name, input) => {
         const { text, isError } = await claude.use(name, input)
         assert.equal(isError, false, text)
@@ -207,7 +207,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // Claude's reply takes the place of it working, beneath the designer's
       // message. It's drawn in paragraphs, with its address as a link, and
       // everything else as text, whatever it says.
-      claude.reply('Done. <b>Have a look</b>\nIt\'s shorter.\n\nIt\'s at https://www.gov.uk/example.')
+      await claude.reply('Done. <b>Have a look</b>\nIt\'s shorter.\n\nIt\'s at https://www.gov.uk/example.')
       await until(page, `${theirs}.nextElementSibling?.matches('.viewer-build__message--agent') && !document.querySelector('.viewer-build__working')`, 'the reply')
       assert.deepEqual(await page.evaluate(`(() => {
         const item = document.querySelector('.viewer-build__messages').lastElementChild
@@ -237,7 +237,8 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
   test(`in ${browser}, an admin watches the designer's Build page, and reads what's said, but has no box to talk to Claude`, needs(browser, path), async () => {
     const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
-    ;(await askClaude(model, running.base, id, cookie)).reply('I made the details screen')
+    const claude = await askClaude(model, { store, base: running.base, cookie }, id)
+    await claude.reply('I made the details screen')
     const { page, close } = await launch()
     try {
       await page.open(await askForLink(running, 'admin@dsit.gov.uk'))

@@ -7,6 +7,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { finished } from './helpers/claude.js'
 import { agentSettings, says, startModel } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
@@ -183,6 +184,7 @@ test('a message is text, of up to 2,000 characters, as JSON, and says what\'s wr
   assert.deepEqual(await form.json(), { errors: ['Send a message as application/json'] })
   // 2,000 characters, however many bytes each is, is a message.
   assert.equal((await say(id, { text: '👋'.repeat(2000) })).status, 201)
+  await finished(store, id)
 })
 
 test('the designer may send 10 messages a minute', async () => {
@@ -191,4 +193,5 @@ test('the designer may send 10 messages a minute', async () => {
   const designer = await say(id, { text: 'One more' })
   assert.equal(designer.status, 429)
   assert.deepEqual(await designer.json(), { errors: ['You have sent 10 messages in the last minute. Wait a moment, then send it again'] })
+  await finished(store, id)
 })
