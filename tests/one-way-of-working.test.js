@@ -80,7 +80,7 @@ test('an agent of the designer\'s own is told, in a sentence, what to do instead
     const words = await answer.text()
     assert.match(words, /^[A-Z].*\.\n$/)
     assert.ok(!words.includes(". "), "one sentence")
-    assert.match(words, /Claude/)
+    assert.match(words, /the agent there/)
     assert.ok(words.includes(`${running.base}/get-started/`), 'where to go')
   }
   // Not read, and not touched.
@@ -154,7 +154,7 @@ test('without a model, the Build page says so, and refuses a message, rather tha
     assert.ok(!events.some(([event]) => event === 'introduction'))
     const refused = await fetch(`${without.base}/build/${id}/messages`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{"text":"Hello?"}' })
     assert.equal(refused.status, 503)
-    assert.match((await refused.json()).errors[0], /Claude is not set up on this site/)
+    assert.match((await refused.json()).errors[0], /The agent is not set up on this site/)
     const db = new DatabaseSync(storePath(store))
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM messages WHERE prototype = ?').get(id).count, 0)
     db.close()

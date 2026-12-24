@@ -1,5 +1,5 @@
 // The agent built in to the Build page, as a designer sees it, in Chrome
-// and Firefox: the panel names Claude, they ask for a change and watch it
+// and Firefox: the panel names the agent, they ask for a change and watch it
 // happen, and they stop it. The model is a fake.
 import { test, before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -75,8 +75,8 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     const { page, close } = await launch()
     try {
       await open(page, 'ada@dsit.gov.uk', id)
-      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is connected'`, 'Claude being there')
-      assert.deepEqual(await panel(page), { label: 'Message Claude', status: 'Claude is connected', told: true, stop: false })
+      await until(page, `document.querySelector('.viewer-build__status').textContent === 'The agent is connected'`, 'Claude being there')
+      assert.deepEqual(await panel(page), { label: 'Message the agent', status: 'The agent is connected', told: true, stop: false })
 
       let release
       const answers = [
@@ -90,7 +90,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await say(page, 'Say Welcome')
       // The phone changes while Claude is still working.
       await until(page, `document.querySelector('#app').textContent.includes('Welcome')`, 'the change on the phone')
-      await until(page, `document.querySelector('.viewer-build__working')?.textContent === 'Claude is working'`, 'Claude working')
+      await until(page, `document.querySelector('.viewer-build__working')?.textContent === 'The agent is working'`, 'Claude working')
       assert.equal((await panel(page)).stop, true)
       release()
       await until(page, `${lastMessage} === 'The home screen says Welcome now.'`, 'Claude\'s reply')
@@ -116,7 +116,7 @@ test('in Chrome, without a model, the page says Claude isn\'t set up, and has no
   try {
     for (const email of ['ada@dsit.gov.uk', 'admin@dsit.gov.uk']) {
       await open(page, email, id, without)
-      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is not set up on this site'`, 'the panel saying so')
+      await until(page, `document.querySelector('.viewer-build__status').textContent === 'The agent is not set up on this site'`, 'the panel saying so')
       assert.deepEqual(await page.evaluate(`({
         light: document.querySelector('.viewer-build__status').dataset.agent,
         box: document.querySelector('.viewer-build__say').checkVisibility(),
@@ -140,9 +140,9 @@ test('in Chrome, an admin watches Claude work, with no way to talk to it or stop
     await open(page, 'ada@dsit.gov.uk', id)
     await open(watching, 'admin@dsit.gov.uk', id)
     model.answer = () => new Promise(() => {})
-    await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is connected'`, 'Claude being there')
+    await until(page, `document.querySelector('.viewer-build__status').textContent === 'The agent is connected'`, 'Claude being there')
     await say(page, 'Say it in Welsh')
-    await until(watching, `document.querySelector('.viewer-build__working')?.textContent === 'Claude is working'`, 'the admin seeing Claude work')
+    await until(watching, `document.querySelector('.viewer-build__working')?.textContent === 'The agent is working'`, 'the admin seeing Claude work')
     assert.deepEqual(await watching.evaluate(`['say', 'send', 'stop'].map(name => getComputedStyle(document.querySelector('.viewer-build__' + name)).display)`), ['none', 'none', 'none'])
   } finally {
     await close()

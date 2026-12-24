@@ -90,7 +90,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
       // Claude is there, before anything's said.
       await until(page, `document.querySelector('.viewer-build__status').dataset.agent === 'connected'`, 'the panel saying Claude is connected')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status').textContent`), 'Claude is connected')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status').textContent`), 'The agent is connected')
 
       // The panel is mostly the conversation: the title and whether
       // Claude is connected above it, and the box to write in below.
@@ -169,7 +169,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         document.querySelector('.viewer-build__working .viewer-build__dots').getAttribute('aria-hidden'),
         document.querySelector('.viewer-build__status').textContent,
         document.querySelector('.viewer-build__light').getAttribute('aria-hidden'),
-      ]`), ['Claude is working', 'true', 'Claude is connected', 'true'])
+      ]`), ['The agent is working', 'true', 'The agent is connected', 'true'])
       assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to Claude hidden')
 
       // The box grows as the designer writes, line by line, to two-fifths
@@ -221,7 +221,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         }
       })()`), {
         className: 'viewer-build__message viewer-build__message--agent',
-        who: 'Claude',
+        who: 'The agent',
         paragraphs: ['Done. <b>Have a look</b>\nIt\'s shorter.', 'It\'s at https://www.gov.uk/example (opens in new tab).'],
         bold: false,
         link: ['https://www.gov.uk/example', '_blank', 'noopener noreferrer', 'https://www.gov.uk/example'],
@@ -253,7 +253,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         document.querySelector('.viewer-build__back').textContent,
         document.querySelector('.viewer-build__back').getAttribute('href'),
         document.querySelector('.viewer-build__watching').textContent,
-      ]`), ['none', 'The designer and Claude', 'The designer,Claude', 'block', 'All prototypes', '/admin/prototypes/', 'Only the designer can talk to Claude.'])
+      ]`), ['none', 'The designer and the agent', 'The designer,The agent', 'block', 'All prototypes', '/admin/prototypes/', 'Only the designer can talk to the agent.'])
     } finally {
       await close()
     }

@@ -135,7 +135,7 @@ test('turning off Claude stops it part-way through its work, tells them plainly,
   await finished(store, ada.prototype)
   assert.doesNotMatch(await draftOf(ada), /Too late/)
   assert.deepEqual(await told(ada), [WHY.claudeOff, 0])
-  assert.match(await page('/account/prototypes/new', ada), /Claude is turned off for you/)
+  assert.match(await page('/account/prototypes/new', ada), /The AI agent is turned off for you/)
 
   // Nobody else's stops.
   releaseBobs()

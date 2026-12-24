@@ -86,8 +86,8 @@ async function signInTo(page, who) {
 }
 
 const said = `[...document.querySelectorAll('.viewer-build__message')].map(item => item.querySelector('.viewer-build__who').textContent + ': ' + item.querySelector('.viewer-build__text').textContent)`
-const introductions = `[...document.querySelectorAll('.viewer-build__message')].filter(item => item.textContent.includes('I’m Claude')).length`
-const connected = `document.querySelector('.viewer-build__status').textContent === 'Claude is connected'`
+const introductions = `[...document.querySelectorAll('.viewer-build__message')].filter(item => item.textContent.includes('I’m the AI agent')).length`
+const connected = `document.querySelector('.viewer-build__status').textContent === 'The agent is connected'`
 
 for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', FIREFOX, firefox]]) {
   test(`in ${browser}, a designer starts a prototype, and Claude introduces itself on its Build page, once`, needs(browser, path), async () => {
@@ -114,14 +114,14 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         const log = document.querySelector('.viewer-build__messages')
         const first = log.firstElementChild
         return [log.getAttribute('role'), first.querySelector('.viewer-build__who').textContent, first.querySelectorAll('ul.govuk-list--bullet > li').length, log.children.length, log.scrollTop]
-      })()`), ['log', 'Claude', 3, 1, 0])
+      })()`), ['log', 'The agent', 3, 1, 0])
       assert.equal(await page.evaluate(introductions), 1)
 
       // Once there's a conversation, it stays first.
       model.answer = () => says('Hello yourself')
       await say(id, ada, 'Hello')
       await until(page, `document.querySelectorAll('.viewer-build__message').length === 3`, 'the reply')
-      assert.deepEqual((await page.evaluate(said)).map(text => text.slice(0, 18)), ['Claude: Hello, I’m', 'You: Hello', 'Claude: Hello your'])
+      assert.deepEqual((await page.evaluate(said)).map(text => text.slice(0, 21)), ['The agent: Hello, I’m', 'You: Hello', 'The agent: Hello your'])
 
       // The server restarts, and the page's stream opens again: it's said no
       // more than once. Opened again, the page has the conversation, which

@@ -305,7 +305,7 @@ const handle = request => {
   // after March 2027.
   if (/^\/(api|mcp|skills|agents\.md)(\/|$)/.test(pathname)) {
     request.resume()
-    return { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: `Agents from outside this site can no longer change prototypes, so ask the designer to go to ${origin()}/get-started/ and work on theirs with Claude there.\n` }
+    return { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: `Agents from outside this site can no longer change prototypes, so ask the designer to go to ${origin()}/get-started/ and work on theirs with the agent there.\n` }
   }
   if (/^\/(account\/)?agents\/?$/.test(pathname)) {
     request.resume()

@@ -14,7 +14,7 @@ import { dollars } from './people.js'
  * prototype just started from either template. The same words each time, so
  * the model isn't asked for them.
  */
-export const INTRODUCTION = `Hello, I’m Claude, the AI agent built in to this page. I can change this prototype for you, and you’ll see each change on the phone as I make it.
+export const INTRODUCTION = `Hello, I’m the AI agent built in to this page. I can change this prototype for you, and you’ll see each change on the phone as I make it.
 
 Tell me what you want, in the box below. For example:
 
@@ -103,7 +103,7 @@ export const READ_REFERENCE = {
  * same on every request of a conversation.
  */
 export function systemPrompt(guidance) {
-  return `You are Claude, built in to the Build page of a site where designers prototype journeys through the GOV.UK app. The designer has the page open: their prototype, running on a phone, and this conversation beside it.
+  return `You are the AI agent built in to the Build page of a site where designers prototype journeys through the GOV.UK app. The designer has the page open: their prototype, running on a phone, and this conversation beside it.
 
 <guidance>
 ${guidance.trim()}
@@ -182,37 +182,37 @@ export function usageLine(used, soFar) {
 /** What the designer is told, by why it stopped. For a limit, a function of what the limit is, in US dollars. */
 export const WHY = {
   // The designer, or a limit, stopped it.
-  asked: 'Claude has stopped. What it had changed is still in the draft.',
-  signedOut: 'Claude stopped, as you signed out.',
-  signInOff: 'Claude stopped, as signing in was turned off for you. What it had changed is still in the draft.',
-  claudeOff: 'Claude has been turned off for you, so it can’t answer or change this prototype. Your prototypes stay as they are, and their links go on working. To have it turned on again, ask whoever runs the site.',
-  restarted: 'Claude stopped before it finished, as this site restarted. What it had changed is still in the draft. Send “carry on” if it should go on.',
-  steps: `Claude has taken ${MAX_STEPS} steps on this, the most it may at once, so it has stopped. Send “carry on” if it should go on.`,
-  tokens: 'Claude has used all the tokens it may on this conversation. To go on, clear the chat, in “About this page”. Claude forgets what was said, and your prototype stays as it is.',
+  asked: 'The agent has stopped. What it had changed is still in the draft.',
+  signedOut: 'The agent stopped, as you signed out.',
+  signInOff: 'The agent stopped, as signing in was turned off for you. What it had changed is still in the draft.',
+  claudeOff: 'The agent has been turned off for you, so it can’t answer or change this prototype. Your prototypes stay as they are, and their links go on working. To have it turned on again, ask whoever runs the site.',
+  restarted: 'The agent stopped before it finished, as this site restarted. What it had changed is still in the draft. Send “carry on” if it should go on.',
+  steps: `The agent has taken ${MAX_STEPS} steps on this, the most it may at once, so it has stopped. Send “carry on” if it should go on.`,
+  tokens: 'The agent has used all the tokens it may on this conversation. To go on, clear the chat, in “About this page”. The agent forgets what was said, and your prototype stays as it is.',
   today: budget => budget === 0
-    ? 'Claude can’t answer, as your daily budget is $0. What it had changed is still in the draft. To have it changed, ask whoever runs the site.'
-    : `Claude has reached your daily budget, an estimated ${dollars(budget)} for today on all your prototypes. What it had changed is still in the draft. Ask again tomorrow.`,
+    ? 'The agent can’t answer, as your daily budget is $0. What it had changed is still in the draft. To have it changed, ask whoever runs the site.'
+    : `The agent has reached your daily budget, an estimated ${dollars(budget)} for today on all your prototypes. What it had changed is still in the draft. Ask again tomorrow.`,
   month: limit => limit === 0
-    ? 'Claude is off for everyone on this site at the moment. What it had changed is still in the draft. Ask whoever runs the site when it’ll be back.'
-    : `Claude has reached this month’s limit on what it may cost for everyone on this site, an estimated ${dollars(limit)}. What it had changed is still in the draft. Ask again on the 1st of next month.`,
-  atOnce: `Claude is still finishing ${MAX_AT_ONCE} earlier requests of yours, the most it may at once. Ones you stopped count too. Wait a minute, then send “carry on”.`,
-  noPrice: 'Claude can’t answer, as this site doesn’t know what it would cost. What it had changed is still in the draft. Tell whoever runs the site.',
-  noLimit: 'Claude can’t answer, as this site can’t tell how much it may cost. What it had changed is still in the draft. Tell whoever runs the site.',
-  uncounted: 'Claude has stopped, as this site can’t keep count of what it costs at the moment. What it had changed is still in the draft. Wait a minute, then send “carry on”.',
+    ? 'The agent is off for everyone on this site at the moment. What it had changed is still in the draft. Ask whoever runs the site when it’ll be back.'
+    : `The agent has reached this month’s limit on what it may cost for everyone on this site, an estimated ${dollars(limit)}. What it had changed is still in the draft. Ask again on the 1st of next month.`,
+  atOnce: `The agent is still finishing ${MAX_AT_ONCE} earlier requests of yours, the most it may at once. Ones you stopped count too. Wait a minute, then send “carry on”.`,
+  noPrice: 'The agent can’t answer, as this site doesn’t know what it would cost. What it had changed is still in the draft. Tell whoever runs the site.',
+  noLimit: 'The agent can’t answer, as this site can’t tell how much it may cost. What it had changed is still in the draft. Tell whoever runs the site.',
+  uncounted: 'The agent has stopped, as this site can’t keep count of what it costs at the moment. What it had changed is still in the draft. Wait a minute, then send “carry on”.',
   // The model stopped by itself.
-  refusal: 'Claude’s safety checks stopped this, so it has forgotten this conversation. Try asking in a different way.',
-  tooLong: 'That was too much for Claude to do in one go. Ask for it in smaller pieces.',
-  silent: 'Claude finished, but said nothing.',
-  unknown: 'Claude stopped before it finished. Send “carry on” to try again.',
+  refusal: 'The agent’s safety checks stopped this, so it has forgotten this conversation. Try asking in a different way.',
+  tooLong: 'That was too much for the agent to do in one go. Ask for it in smaller pieces.',
+  silent: 'The agent finished, but said nothing.',
+  unknown: 'The agent stopped before it finished. Send “carry on” to try again.',
   // It couldn't be asked.
-  setUp: 'Claude can’t answer, as this site isn’t set up to use it. Tell whoever runs the site.',
-  busy: 'Claude is busy, or this site has reached a limit on using it. Wait a minute, then send “carry on”.',
-  unavailable: 'Claude isn’t working at the moment. Wait a minute, then send “carry on”.',
-  timeout: 'Claude took too long to answer. Send “carry on”, or ask for something smaller.',
-  network: 'This site can’t reach Claude at the moment. Wait a minute, then send “carry on”.',
-  rejected: 'Claude didn’t accept the request, so it has forgotten this conversation. Ask again, and if it goes on, tell whoever runs the site.',
+  setUp: 'The agent can’t answer, as this site isn’t set up to use it. Tell whoever runs the site.',
+  busy: 'The agent is busy, or this site has reached a limit on using it. Wait a minute, then send “carry on”.',
+  unavailable: 'The agent isn’t working at the moment. Wait a minute, then send “carry on”.',
+  timeout: 'The agent took too long to answer. Send “carry on”, or ask for something smaller.',
+  network: 'This site can’t reach the agent at the moment. Wait a minute, then send “carry on”.',
+  rejected: 'The agent didn’t accept the request, so it has forgotten this conversation. Ask again, and if it goes on, tell whoever runs the site.',
   // Something here went wrong.
-  broken: 'Something went wrong on this site, so Claude stopped. Send “carry on” to try again.',
+  broken: 'Something went wrong on this site, so the agent stopped. Send “carry on” to try again.',
 }
 
 /**

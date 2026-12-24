@@ -114,7 +114,7 @@ export function chooseLook(designer, id, asked, { store, watching }) {
  */
 export function say(designer, id, asked, { store, watching, conversations, now, hasBuiltIn }) {
   if (!mayTalk(store.prototype(id), designer)) return { notFound: true }
-  if (!hasBuiltIn) return { unavailable: 'Claude is not set up on this site, so nothing would answer' }
+  if (!hasBuiltIn) return { unavailable: 'The agent is not set up on this site, so nothing would answer' }
   const read = readMessage(asked)
   if (read.errors) return read
   const at = now()

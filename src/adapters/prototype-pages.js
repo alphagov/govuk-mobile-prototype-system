@@ -197,7 +197,7 @@ export function prototypePages({ shell, readInvitationForm, templates, hasBuiltI
       ${column(html`
         ${errors.length > 0 ? errorSummary(errors) : ''}
         <h1 class="govuk-heading-l">Start a new prototype</h1>
-        <p class="govuk-body">We will save it as yours, and open it${!hasBuiltIn ? '. Claude is not set up on this site, so nothing will be able to change it' : designer.claude === 'off' ? '. Claude is turned off for you, so nothing will be able to change it' : ' with Claude, who will work on it with you'}.</p>
+        <p class="govuk-body">We will save it as yours, and open it${!hasBuiltIn ? '. The AI agent is not set up on this site, so nothing will be able to change it' : designer.claude === 'off' ? '. The AI agent is turned off for you, so nothing will be able to change it' : ' with an AI agent, which will work on it with you'}.</p>
         <form method="post" action="/account/prototypes/new" novalidate>
           <div class="govuk-form-group${templateError ? ' govuk-form-group--error' : ''}">
             <fieldset class="govuk-fieldset"${templateError ? html` aria-describedby="template-error"` : ''}>

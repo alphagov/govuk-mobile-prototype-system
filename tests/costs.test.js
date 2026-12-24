@@ -171,7 +171,7 @@ test('a prototype\'s own page says nothing of what it\'s cost, to its designer o
   script({ ...says('Done'), usage: OUTPUT_ONLY })
   await ask(id)
   assert.equal(await costOn(id), '$0.11')
-  for (const who of [ada, admin]) assert.doesNotMatch(await page(`/account/prototypes/${id}`, who), /cost|Claude|token|\$/i, who.email)
+  for (const who of [ada, admin]) assert.doesNotMatch(await page(`/account/prototypes/${id}`, who), /cost|Claude|agent|token|\$/i, who.email)
 })
 
 test('without a model, a designer\'s list has no such column, and says nothing of Claude, unless it\'s been used on a prototype in it', async () => {
@@ -182,7 +182,7 @@ test('without a model, a designer\'s list has no such column, and says nothing o
     const without = async () => {
       const html = await page('/account/prototypes/', cat, server)
       assert.deepEqual(table(html).headings, ['Prototype', 'Last saved', 'Actions'])
-      assert.doesNotMatch(html, /cost|estimate|Claude|token|None recorded/i)
+      assert.doesNotMatch(html, /cost|estimate|Claude|agent|token|None recorded/i)
     }
     await without()
 

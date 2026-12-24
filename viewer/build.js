@@ -123,7 +123,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
   // The conversation fills the rest, with what's happened to the prototype
   // between its messages: each version saved, and what Claude shows.
-  const chatTitle = make('h3', 'govuk-visually-hidden', 'Your conversation with Claude')
+  const chatTitle = make('h3', 'govuk-visually-hidden', 'Your conversation with the agent')
   chatTitle.id = 'viewer-build-chat'
   const log = make('ol', 'govuk-body-s viewer-build__messages')
   log.setAttribute('role', 'log')
@@ -136,7 +136,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const dots = make('span', 'viewer-build__dots')
   dots.setAttribute('aria-hidden', 'true')
   dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
-  working.append(dots, make('span', 'viewer-build__doing', 'Claude is working'))
+  working.append(dots, make('span', 'viewer-build__doing', 'The agent is working'))
 
   // Whether Claude has changed it since the latest version, and whether
   // what's on show is the latest change.
@@ -148,7 +148,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   form.id = 'viewer-build-say'
   form.noValidate = true
   form.hidden = true
-  const label = make('label', 'govuk-label govuk-label--s viewer-build__label', 'Message Claude')
+  const label = make('label', 'govuk-label govuk-label--s viewer-build__label', 'Message the agent')
   label.htmlFor = 'viewer-build-message'
   const box = make('textarea', 'govuk-textarea viewer-build__box')
   box.id = 'viewer-build-message'
@@ -181,9 +181,9 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const aboutText = make('div', 'govuk-details__text')
   const version = make('p', 'govuk-body-s viewer-build__version')
   aboutText.append(version,
-    make('p', 'govuk-body-s', 'Each change Claude makes appears on the phone as it makes it. Claude saves a version when a piece of work is done.'),
+    make('p', 'govuk-body-s', 'Each change the agent makes appears on the phone as it makes it. The agent saves a version when a piece of work is done.'),
     make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
-  const toClaude = make('p', 'govuk-body-s viewer-build__to-claude', 'Your messages and this prototype are sent to Claude, on Amazon Bedrock, in London.')
+  const toClaude = make('p', 'govuk-body-s viewer-build__to-claude', 'Your messages and this prototype are sent to an AI model on Amazon Bedrock, in London.')
   toClaude.hidden = true
   // For the designer alone, as only they can clear it.
   const chat = make('div', 'viewer-build__chat')
@@ -200,7 +200,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   sure.setAttribute('aria-labelledby', 'viewer-build-sure')
   const sureTitle = make('h2', 'govuk-heading-m', 'Are you sure you want to clear this chat?')
   sureTitle.id = 'viewer-build-sure'
-  const sureClaude = make('p', 'govuk-body', 'Claude will forget the chat, and stop if it is working.')
+  const sureClaude = make('p', 'govuk-body', 'The agent will forget the chat, and stop if it is working.')
   const sureProblem = make('p', 'govuk-error-message')
   sureProblem.setAttribute('role', 'alert')
   const sureButtons = make('div', 'viewer-build__sure-buttons')
@@ -384,7 +384,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     stop.disabled = true
     const response = await fetch(`/build/${id}/stop`, { method: 'POST' }).catch(() => undefined)
     stop.disabled = false
-    wrong(response?.ok ? undefined : 'Claude could not be stopped. Check your connection, then try again.')
+    wrong(response?.ok ? undefined : 'The agent could not be stopped. Check your connection, then try again.')
     box.focus()
   })
 
@@ -438,14 +438,14 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       form.hidden = !box
       send.hidden = !box
       watching.hidden = box
-      watching.textContent = claude ? 'Only the designer can talk to Claude.' : 'Nothing here can change this prototype.'
+      watching.textContent = claude ? 'Only the designer can talk to the agent.' : 'Nothing here can change this prototype.'
       chat.hidden = !talk
       toClaude.hidden = !claude
       sureClaude.hidden = !claude
       status.dataset.agent = claude ? 'connected' : 'not-connected'
-      connected.textContent = claude ? 'Claude is connected' : 'Claude is not set up on this site'
+      connected.textContent = claude ? 'The agent is connected' : 'The agent is not set up on this site'
       designer = talk ? 'You' : 'The designer'
-      chatTitle.textContent = talk ? 'Your conversation with Claude' : 'The designer and Claude'
+      chatTitle.textContent = talk ? 'Your conversation with the agent' : 'The designer and the agent'
       back.textContent = talk ? 'Your prototypes' : 'All prototypes'
       back.href = talk ? '/account/prototypes/' : '/admin/prototypes/'
     },
@@ -500,7 +500,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       said.add(number)
       const item = from === 'designer'
         ? drawMessage('designer', designer, paragraphsOf(text).map(paragraph => ({ paragraph })))
-        : drawMessage('agent', 'Claude', blocksOf(text))
+        : drawMessage('agent', 'The agent', blocksOf(text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
@@ -542,7 +542,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (introduced || said.size > 0) return
       introduced = true
       const alone = log.childElementCount === 0
-      log.prepend(drawMessage('agent', 'Claude', blocksOf(text)))
+      log.prepend(drawMessage('agent', 'The agent', blocksOf(text)))
       // From its start, if it's longer than there's room for.
       if (alone) log.scrollTop = 0
     },
@@ -558,7 +558,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (words === undefined && component === undefined) return
       const item = make('li', 'govuk-inset-text viewer-build__shown')
       item.append(
-        make('span', 'viewer-build__who', `Claude is showing ${designer === 'You' ? 'you' : 'them'}:`),
+        make('span', 'viewer-build__who', `The agent is showing ${designer === 'You' ? 'you' : 'them'}:`),
         make('p', 'viewer-build__caption', words ?? 'This, on the screen'),
       )
       add(item)

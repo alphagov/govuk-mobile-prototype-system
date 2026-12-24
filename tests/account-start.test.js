@@ -102,7 +102,7 @@ test('the page to start one asks which of the site\'s templates to start from, e
 
   assert.match(page, /<label class="govuk-label govuk-label--m" for="title">\s*What is it called\?\s*<\/label>/)
   assert.match(page, /<input class="govuk-input" id="title" name="title" type="text" aria-describedby="title-hint" value="">/)
-  assert.ok(page.includes('We will save it as yours, and open it with Claude, who will work on it with you.'), 'the form doesn\'t say what happens')
+  assert.ok(page.includes('We will save it as yours, and open it with an AI agent, which will work on it with you.'), 'the form doesn\'t say what happens')
   assert.match(page, />\s*Start it\s*<\/button>/)
 })
 
