@@ -349,10 +349,15 @@ test('clearing the chat doesn\'t let the designer send more than they may', asyn
     assert.equal((await say(id, `${sent}, ${SAID}`, cat)).status, 201)
   }
   assert.equal((await say(id, `Too many, ${SAID}`, cat)).status, 429)
-  // Nothing's left going on when the next test starts.
   await after.asked
   assert.equal((await post(`/build/${id}/stop`, cat)).status, 200)
-  for (const { release } of [before, after]) release()
+  // Both answers come late, and are still counted. Nothing's left for the
+  // server to write when the next test starts.
+  await onPage(id, async page => {
+    const told = page.sent('cost').length
+    for (const { release } of [before, after]) release()
+    await page.until(() => page.sent('cost').length === told + 2, 'counting both answers')
+  }, cat)
 })
 
 test('deleting a prototype deletes its chat for good, and restoring it doesn\'t bring it back', async () => {
