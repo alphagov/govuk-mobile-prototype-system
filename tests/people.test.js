@@ -146,7 +146,7 @@ test('people lists everyone, with their role, what Claude cost, their budget, an
   await change(admin, ada, 'sign-in', 'off')
   const rows = rowsOf(await page('/admin/people/', manager), 'People')
   assert.deepEqual(rows.map(([email]) => email), [ada, admin, manager, other, root].map(({ email }) => email))
-  assert.deepEqual(rows[0], [ada.email, 'Designer Claude off Signing in off', 'None recorded of $5', 'None recorded'])
+  assert.deepEqual(rows[0], [ada.email, 'Designer Bedrock off Signing in off', 'None recorded of $5', 'None recorded'])
   assert.equal(rows.at(-1)[1], 'Root admin')
   await change(admin, ada, 'claude', 'on')
   await change(admin, ada, 'sign-in', 'on')
@@ -234,8 +234,8 @@ test('the record says who changed what, for whom, from what to what, and when, n
   assert.deepEqual(rows.map(row => row.slice(1)), [
     [root.email, 'Everyone', 'Monthly limit: $450 to $1,000'],
     [admin.email, root.email, 'Daily budget: $7 to $9'],
-    [other.email, ada.email, 'Claude: off to on'],
-    [other.email, ada.email, 'Claude: on to off'],
+    [other.email, ada.email, 'Bedrock: off to on'],
+    [other.email, ada.email, 'Bedrock: on to off'],
     [root.email, ada.email, 'Role: Manager to Designer'],
     [root.email, ada.email, 'Role: Designer to Manager'],
     [admin.email, ada.email, 'Daily budget: $5 to $20'],
