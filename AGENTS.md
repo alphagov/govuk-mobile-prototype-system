@@ -376,14 +376,16 @@ admin section of the site - not 'your account'". So all of it is under
 
 - **Its front page, at `/admin/`**, is what the person's role lets them do, and
   links to People, Costs and All prototypes. Keep it lean, as the account is.
-- **Its pages say Bedrock** where the rest of the site says Claude, and Costs
-  says User, not Designer, as David decided on 24 December 2026.
+- **Its pages say Bedrock** where the Build page says Claude, and Costs says
+  User, not Designer, as David decided on 24 December 2026. Get started says
+  the agent, and user.
 - **It's for whoever `maySeePeople` says**: managers, admins and the root
   admin. To anyone else, signed in or not, every address under `/admin/` is a
   page that doesn't exist. `src/adapters/admin-pages.js` asks first, and then
   each page and use case asks what it needs to.
-- **Admin is last in the navigation, on every page that has one**, for them
-  alone, and marked on each page of the section. Eleventy builds a page once,
+- **Admin is before Your account in the navigation**, as David decided on 24
+  December 2026, on every page that has one, for them alone, and marked on
+  each page of the section. Eleventy builds a page once,
   for everyone, without it. So the server adds it as it sends the page, in one
   place, `src/adapters/admin-link.js`, whoever made the page. A page with it is
   `no-store`, so no one else can be given it, and everyone else gets the page

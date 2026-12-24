@@ -18,9 +18,9 @@ const ITEM = '<li class="govuk-service-navigation__item"><a class="govuk-service
 const MARKED = '<li class="govuk-service-navigation__item govuk-service-navigation__item--active"><a class="govuk-service-navigation__link" href="/admin/" aria-current="true"><strong class="govuk-service-navigation__active-fallback">Admin</strong></a></li>'
 
 /**
- * `handle`, with Admin last in the navigation of each page it answers with,
- * marked in the section itself, if `maySee(session)` says the person signed
- * in with that session, if any, may see the section.
+ * `handle`, with Admin before Your account in the navigation of each page it
+ * answers with, marked in the section itself, if `maySee(session)` says the
+ * person signed in with that session, if any, may see the section.
  */
 export function withAdminLink(handle, maySee) {
   return async function withLink(request) {
@@ -29,8 +29,9 @@ export function withAdminLink(handle, maySee) {
     const html = answer.body.toString('utf8')
     const list = html.indexOf(LIST)
     if (list === -1 || !maySee(sessionOf(request))) return answer
-    const end = html.indexOf('</ul>', list)
+    // Before Your account, the last of the list's items.
+    const place = html.lastIndexOf('<li', html.indexOf('</ul>', list))
     const item = /^\/admin(\/|$)/.test(new URL(request.url, 'http://localhost').pathname) ? MARKED : ITEM
-    return { ...answer, headers: { ...answer.headers, 'Cache-Control': 'no-store' }, body: html.slice(0, end) + item + html.slice(end) }
+    return { ...answer, headers: { ...answer.headers, 'Cache-Control': 'no-store' }, body: html.slice(0, place) + item + html.slice(place) }
   }
 }

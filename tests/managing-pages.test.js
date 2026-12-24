@@ -70,7 +70,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
           assert.equal(await page.evaluate(places), '')
           await page.evaluate(`document.querySelector('.govuk-service-navigation__toggle').click()`)
         }
-        assert.equal(await page.evaluate(places), 'Get started,Prototypes,Your account,Admin')
+        assert.equal(await page.evaluate(places), 'Get started,Prototypes,Admin,Your account')
         assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.govuk-service-navigation__link[aria-current]')].map(link => link.textContent.trim())`), ['Admin'])
         assert.ok(await page.evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), 'the navigation makes the page scroll sideways')
 
