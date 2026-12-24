@@ -18,8 +18,8 @@
  * nobody can find out which ids are in use. So is one that's been deleted.
  */
 import { costLine, costOf } from '../domain/cost.js'
-import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
-import { costThisMonth } from './spending.js'
+import { mayManagePrototypes, maySeePeople } from '../domain/people.js'
+import { mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
 
 /**
  * What's wrong with a prototype, exactly as saving it would say, without
@@ -112,15 +112,12 @@ export function deletedTitle(designer, id, { store }) {
  * Every designer's prototypes, deleted ones too, most recently saved first,
  * each with its designer's address, `email`, and when it was deleted,
  * `deletedAt`, if it was, and what the built-in agent has cost on it,
- * `cost`; and what it's cost on all of them this month, by UTC,
- * `costThisMonth`: for an admin alone.
+ * `cost`: for whoever may see that. And whether they may open and restore
+ * them, `mayManage`, which a manager may not.
  */
-export function allPrototypes(designer, { store, now }) {
-  if (!isAdmin(designer)) return { notFound: true }
-  return {
-    found: withCosts(store.allPrototypes(), store.usageOfEach()),
-    costThisMonth: costThisMonth({ store, now }),
-  }
+export function allPrototypes(designer, { store }) {
+  if (!maySeePeople(designer)) return { notFound: true }
+  return { found: withCosts(store.allPrototypes(), store.usageOfEach()), mayManage: mayManagePrototypes(designer) }
 }
 
 /**
@@ -129,7 +126,7 @@ export function allPrototypes(designer, { store, now }) {
  * withdrawn work again. Returns `{ restored }`, its id.
  */
 export function restorePrototype(designer, id, { store }) {
-  if (!isAdmin(designer) || !store.restorePrototype(id)) return { notFound: true }
+  if (!mayManagePrototypes(designer) || !store.restorePrototype(id)) return { notFound: true }
   return { restored: id }
 }
 

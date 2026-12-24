@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { INTRODUCTION, MAX_DOLLARS_A_DAY, MAX_DOLLARS_A_MONTH, MAX_RETOLD, WHY, counts, dayOf, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { INTRODUCTION, MAX_RETOLD, WHY, counts, dayOf, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
 import { KEPT, MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
 
@@ -18,28 +18,50 @@ test('what a request used is added up, and logged as numbers alone', () => {
 test('the model is asked until a limit on what it costs is reached, exactly or past it', () => {
   const model = 'anthropic.claude-sonnet-5-5'
   const cost = (dollars, unpriced = 0) => ({ dollars, priced: 1, unpriced })
-  assert.deepEqual([MAX_DOLLARS_A_DAY, MAX_DOLLARS_A_MONTH], [5, 500])
-  for (const [today, month, why] of [
-    [cost(0), cost(0), undefined],
-    [cost(4.99), cost(499.99), undefined],
-    [cost(5), cost(5), 'today'],
-    [cost(0), cost(500), 'month'],
-    [cost(5), cost(500), 'month'],
-    [cost(0), cost(0, 1), 'noPrice'],
+  for (const [today, month, budget, monthLimit, reached] of [
+    [cost(0), cost(0), 5, 500, undefined],
+    [cost(4.99), cost(499.99), 5, 500, undefined],
+    [cost(5), cost(5), 5, 500, { why: 'today', limit: 5 }],
+    [cost(5), cost(5), 20, 500, undefined],
+    [cost(20.01), cost(21), 20, 500, { why: 'today', limit: 20 }],
+    [cost(0), cost(500), 5, 500, { why: 'month', limit: 500 }],
+    [cost(5), cost(500), 5, 500, { why: 'month', limit: 500 }],
+    // Nothing at all.
+    [cost(0), cost(0), 0, 500, { why: 'today', limit: 0 }],
+    [cost(0), cost(0), 5, 0, { why: 'month', limit: 0 }],
+    [cost(0), cost(0, 1), 5, 500, { why: 'noPrice' }],
+    // What can't be read stops it, whatever's been used.
+    [cost(0), cost(0), undefined, 500, { why: 'noLimit' }],
+    [cost(0), cost(0), 5, undefined, { why: 'noLimit' }],
+    [cost(NaN), cost(0), 5, 500, { why: 'today', limit: 5 }],
+    [cost(0), cost(NaN), 5, 500, { why: 'month', limit: 500 }],
   ]) {
-    assert.equal(limitReached(model, today, month), why)
-    assert.ok(why === undefined || Object.hasOwn(WHY, why), why)
+    assert.deepEqual(limitReached(model, { today, month, budget, monthLimit }), reached)
+    assert.ok(reached === undefined || Object.hasOwn(WHY, reached.why))
   }
   // Known before the first request, not after it.
-  assert.equal(limitReached('anthropic.claude-not-real', cost(0), cost(0)), 'noPrice')
+  assert.deepEqual(limitReached('anthropic.claude-not-real', { today: cost(0), month: cost(0), budget: 5, monthLimit: 500 }), { why: 'noPrice' })
+})
+
+test('a designer is told their own budget, and that coming back won\'t help if it\'s nothing', () => {
+  assert.match(WHY.today(20), /your daily budget, an estimated \$20 .*still in the draft.*tomorrow/)
+  assert.match(WHY.today(0), /your daily budget is \$0/)
+  assert.doesNotMatch(WHY.today(0), /tomorrow/)
+  assert.match(WHY.month(1000), /this month.*everyone.*an estimated \$1,000\b.*still in the draft.*1st of next month/)
+  assert.match(WHY.month(0), /off for everyone/)
+  assert.doesNotMatch(WHY.month(0), /1st/)
 })
 
 test('an admin is warned from 80% of the month\'s limit', () => {
-  assert.equal(monthWarning({ dollars: 399.99, unpriced: 0 }), undefined)
-  assert.match(monthWarning({ dollars: 400, unpriced: 0 }), /80%/)
-  assert.match(monthWarning({ dollars: 499.99, unpriced: 0 }), /80%/)
-  assert.match(monthWarning({ dollars: 500, unpriced: 0 }), /has stopped for everyone/)
-  assert.match(monthWarning({ dollars: 0, unpriced: 1 }), /no price/)
+  assert.equal(monthWarning({ dollars: 399.99, unpriced: 0 }, 500), undefined)
+  assert.match(monthWarning({ dollars: 400, unpriced: 0 }, 500), /80%/)
+  assert.match(monthWarning({ dollars: 499.99, unpriced: 0 }, 500), /80%/)
+  assert.match(monthWarning({ dollars: 500, unpriced: 0 }, 500), /has stopped for everyone/)
+  assert.match(monthWarning({ dollars: 0, unpriced: 1 }, 500), /no price/)
+  assert.equal(monthWarning({ dollars: 799, unpriced: 0 }, 1000), undefined)
+  assert.match(monthWarning({ dollars: 800, unpriced: 0 }, 1000), /\$1,000/)
+  assert.match(monthWarning({ dollars: 0, unpriced: 0 }, 0), /off for everyone/)
+  assert.match(monthWarning({ dollars: 0, unpriced: 0 }, undefined), /stopped for everyone/)
 })
 
 test('a day is by UTC', () => {

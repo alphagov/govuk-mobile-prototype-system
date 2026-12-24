@@ -129,8 +129,9 @@ export function conversations({ store, onChange = () => {}, logError = () => {} 
      * Starts Claude's turn on the prototype `id`, unless it's in one
      * already, when it returns undefined. Returns `{ history, signal,
      * finish }`: the model's side of the conversation, which it adds to; a
-     * signal, aborted when it must stop, its reason `'asked'` if the designer
-     * asked; and what to call when the turn's over.
+     * signal, aborted when it must stop, its reason a name in WHY
+     * (src/domain/built-in-agent.js) if the designer's to be told; and what to
+     * call when the turn's over.
      *
      * The store keeps that it's begun, until it's over. One the server
      * stops, or asked for as it does, is never over: `interrupted` finds it.
@@ -168,10 +169,10 @@ export function conversations({ store, onChange = () => {}, logError = () => {} 
       keepState(id, conversation)
     },
 
-    /** Stops Claude's turn on the prototype `id`, as the designer asked. Returns whether there was one. */
-    stop(id) {
+    /** Stops Claude's turn on the prototype `id`, as the designer asked, or for another reason, a name in WHY. Returns whether there was one. */
+    stop(id, why = 'asked') {
       const turn = all.get(id)?.turn
-      turn?.abort('asked')
+      turn?.abort(why)
       return turn !== undefined
     },
 

@@ -306,3 +306,46 @@ test('a prototype made before looks were kept has the app\'s own, until its desi
     removeStore(old)
   }
 })
+
+test('a file made before roles and budgets has everyone a designer, on $5 a day, with nothing off, a limit of $500, and no changes', () => {
+  const old = testStore()
+  try {
+    const before = MIGRATIONS.findIndex(each => each.includes('CREATE TABLE changes'))
+    assert.ok(before > 0)
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z'), (2, 'older@example.gov.uk', '2026-11-29T00:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+
+    const updated = openStore(storePath(old))
+    const same = { role: 'designer', budget: 5, claude: 'on', signIn: 'on' }
+    assert.deepEqual(updated.people().map(person => ({ ...person })), [{ id: 1, email: 'old@example.gov.uk', ...same }, { id: 2, email: 'older@example.gov.uk', ...same }])
+    assert.equal(updated.monthLimit(), 500)
+    assert.deepEqual(updated.changesBefore(Number.MAX_SAFE_INTEGER, 50), [])
+    updated.close()
+  } finally {
+    removeStore(old)
+  }
+})
+
+test('the record of changes can\'t be changed or deleted, by any SQL the server might run', () => {
+  const its = testStore()
+  try {
+    const store = openStore(storePath(its))
+    const { id } = store.addDesigner({ email: 'someone@example.gov.uk', createdAt: '2026-12-24T00:00:00.000Z' })
+    store.changePerson({ person: id, what: 'budget', was: 5, became: 6, by: id, at: '2026-12-24T00:00:00.000Z' })
+    const kept = store.changesBefore(Number.MAX_SAFE_INTEGER, 50)
+    assert.equal(kept.length, 1)
+    const db = new DatabaseSync(storePath(its))
+    assert.throws(() => db.exec('UPDATE changes SET became = \'7\''), /never changed/)
+    assert.throws(() => db.exec('DELETE FROM changes'), /never deleted/)
+    db.close()
+    assert.deepEqual(store.changesBefore(Number.MAX_SAFE_INTEGER, 50), kept)
+    store.close()
+  } finally {
+    removeStore(its)
+  }
+})

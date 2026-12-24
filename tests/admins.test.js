@@ -1,4 +1,4 @@
-// Admins: the people ADMINS names. Signed in, an admin sees every designer's
+// Admins: the people the root admin makes one, on the site. Signed in, an admin sees every designer's
 // prototypes, deleted ones too, and can open any, manage its invitations,
 // delete it, and restore one deleted. To anyone else, every admin address is
 // a page that doesn't exist. Against the server as `npm start` runs it, with
@@ -17,8 +17,6 @@ import { removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 const ORIGIN = 'https://prototypes.example.gov.uk'
-// Written as someone might, with spaces and capitals.
-const ADMINS = ' Admin@DSIT.gov.uk , second-admin@dsit.gov.uk'
 let running
 let notify
 let model
@@ -29,10 +27,16 @@ let grace
 before(async () => {
   notify = await startNotify()
   model = await startModel()
-  running = await startServer({ STORE: store, ORIGIN, ADMINS, ...agentSettings(model), NOTIFY_API_KEY: API_KEY, NOTIFY_TEMPLATE_ID: TEMPLATE_ID, NOTIFY_URL: notify.url })
+  running = await startServer({ STORE: store, ORIGIN, ROOT_ADMIN: 'root@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: API_KEY, NOTIFY_TEMPLATE_ID: TEMPLATE_ID, NOTIFY_URL: notify.url })
   admin = await person('admin@dsit.gov.uk')
   ada = await person('ada@dsit.gov.uk')
   grace = await person('grace@dsit.gov.uk')
+  // Not the root admin, so what's tested is what any admin may do.
+  const root = await person('root@dsit.gov.uk')
+  const file = db()
+  const { id } = file.prepare('SELECT id FROM designers WHERE email = ?').get(admin.email)
+  file.close()
+  assert.equal((await send(`/account/people/${id}/role`, { value: 'admin' }, { cookie: root.cookie })).status, 303)
 })
 
 after(() => {
@@ -72,7 +76,7 @@ const page = async (path, who) => {
 
 /** Each row of a page's first table, or another: its id, if it has one, its cells' text, and its HTML. */
 function rows(html, which = 0) {
-  const table = [...html.matchAll(/<table class="govuk-table">[\s\S]*?<\/table>/g)][which]?.[0] ?? ''
+  const table = [...html.matchAll(/<table class="govuk-table[^"]*">[\s\S]*?<\/table>/g)][which]?.[0] ?? ''
   return [...table.matchAll(/<tr class="govuk-table__row"(?: id="([^"]+)")?>([\s\S]*?)<\/tr>/g)].slice(1).map(([, id, row]) => ({
     id,
     cells: [...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(([, cell]) => cell.replace(/<button[\s\S]*<\/button>/, 'BUTTON').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim()),
@@ -84,7 +88,7 @@ const deleteAs = (who, id) => send(`/account/prototypes/${id}/delete`, {}, { coo
 const restoreAs = (who, id, options) => send(`/account/all-prototypes/${id}/restore`, {}, { cookie: who?.cookie, ...options })
 
 test('an admin\'s account links to all prototypes; no one else\'s does', async () => {
-  assert.match(await page('/account/', admin), /<a class="govuk-link" href="\/account\/all-prototypes\/">See all prototypes<\/a>/)
+  assert.match(await page('/account/', admin), /<a class="govuk-link" href="\/account\/all-prototypes\/">All prototypes<\/a>/)
   assert.doesNotMatch(await page('/account/', ada), /all-prototypes/)
 })
 

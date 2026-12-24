@@ -35,8 +35,8 @@ export async function startServer(env) {
   const here = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(AWS|AGENT)_/i.test(name)))
   // Its own process group, so stopping it stops npm and node alike.
   const running = spawn('npm', ['run', 'serve', '--silent'], { cwd: ROOT, env: { ...here, PORT: '0', ...env }, detached: true })
+  let output = ''
   const base = await new Promise((resolve, reject) => {
-    let output = ''
     running.stdout.on('data', chunk => {
       output += chunk
       const address = output.match(/Listening on (http:\S+?)\/?\s/)
@@ -45,9 +45,6 @@ export async function startServer(env) {
     running.stderr.on('data', chunk => { output += chunk })
     running.on('exit', code => reject(new Error(`npm run serve stopped, with ${code}:\n${output}`)))
   })
-  let output = ''
-  running.stdout.on('data', chunk => { output += chunk })
-  running.stderr.on('data', chunk => { output += chunk })
   const exited = once(running, 'exit').then(([code, signal]) => ({ code, signal, output }))
   return {
     base,

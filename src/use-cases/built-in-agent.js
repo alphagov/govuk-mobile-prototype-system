@@ -16,8 +16,8 @@
  *   side of each conversation, which is only in memory
  * - `system`: what the model is told first, the same every time
  * - `references`: the guidance's references, by name
- * - `store`, `model`, `uncounted` and `underWay`: what counting what it costs
- *   needs, and holding it to its limits (spending.js)
+ * - `store`, `rootAdmin`, `model`, `uncounted` and `underWay`: what counting
+ *   what it costs needs, and holding it to its limits (spending.js)
  * - `watching`: the Build pages open on each prototype, told what it's cost
  * - and what the tools' use cases need (drafts.js and build.js)
  * - `now()`: the time, as an ISO 8601 string
@@ -68,7 +68,7 @@ export async function answer(designer, id, mayGoOn, ports) {
       turn.history.resumed = false
       const asked = earlier.length > 0 ? [CARRYING_ON, ...messages] : messages
       turn.history.messages.push(...earlier, { role: 'user', content: asked.map(text) })
-      const { reply, why } = await work(turn, designer, id, mayGoOn, ports)
+      const { reply, why, limit } = await work(turn, designer, id, mayGoOn, ports)
       if (why === undefined) {
         tell(reply)
         continue
@@ -76,12 +76,12 @@ export async function answer(designer, id, mayGoOn, ports) {
       if (why === 'asked') turn.history.messages.push({ role: 'user', content: [text(WAS_STOPPED)] })
       // The server is stopping, the prototype's been deleted, or the chat's
       // been cleared: there's no one to tell, or nothing to say it about.
-      if (turn.signal.aborted && turn.signal.reason !== 'asked') return
+      if (turn.signal.aborted && !Object.hasOwn(WHY, turn.signal.reason)) return
       if (FORGETS.includes(why)) {
         turn.history.messages = []
         conversations.forget(id)
       }
-      tell(WHY[why])
+      tell(typeof WHY[why] === 'function' ? WHY[why](limit) : WHY[why])
       return
     }
   } catch (error) {
@@ -113,23 +113,23 @@ export function stopAnswering(designer, id, { store, conversations }) {
   return mayTalk(store.prototype(id), designer) ? { stopped: conversations.stop(id) } : { notFound: true }
 }
 
-/** Takes steps until the model replies, `{ reply }`, or something stops it, `{ why }`, a name in WHY. */
+/** Takes steps until the model replies, `{ reply }`, or something stops it, `{ why }`, a name in WHY, with the `limit` it's about, if it is one. */
 async function work({ history, signal }, designer, id, mayGoOn, ports) {
   const { system, conversations, log } = ports
-  const stopped = () => signal.aborted ? 'asked' : mayGoOn() ? undefined : 'signedOut'
-  const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({ failed: 'asked' }), { once: true }))
+  const stopped = () => signal.aborted ? signal.reason : mayGoOn() ? undefined : 'signedOut'
+  const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({ failed: signal.reason }), { once: true }))
   for (let step = 0; step < MAX_STEPS; step++) {
     if (stopped()) return { why: stopped() }
     // Before the conversation's own limit, as clearing the chat wouldn't help.
-    const why = whyNotAsk(designer, ports)
-    if (why !== undefined) return { why }
+    const reached = whyNotAsk(designer, ports)
+    if (reached !== undefined) return reached
     if (history.tokens >= MAX_TOKENS) return { why: 'tokens' }
 
     // Told to stop, it stops at once, and the answer is still counted when
     // it comes.
     const request = { system, tools: TOOL_DEFINITIONS, messages: history.messages }
     const { content, stop_reason, failed } = await Promise.race([ask(request, history, signal, designer, id, ports), aborted])
-    if (failed === 'asked') log('The built-in agent was stopped while it waited for the model, whose answer is counted if it comes')
+    if (signal.aborted) log('The built-in agent was stopped while it waited for the model, whose answer is counted if it comes')
     if (failed) return { why: failed }
     // Stopped while it was thinking: what it answered isn't used.
     if (stopped()) return { why: stopped() }

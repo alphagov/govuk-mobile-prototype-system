@@ -38,7 +38,7 @@ const admin = { email: 'admin@dsit.gov.uk' }
 
 before(async () => {
   model = await startModel()
-  running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ROOT_ADMIN: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   for (const who of [ada, bob, cat, admin]) who.cookie = await signIn(running, who.email)
 })
 

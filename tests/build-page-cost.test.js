@@ -28,7 +28,7 @@ const cat = { email: 'cat@dsit.gov.uk' }
 let model
 let running
 
-const start = (port, more = {}) => startServer({ STORE: store, PORT: port, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
+const start = (port, more = {}) => startServer({ STORE: store, PORT: port, ROOT_ADMIN: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
 
 /** Runs `run` with a server on the same store that has no model, in place of the usual one. */
 async function withoutModel(run) {

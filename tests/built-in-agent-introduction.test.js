@@ -19,7 +19,7 @@ let running
 const ada = { email: 'ada@dsit.gov.uk' }
 const admin = { email: 'admin@dsit.gov.uk' }
 
-const start = port => startServer({ STORE: store, PORT: port, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+const start = port => startServer({ STORE: store, PORT: port, ROOT_ADMIN: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
 
 before(async () => {
   model = await startModel()

@@ -8,11 +8,16 @@
  *   GET  /sign-in/check-your-email    says where it went
  *   GET  /sign-in/<secret>            the link: a page with a button to sign in
  *   POST /sign-in/<secret>            signs in, then goes to your prototypes, at /account/prototypes/
- *   GET  /account/                    who you're signed in as, an admin's link to all prototypes,
- *                                     and signing out
+ *   GET  /account/                    who you're signed in as, with links to what your role
+ *                                     lets you see, and signing out
  *   POST /sign-out                    signs out, then goes to the home page
  *   /account/prototypes/...           your prototypes, and each of them: see prototype-pages.js
- *   /account/all-prototypes/...       every designer's, for an admin: see prototype-pages.js
+ *   /account/all-prototypes/...       every designer's: see prototype-pages.js
+ *   /account/people/...               everyone, their roles and budgets: see people-pages.js
+ *   /account/costs/...                what Claude has cost: see cost-pages.js
+ *
+ * The last three are for managers and admins, by src/domain/people.js. To
+ * anyone else, signed in or not, each is a page that doesn't exist.
  *
  * The link never signs in when it's opened, only when its button is pressed:
  * email security scanners, such as Microsoft's Safe Links, open the links in
@@ -32,6 +37,7 @@
  * only to this site, never to its scripts, and not with another site's
  * forms.
  */
+import { ROLES, maySeePeople } from '../domain/people.js'
 import { LINK_MINUTES, SESSION_DAYS } from '../domain/sign-in.js'
 import { SESSION_COOKIE, cookie } from './cookies.js'
 import { column, errorMessage, errorSummary, html, pagesIn, readForm } from './pages.js'
@@ -44,10 +50,11 @@ const COOKIE = 'HttpOnly; Secure; SameSite=Lax; Path=/'
  * The handler. `shell` is the shell's HTML. `origin()` is the site's address,
  * which a form's Origin must be. `available` is whether links can be sent.
  * `allowedDomains` are those addresses may be at. `prototypePages(request,
- * designer)` answers for the pages of a designer's prototypes. The rest are the use
+ * who)`, `peoplePages` and `costPages` answer for their own pages, `who()`
+ * finding who's signed in, again each time it's asked. The rest are the use
  * cases, with their ports given. `log` is told why a link couldn't be sent.
  */
-export function account({ shell, origin, available, allowedDomains, askForLink, findLink, signIn, designerForSession, signOut, prototypePages, log = console.error }) {
+export function account({ shell, origin, available, allowedDomains, askForLink, findLink, signIn, designerForSession, signOut, prototypePages, peoplePages, costPages, log = console.error }) {
   const { page, goTo, moved, onlyMethods, notFound } = pagesIn(shell)
 
   const domains = allowedDomains.join(' or ')
@@ -84,6 +91,7 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
   const LINK_PROBLEMS = {
     used: [410, 'This link has been used', `Each link works once. If you need to sign in again, get another link.`],
     expired: [410, 'This link has expired', `Each link works for ${LINK_MINUTES} minutes.`],
+    off: [403, 'You cannot sign in', 'Signing in has been turned off for you. To have it turned on again, ask whoever runs this site.'],
     unknown: [404, 'This link does not work', 'Check you have the whole link from the email. Or get another link.'],
   }
   const linkProblem = found => {
@@ -91,16 +99,20 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
     return page(status, title, column(html`
       <h1 class="govuk-heading-l">${title}</h1>
       <p class="govuk-body">${words}</p>
-      <p class="govuk-body"><a class="govuk-link" href="/sign-in/">Get another link</a></p>`))
+      ${found.off ? '' : html`<p class="govuk-body"><a class="govuk-link" href="/sign-in/">Get another link</a></p>`}`))
   }
 
   const accountPage = designer => page(200, 'Your account', column(html`
     <h1 class="govuk-heading-l">Your account</h1>
     <p class="govuk-body">Signed in as <strong>${designer.email}</strong>.</p>
-    ${designer.admin ? html`
-    <h2 class="govuk-heading-m">Every designer's prototypes</h2>
-    <p class="govuk-body">You are an admin, so you can open every designer's prototypes, invite people to see them, delete them, and restore any that have been deleted.</p>
-    <p class="govuk-body"><a class="govuk-link" href="/account/all-prototypes/">See all prototypes</a></p>` : ''}
+    ${maySeePeople(designer) ? html`
+    <h2 class="govuk-heading-m">Managing this site</h2>
+    <p class="govuk-body">${ROLES[designer.role].title}: ${ROLES[designer.role].can}.</p>
+    <ul class="govuk-list">
+      <li><a class="govuk-link" href="/account/people/">People</a></li>
+      <li><a class="govuk-link" href="/account/costs/">Costs</a></li>
+      <li><a class="govuk-link" href="/account/all-prototypes/">All prototypes</a></li>
+    </ul>` : ''}
     <form method="post" action="/sign-out" novalidate>
       <button type="submit" class="govuk-button govuk-button--secondary" data-module="govuk-button">Sign out</button>
     </form>`))
@@ -172,27 +184,30 @@ export function account({ shell, origin, available, allowedDomains, askForLink, 
       return goTo('/', { 'Set-Cookie': `${SESSION_COOKIE}=; ${COOKIE}; Max-Age=0` })
     }
 
-    // An admin's. To anyone else, signed in or not, a page that doesn't exist.
-    if (pathname === '/account/all-prototypes' || pathname.startsWith('/account/all-prototypes/')) {
-      const designer = designerForSession(cookie(request, SESSION_COOKIE))
-      if (!designer?.admin) {
+    // Whoever's signed in, asked again each time, as it can change while a form comes.
+    const who = () => designerForSession(cookie(request, SESSION_COOKIE))
+
+    // For managers and admins. To anyone else, signed in or not, a page that doesn't exist.
+    const [, managing] = /^\/account\/(all-prototypes|people|costs)(\/|$)/.exec(pathname) ?? []
+    if (managing) {
+      if (!maySeePeople(who())) {
         request.resume()
         return notFound()
       }
-      if (pathname === '/account/all-prototypes') return moved('/account/all-prototypes/')
-      return prototypePages(request, designer)
+      if (pathname === `/account/${managing}`) return moved(`/account/${managing}/`)
+      return { 'all-prototypes': prototypePages, people: peoplePages, costs: costPages }[managing](request, who)
     }
 
     // Everything else here is a signed-in designer's.
     const ofPrototypes = pathname.startsWith('/account/prototypes/')
     if (pathname !== '/account/' && !ofPrototypes) return notFound()
     if (!ofPrototypes && method !== 'GET') return onlyMethods('GET')
-    const designer = designerForSession(cookie(request, SESSION_COOKIE))
+    const designer = who()
     if (!designer) {
       request.resume()
       return goTo('/sign-in/')
     }
 
-    return ofPrototypes ? prototypePages(request, designer) : accountPage(designer)
+    return ofPrototypes ? prototypePages(request, who) : accountPage(designer)
   }
 }

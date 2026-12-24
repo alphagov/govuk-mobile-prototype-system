@@ -69,13 +69,13 @@ test('an id is one the viewer will load', () => {
 
 test('a prototype may be opened by its designer, or an admin, signed in, and by no one once it\'s deleted', () => {
   const ada = { id: 1 }
-  const admin = { id: 3, admin: true }
+  const admin = { id: 3, role: 'admin' }
   const live = { designer: 1, deletedAt: null }
   const deleted = { designer: 1, deletedAt: '2026-12-10T00:00:00.000Z' }
   assert.equal(mayOpen(live, ada), true)
   assert.equal(mayOpen(live, admin), true)
   assert.equal(mayOpen(live, { id: 2 }), false)
-  assert.equal(mayOpen(live, { id: 2, admin: 'yes' }), false)
+  assert.equal(mayOpen(live, { id: 2, role: 'manager' }), false)
   assert.equal(mayOpen(live, undefined), false)
   assert.equal(mayOpen(deleted, ada), false)
   assert.equal(mayOpen(deleted, admin), false)
@@ -99,7 +99,7 @@ test('a template, titled, is the same, with the title in its own place', () => {
 
 test('only a prototype\'s designer may talk to its agent: an admin only watches, and no one once it\'s deleted', () => {
   const ada = { id: 1 }
-  const admin = { id: 3, admin: true }
+  const admin = { id: 3, role: 'admin' }
   const live = { designer: 1, deletedAt: null }
   assert.equal(mayTalk(live, ada), true)
   assert.equal(mayTalk(live, admin), false)

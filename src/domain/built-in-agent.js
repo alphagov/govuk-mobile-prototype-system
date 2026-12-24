@@ -6,6 +6,7 @@
  * Pure: no I/O, so it's tested directly.
  */
 import { hasPrice } from './cost.js'
+import { dollars } from './people.js'
 
 /**
  * What it says first on a Build page where nothing's been said, in Markdown,
@@ -35,22 +36,7 @@ export const MAX_STEPS = 40
  */
 export const MAX_TOKENS = 10_000_000
 
-/**
- * The most it may cost, in US dollars: for each designer in a day, on all
- * their prototypes, and for everyone together in a calendar month, both by
- * UTC. David decided these on 24 December 2026. To change one, change it
- * here. They're estimates, as every cost is (cost.js), and leave out VAT.
- *
- * What's been used is counted in the store, so neither starts again when the
- * server restarts, or a chat is cleared. Each is checked before each request
- * to the model, so those under way go past it, by what each costs: usually a
- * few cents, and at the very most about $3, if a conversation filled all the
- * model can read.
- */
-export const MAX_DOLLARS_A_DAY = 5
-export const MAX_DOLLARS_A_MONTH = 500
-
-/** How much of the month's limit has been used when admins are first warned. */
+/** How much of the month's limit has been used when those who see costs are first warned. */
 const WARN_AT = 0.8
 
 /**
@@ -61,25 +47,38 @@ const WARN_AT = 0.8
 export const MAX_AT_ONCE = 3
 
 /**
- * Which limit on what it costs stops the model being asked, a name in WHY,
- * or undefined if none does. `today` is what the designer's prototypes have
- * cost today, and `month` what everyone's have this month, each as `costOf`
- * gives it. Tokens with no price, or a `model` without one, stop it too:
- * they'd count as nothing, and the limits would never be reached.
+ * What stops the model being asked, by what it costs: `{ why, limit }`, a
+ * name in WHY and the limit it's about, if it is one, or undefined if nothing
+ * does. `today` is what the designer's prototypes have cost today, and
+ * `month` what everyone's have this month, both by UTC, each as `costOf`
+ * gives it. `budget` is the designer's for a day, and `monthLimit` everyone's
+ * for a month, in US dollars, each undefined if it can't be read, which stops
+ * it. Tokens with no price, or a `model` without one, stop it too: they'd
+ * count as nothing, and the limits would never be reached.
+ *
+ * What's been used is counted in the store, so neither starts again when the
+ * server restarts, or a chat is cleared. It's asked before each request to
+ * the model, so those under way go past a limit, by what each costs: usually a
+ * few cents, and at the very most about $3, if a conversation filled all the
+ * model can read.
  */
-export function limitReached(model, today, month) {
-  if (!hasPrice(model) || month.unpriced > 0) return 'noPrice'
-  // First, as coming back tomorrow wouldn't help.
-  if (month.dollars >= MAX_DOLLARS_A_MONTH) return 'month'
-  if (today.dollars >= MAX_DOLLARS_A_DAY) return 'today'
+export function limitReached(model, { today, budget, month, monthLimit }) {
+  if (!hasPrice(model) || month.unpriced > 0) return { why: 'noPrice' }
+  if (budget === undefined || monthLimit === undefined) return { why: 'noLimit' }
+  // First, as coming back tomorrow wouldn't help. Each is asked this way
+  // round so that a cost that isn't a number stops it.
+  if (!(month.dollars < monthLimit)) return { why: 'month', limit: monthLimit }
+  if (!(today.dollars < budget)) return { why: 'today', limit: budget }
   return undefined
 }
 
-/** What an admin is warned of, from what everyone's prototypes have cost this month, as `costOf` gives it, or undefined. */
-export function monthWarning({ dollars, unpriced }) {
+/** What those who see costs are warned of, from what everyone's prototypes have cost this month, as `costOf` gives it, and the month's limit, or undefined. */
+export function monthWarning({ dollars: used, unpriced }, limit) {
   if (unpriced > 0) return 'Claude has used a model with no price on this site, so its cost is not known. It has stopped for everyone.'
-  if (dollars >= MAX_DOLLARS_A_MONTH) return `Claude has reached this month’s limit of $${MAX_DOLLARS_A_MONTH}. It has stopped for everyone until the 1st of next month.`
-  if (dollars >= MAX_DOLLARS_A_MONTH * WARN_AT) return `Claude has used at least ${WARN_AT * 100}% of this month’s limit of $${MAX_DOLLARS_A_MONTH}. When it reaches it, it stops for everyone.`
+  if (limit === undefined) return 'This site cannot read the monthly limit, so Claude has stopped for everyone.'
+  if (limit === 0) return 'The monthly limit is $0, so Claude is off for everyone.'
+  if (used >= limit) return `Claude has reached this month’s limit of ${dollars(limit)}. It has stopped for everyone until the 1st of next month.`
+  if (used >= limit * WARN_AT) return `Claude has used at least ${WARN_AT * 100}% of this month’s limit of ${dollars(limit)}. When it reaches it, it stops for everyone.`
   return undefined
 }
 
@@ -180,18 +179,25 @@ export function usageLine(used, soFar) {
   return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation`
 }
 
-/** What the designer is told, by why it stopped. */
+/** What the designer is told, by why it stopped. For a limit, a function of what the limit is, in US dollars. */
 export const WHY = {
   // The designer, or a limit, stopped it.
   asked: 'Claude has stopped. What it had changed is still in the draft.',
   signedOut: 'Claude stopped, as you signed out.',
+  signInOff: 'Claude stopped, as signing in was turned off for you. What it had changed is still in the draft.',
+  claudeOff: 'Claude has been turned off for you, so it can’t answer or change this prototype. Your prototypes stay as they are, and their links go on working. To have it turned on again, ask whoever runs the site.',
   restarted: 'Claude stopped before it finished, as this site restarted. What it had changed is still in the draft. Send “carry on” if it should go on.',
   steps: `Claude has taken ${MAX_STEPS} steps on this, the most it may at once, so it has stopped. Send “carry on” if it should go on.`,
   tokens: 'Claude has used all the tokens it may on this conversation. To go on, clear the chat, in “About this page”. Claude forgets what was said, and your prototype stays as it is.',
-  today: `Claude has reached today’s limit on what it may cost on your prototypes, an estimated $${MAX_DOLLARS_A_DAY}. What it had changed is still in the draft. Ask again tomorrow.`,
-  month: `Claude has reached this month’s limit on what it may cost for everyone on this site, an estimated $${MAX_DOLLARS_A_MONTH}. What it had changed is still in the draft. Ask again on the 1st of next month.`,
+  today: budget => budget === 0
+    ? 'Claude can’t answer, as your daily budget is $0. What it had changed is still in the draft. To have it changed, ask whoever runs the site.'
+    : `Claude has reached your daily budget, an estimated ${dollars(budget)} for today on all your prototypes. What it had changed is still in the draft. Ask again tomorrow.`,
+  month: limit => limit === 0
+    ? 'Claude is off for everyone on this site at the moment. What it had changed is still in the draft. Ask whoever runs the site when it’ll be back.'
+    : `Claude has reached this month’s limit on what it may cost for everyone on this site, an estimated ${dollars(limit)}. What it had changed is still in the draft. Ask again on the 1st of next month.`,
   atOnce: `Claude is still finishing ${MAX_AT_ONCE} earlier requests of yours, the most it may at once. Ones you stopped count too. Wait a minute, then send “carry on”.`,
   noPrice: 'Claude can’t answer, as this site doesn’t know what it would cost. What it had changed is still in the draft. Tell whoever runs the site.',
+  noLimit: 'Claude can’t answer, as this site can’t tell how much it may cost. What it had changed is still in the draft. Tell whoever runs the site.',
   uncounted: 'Claude has stopped, as this site can’t keep count of what it costs at the moment. What it had changed is still in the draft. Wait a minute, then send “carry on”.',
   // The model stopped by itself.
   refusal: 'Claude’s safety checks stopped this, so it has forgotten this conversation. Try asking in a different way.',

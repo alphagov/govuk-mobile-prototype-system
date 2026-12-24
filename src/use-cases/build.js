@@ -10,13 +10,15 @@
  * - `now()`: the time, as an ISO 8601 string
  * - `hasBuiltIn`: whether Claude is here, which it isn't without a model
  * - `uncounted`: what `costSoFar` needs (prototypes.js)
+ * - `rootAdmin`: the root admin's address, or undefined
  *
  * A prototype that's someone else's is answered as one that doesn't exist,
  * as everywhere else.
  */
-import { INTRODUCTION } from '../domain/built-in-agent.js'
+import { INTRODUCTION, WHY } from '../domain/built-in-agent.js'
 import { SLOW_DOWN, readMessage, tooMany } from '../domain/conversation.js'
 import { readLook } from '../domain/look.js'
+import { personFrom } from '../domain/people.js'
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
 import { draftOnShow, draftState } from './drafts.js'
@@ -34,20 +36,25 @@ import { costSoFar, mayOpenPrototype } from './prototypes.js'
  * `{ working, delivered }`, whether they may talk to it: an admin only
  * watches; whether it's here; and what it says first, to who may talk to it,
  * if it's here and nothing's been said, which it says again when the chat's
- * cleared. And `cost`, what Claude has cost on it so far, if they're to be
+ * cleared: its introduction, or that it's off for them. And `cost`, what Claude has cost on it so far, if they're to be
  * told: the watcher is told of each change to that, too. Or `{ notFound }`.
  */
 export function watch(designer, id, watcher, ports) {
-  const { store, watching, conversations, hasBuiltIn } = ports
+  const { store, watching, conversations, hasBuiltIn, rootAdmin } = ports
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
   const messages = conversations.messages(id)
   const prototype = store.prototype(id)
   const talk = mayTalk(prototype, designer)
-  const introduction = talk && hasBuiltIn ? INTRODUCTION : undefined
+  // Asked again when the chat's cleared, as it may have been turned off since.
+  const introduction = () => {
+    if (!talk || !hasBuiltIn) return undefined
+    return personFrom(store.person(designer.id), rootAdmin)?.claude === 'on' ? INTRODUCTION : WHY.claudeOff
+  }
   const tell = (event, data) => {
     watcher.tell(event, data)
-    if (event === 'cleared' && introduction !== undefined) watcher.tell('introduction', { text: introduction })
+    const text = event === 'cleared' ? introduction() : undefined
+    if (text !== undefined) watcher.tell('introduction', { text })
   }
   return {
     latest: { version, savedAt },
@@ -59,8 +66,8 @@ export function watch(designer, id, watcher, ports) {
     agent: conversations.agent(id),
     talk,
     claude: hasBuiltIn,
-    introduction: messages.length === 0 ? introduction : undefined,
-    stop: watching.add(id, { tell, end: watcher.end }),
+    introduction: messages.length === 0 ? introduction() : undefined,
+    stop: watching.add(id, { designer: designer.id, tell, end: watcher.end }),
   }
 }
 
