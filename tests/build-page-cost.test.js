@@ -317,7 +317,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await say(id, ada)
       first()
       await until(page, costIs('Estimated cost: Less than $0.01'), 'the total after a step')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__working')?.textContent`), 'Claude is working')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__working')?.textContent`), 'The agent is working')
       assert.deepEqual(await place(page), was)
       second()
       await until(page, costIs('Estimated cost: $0.22'), 'the total at the end')
@@ -358,7 +358,7 @@ test('in Chrome, without a model, a designer sees no cost', needs('Chrome', CHRO
   const { page, close } = await chrome()
   try {
     await open(page, cat.email, fresh(cat))
-    await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is not set up on this site'`, 'the stream opening')
+    await until(page, `document.querySelector('.viewer-build__status').textContent === 'The agent is not set up on this site'`, 'the stream opening')
     assert.equal(await page.evaluate(`${COST}.checkVisibility()`), false)
     assert.doesNotMatch(await page.evaluate(`document.querySelector('.viewer-build').innerText`), /cost/i)
   } finally {

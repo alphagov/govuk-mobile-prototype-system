@@ -376,9 +376,11 @@ admin section of the site - not 'your account'". So all of it is under
 
 - **Its front page, at `/admin/`**, is what the person's role lets them do, and
   links to People, Costs and All prototypes. Keep it lean, as the account is.
-- **Its pages say Bedrock** where the Build page says Claude, and Costs says
-  User, not Designer, as David decided on 24 December 2026. Get started says
-  the agent, and user.
+- **Its pages say Bedrock**, and Costs says User, not Designer, as David
+  decided on 24 December 2026. They're the only ones that do, but for the note
+  in "About this page" on the Build page, which says where the designer's words
+  go. Every other page says the agent: see "The agent", below. Get started
+  says user too.
 - **It's for whoever `maySeePeople` says**: managers, admins and the root
   admin. To anyone else, signed in or not, every address under `/admin/` is a
   page that doesn't exist. `src/adapters/admin-pages.js` asks first, and then
@@ -393,6 +395,26 @@ admin section of the site - not 'your account'". So all of it is under
 - **An admin manages someone else's prototype on that prototype's own page**,
   at `/account/prototypes/<id>`, the one its designer has. Its breadcrumbs go
   back to all prototypes, in the section.
+
+## The agent
+
+David decided on 24 December 2026 that users see "the agent", not "Claude":
+"they should all be the agent - I don't want users to worry about what it is
+that they are using".
+
+- **Every word a user can see or hear says it**, outside the Admin section: the
+  built pages, those the server makes, the Build page, with what only a screen
+  reader reads, and every sentence the chat gives. It's "an AI agent" the first
+  time a page mentions it, then "the agent".
+- **The agent calls itself that too**, and doesn't bring up Claude, the model
+  or Bedrock. It must never mislead anyone, so if someone asks what it is, it
+  says, in a sentence, that it's an AI agent that uses Claude, made by
+  Anthropic. It never denies being an AI. `src/guidance/building.md` tells it.
+- **Claude is still the word here**, in code, its comments, the store, the log
+  and documents for people who work on this, as it's the accurate one. Chats
+  kept from before still say what was said.
+- **`tests/the-agent.test.js` holds all of it**: add to it with each page, and
+  each thing the Build page can say.
 
 ## People, costs and the record
 
@@ -575,9 +597,9 @@ addresses.
   event, `{ working, delivered }`, comes as the stream opens and whenever
   either changes. The designer can always send: each message says "Not read
   yet", and "Read" once Claude has it, `delivered` being the last one read.
-  Only their latest says either. While Claude works, "Claude is working" is
+  Only their latest says either. While Claude works, "The agent is working" is
   last in the conversation, where its reply will be, with dots bouncing, still
-  for anyone who prefers reduced motion. Under the title, "Claude is
+  for anyone who prefers reduced motion. Under the title, "The agent is
   connected" has a green dot. The words say it, not only the colour. While the
   page's own stream is reconnecting, it says neither, as it can't know.
 - **Share gives the prototype's link,** from a button beside Notes,
@@ -604,7 +626,7 @@ No one has yet checked in the log that the cache works.
   for them. Then each message they send is answered with words saying so. An admin
   watching sees Claude work, and can't talk to it.
 - **Without a model, nothing can change a prototype**, as on your own machine.
-  The Build page says "Claude is not set up on this site", and has no box to
+  The Build page says "The agent is not set up on this site", and has no box to
   write in, so nobody's left waiting for an answer that isn't coming. A
   message sent anyway is refused with a `503`. Starting, viewing, sharing and
   deleting still work.
@@ -613,8 +635,8 @@ No one has yet checked in the log that the cache works.
   or not at all. An inference profile, such as `eu.anthropic.…` or
   `global.anthropic.…`, can answer from another Region, so the server won't
   start with one, and the task's role may not use one. The panel says where
-  the designer's words go. AWS's [model
-  cards](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html)
+  the designer's words go: to an AI model on Amazon Bedrock, in London. AWS's
+  [model cards](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html)
   say which models London has: Claude Sonnet 5.5 is one, and Sonnet 5.6
   isn't. To change the model, change `agent_model` in `infra/ecs.tf`, and
   the boundary in `infra/bootstrap/github.tf`, which a test holds to it.
@@ -637,7 +659,7 @@ No one has yet checked in the log that the cache works.
   saw it.
 - **Its guidance is in `src/guidance/`**, read when the server starts, and
   never published. `building.md` is most of what `systemPrompt` sends with
-  every request, about 10,600 characters, so keep it short: what's only
+  every request, about 10,900 characters, so keep it short: what's only
   sometimes needed goes in a reference. It teaches the schema's language, as the pinned
   release has it. `tests/guidance.test.js` checks every example in it with the
   pinned checker, so moving the pin to a release that changes the language

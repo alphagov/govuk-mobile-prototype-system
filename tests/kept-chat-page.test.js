@@ -87,7 +87,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     await site.restart()
 
     // The page, still open, hears Claude stopped, and one opened again has it all.
-    const all = ['You: Say Welcome: Read', 'Claude: It says Welcome now.', 'You: And in Welsh: Read', `Claude: ${WHY.restarted.slice(0, 60)}`]
+    const all = ['You: Say Welcome: Read', 'The agent: It says Welcome now.', 'You: And in Welsh: Read', `The agent: ${WHY.restarted.slice(0, 60)}`]
     await until(page, isSaid(WHY.restarted), 'the page hearing')
     assert.deepEqual((await page.evaluate(chat)).slice(1), all)
     await shown(page, url)
@@ -119,14 +119,14 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     }
 
     await press(page, '.viewer-build__sure .govuk-button--warning')
-    await until(page, `!${sure} && ${isSaid('I’m Claude')}`, 'Claude introducing itself')
+    await until(page, `!${sure} && ${isSaid('I’m the AI agent')}`, 'Claude introducing itself')
     assert.equal((await page.evaluate(chat)).length, 1)
     assert.deepEqual(await page.evaluate(`[document.activeElement.id, document.querySelector('.viewer-build__about').open]`), ['viewer-build-message', false])
     model.requests.length = 0
     model.answer = () => says('Hello again.')
     await say(page, 'Hello')
     await until(page, isSaid('Hello again.'), 'the reply')
-    assert.deepEqual((await page.evaluate(chat)).slice(1), ['You: Hello: Read', 'Claude: Hello again.'])
+    assert.deepEqual((await page.evaluate(chat)).slice(1), ['You: Hello: Read', 'The agent: Hello again.'])
   }))
 
   test(`in ${browser}, a page that was cut off while the chat was cleared elsewhere doesn't go on showing it, and a reply that isn't kept says so`, needs(browser, path), () => using(launch, ADA, async (page, site) => {
@@ -139,7 +139,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     await site.restart()
     assert.equal((await fetch(`${site.base}/build/${id}/clear`, { method: 'POST', headers: { Origin: site.base, Cookie: cookie } })).status, 200)
     await until(page, `document.querySelector('.viewer-build__connection').textContent === '' && !${isSaid('It says Welcome now.')}`, 'the old chat going')
-    await until(page, isSaid('I’m Claude'), 'Claude introducing itself')
+    await until(page, isSaid('I’m the AI agent'), 'Claude introducing itself')
     assert.equal((await page.evaluate(chat)).length, 1)
 
     const writing = new DatabaseSync(storePath(site.store))
@@ -147,7 +147,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       model.answer = () => { writing.exec('BEGIN IMMEDIATE'); return says('Not kept.') }
       await say(page, 'Go on')
       await until(page, isSaid('Not kept.'), 'the reply')
-      assert.equal((await page.evaluate(chat)).at(-1), 'Claude: Not kept.: This could not be saved, so it will not be here when you com')
+      assert.equal((await page.evaluate(chat)).at(-1), 'The agent: Not kept.: This could not be saved, so it will not be here when you com')
       // What they say is refused, and still in the box.
       await say(page, 'And again')
       await until(page, `document.querySelector('.viewer-build__error').textContent === 'Error: Your message could not be sent. Try again.'`, 'saying it wasn\'t sent')
