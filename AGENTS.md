@@ -376,6 +376,8 @@ admin section of the site - not 'your account'". So all of it is under
 
 - **Its front page, at `/admin/`**, is what the person's role lets them do, and
   links to People, Costs and All prototypes. Keep it lean, as the account is.
+- **Its pages say Bedrock** where the rest of the site says Claude, and Costs
+  says User, not Designer, as David decided on 24 December 2026.
 - **It's for whoever `maySeePeople` says**: managers, admins and the root
   admin. To anyone else, signed in or not, every address under `/admin/` is a
   page that doesn't exist. `src/adapters/admin-pages.js` asks first, and then
@@ -397,8 +399,6 @@ admin section of the site - not 'your account'". So all of it is under
   and what's off. Each has a page, to change those. Someone is added when they
   first sign in, never before: an address typed wrong could never be taken
   out, and might have been given a role.
-  These pages, and the record of changes, say Bedrock where the rest of the
-  site says Claude, as David decided on 24 December 2026.
 - **Amounts are whole US dollars**, in digits: a daily budget up to $100,
   `MAX_BUDGET`, and the month's limit up to $5,000, `MAX_MONTH_LIMIT`. New
   people start at $5, `NEW_BUDGET`. $0 stops Claude: for one person, or, as the
