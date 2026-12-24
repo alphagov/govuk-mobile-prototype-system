@@ -1,6 +1,5 @@
 // The chat on a prototype's Build page, kept: there when the server has been
-// stopped and started again, and told to the agent built in to the page,
-// until its designer clears it, or deletes the prototype. Against the server
+// stopped and started again, and told to Claude, until its designer clears it, or deletes the prototype. Against the server
 // as it's really run, on one store, with a fake of Amazon Bedrock
 // (tests/helpers/model.js).
 import { test, before, after, afterEach } from 'node:test'
@@ -12,7 +11,7 @@ import { CARRYING_ON, INTRODUCTION, MAX_TOKENS, WHY } from '../src/domain/built-
 import { KEPT, MESSAGES_A_MINUTE } from '../src/domain/conversation.js'
 import { agentSettings, says, startModel, using } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
-import { removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 // In everything said here, so a test can find it's nowhere it shouldn't be.
 const SAID = 'marmalade'
@@ -41,7 +40,6 @@ async function restart(signal = 'SIGTERM', more = {}) {
 
 before(async () => {
   model = await startModel()
-  for (const who of [ada, cat]) who.token = (await runToken({ STORE: store }, who.email)).token
   await start()
   for (const who of [ada, bob, cat, admin]) who.cookie = await signIn(running, who.email)
 })
@@ -83,7 +81,6 @@ const post = (path, who, { origin = running.base, body } = {}) => fetch(`${runni
 })
 const say = (id, text, who = ada) => post(`/build/${id}/messages`, who, { body: { text } })
 const clear = (id, who = ada, more) => post(`/build/${id}/clear`, who, more)
-const api = async (id, query, who = ada) => (await fetch(`${running.base}/api/prototypes/${id}/messages${query}`, { headers: { Authorization: `Bearer ${who.token}` } })).json()
 const draftOf = async id => (await fetch(`${running.base}/build/${id}/draft`, { headers: { Cookie: ada.cookie } })).text()
 
 /** A Build page open on a prototype: what it's been sent, and `until`, which waits for something in it. */
@@ -166,13 +163,6 @@ test('the chat is there after a restart, as it was, with what\'s been read, and 
     assert.equal(before.delivered, before.messages[0].id)
     assert.equal(page.agent().delivered, before.delivered)
     assert.deepEqual([page.sent('introduction'), page.sent('cleared')], [[], []])
-    // An agent of theirs still hears only what's after what it has.
-    assert.deepEqual((await api(id, `?after=${before.messages[0].id}`)).messages, [before.messages[1]])
-  })
-  // That was an agent working, which leaves Claude out of it: so start again.
-  await restart()
-
-  await onPage(id, async page => {
     script(using(['view_draft', {}]), says(`Two, ${SAID}`), says(`Three, ${SAID}`))
     const { id: next } = await (await say(id, `Second, ${SAID}`)).json()
     assert.ok(next > before.messages[1].id)
@@ -277,13 +267,13 @@ test('the designer clears the chat: it\'s deleted, Claude stops and forgets it, 
     assert.deepEqual(watching.sent('introduction'), [])
     assert.equal(page.agent().working, false)
 
-    // It's gone, from what an agent can read, and from the disk.
-    assert.deepEqual((await api(id, '')).messages, [])
+    // It's gone, from the store, and from the disk.
+    assert.deepEqual(fromStore(opened => opened.messagesOf(id)), [])
     assert.equal(inFiles(secret), false)
     working.release()
     await new Promise(resolve => setTimeout(resolve, 200))
     assert.doesNotMatch(await draftOf(id), /Too late/)
-    assert.deepEqual([page.said(), page.agent().working], [[], true], 'only the agent that read it just now is working')
+    assert.deepEqual([page.said(), page.agent().working], [[], false])
     // What it cost, and the limits on that, stay, and have what it was stopped in the middle of.
     assert.ok(usedOn().output > used.output)
   }, admin))
@@ -333,25 +323,36 @@ test('once a conversation has used all its tokens, clearing the chat is how to g
   })
 })
 
-test('without a model, a designer has a chat that\'s kept, and can be cleared, but not to send more than they may', async () => {
+test('without a model, the chat is still there, and can be cleared', async () => {
   const id = fresh(cat)
-  await restart('SIGTERM', { AGENT_MODEL: '' })
-  await say(id, `Hello, ${SAID}`, cat)
+  script(says(`Hello, ${SAID}`))
+  await onPage(id, async page => {
+    await say(id, `Anyone, ${SAID}?`, cat)
+    await page.hears(`Hello, ${SAID}`)
+  }, cat)
   await restart('SIGTERM', { AGENT_MODEL: '' })
   await onPage(id, async page => {
-    assert.deepEqual(page.said(), [`designer: Hello, ${SAID}`])
-    assert.deepEqual(page.agent(), { listening: false, working: false, delivered: 0 })
-    // Their agent, waiting, goes on waiting.
-    const waiting = api(id, `?after=${page.sent('message')[0].id}&wait=20`, cat)
-    await page.until(() => page.agent().listening, 'their agent listening')
+    assert.deepEqual(page.said(), [`designer: Anyone, ${SAID}?`, `agent: Hello, ${SAID}`])
     assert.equal((await clear(id, cat)).status, 200)
     await page.until(() => page.sent('cleared').length > 0, 'clearing')
-    for (let sent = 1; sent < MESSAGES_A_MINUTE.designer; sent++) assert.equal((await say(id, `${sent}, ${SAID}`, cat)).status, 201)
-    assert.equal((await say(id, `Too many, ${SAID}`, cat)).status, 429)
-    assert.deepEqual((await waiting).messages.map(({ text }) => text), [`1, ${SAID}`])
-    assert.deepEqual(page.sent('introduction'), [])
+    assert.deepEqual([page.said(), page.sent('introduction')], [[], []])
   }, cat)
   await restart()
+})
+
+test('clearing the chat doesn\'t let the designer send more than they may', async () => {
+  const id = fresh(cat)
+  const [before, after] = [held(says('')), held(says(''))]
+  script(before.answer, after.answer)
+  for (let sent = 0; sent < MESSAGES_A_MINUTE; sent++) {
+    if (sent === 5) assert.equal((await clear(id, cat)).status, 200)
+    assert.equal((await say(id, `${sent}, ${SAID}`, cat)).status, 201)
+  }
+  assert.equal((await say(id, `Too many, ${SAID}`, cat)).status, 429)
+  // Nothing's left going on when the next test starts.
+  await after.asked
+  assert.equal((await post(`/build/${id}/stop`, cat)).status, 200)
+  for (const { release } of [before, after]) release()
 })
 
 test('deleting a prototype deletes its chat for good, and restoring it doesn\'t bring it back', async () => {
@@ -390,7 +391,7 @@ test('after a restart, an admin reads the chat, and can\'t clear it, and to some
   })
   await restart()
   await onPage(id, async page => {
-    assert.deepEqual(page.sent('talk'), [{ talk: false }])
+    assert.deepEqual(page.sent('talk'), [{ talk: false, claude: true }])
     assert.deepEqual(page.said(), [`designer: First, ${SAID}`, `agent: One, ${SAID}`])
   }, admin)
   assert.equal((await clear(id, admin)).status, 404)
@@ -398,7 +399,6 @@ test('after a restart, an admin reads the chat, and can\'t clear it, and to some
     assert.equal((await fetch(`${running.base}/build/${id}/events`, { headers: { Cookie: who.cookie } })).status, 404)
     assert.equal((await clear(id, who)).status, 404)
   }
-  assert.equal((await api(id, '', cat)).messages, undefined)
 })
 
 test('the latest 200 messages are kept, and older ones are deleted', async () => {
@@ -437,7 +437,7 @@ test('if the store can\'t be written, the designer\'s message is refused, not lo
     writing.exec('ROLLBACK')
     // A page opened later is told too, while the server has it.
     await onPage(id, async page => assert.deepEqual(page.sent('message').map(({ text, kept }) => [text, kept]), [[`Again, ${SAID}`, undefined], [`Unkept, ${SAID}`, false]]))
-    assert.ok(running.output().includes('Couldn\'t keep a message from an agent: database is locked'))
+    assert.ok(running.output().includes('Couldn\'t keep a message from Claude: database is locked'))
   } finally {
     writing.close()
   }

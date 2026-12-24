@@ -97,9 +97,10 @@ test('gives each token a file had before tokens had ids an id of its own, and no
     `)
     db.close()
 
-    const updated = openStore(storePath(old))
-    const tokens = updated.tokensOf(1)
-    updated.close()
+    openStore(storePath(old)).close()
+    const file = new DatabaseSync(storePath(old))
+    const tokens = file.prepare('SELECT id, label, last_used_at AS lastUsedAt, withdrawn_at AS withdrawnAt FROM tokens ORDER BY created_at').all()
+    file.close()
     assert.deepEqual(tokens.map(({ label, lastUsedAt, withdrawnAt }) => ({ label, lastUsedAt, withdrawnAt })), [
       { label: 'First', lastUsedAt: null, withdrawnAt: null },
       { label: null, lastUsedAt: null, withdrawnAt: '2026-11-30T02:00:00.000Z' },
@@ -127,25 +128,14 @@ test('a token used before its first use was kept has its last use as its first, 
     `)
     db.close()
 
-    const updated = openStore(storePath(old))
-    assert.deepEqual(updated.designerForToken('a'.repeat(64)).firstUsedAt, '2026-12-01T00:00:00.000Z')
-    assert.deepEqual(updated.designerForToken('b'.repeat(64)).firstUsedAt, null)
+    openStore(storePath(old)).close()
     const file = new DatabaseSync(storePath(old))
-    assert.deepEqual(file.prepare('SELECT prototype FROM tokens').all().map(({ prototype }) => prototype), [null, null])
+    const tokens = file.prepare('SELECT first_used_at AS firstUsedAt, prototype FROM tokens ORDER BY id').all()
     file.close()
-    updated.close()
+    assert.deepEqual(tokens.map(token => ({ ...token })), [{ firstUsedAt: '2026-12-01T00:00:00.000Z', prototype: null }, { firstUsedAt: null, prototype: null }])
   } finally {
     removeStore(old)
   }
-})
-
-test('no two tokens can have the same id', () => {
-  const store = openStore(storePath(name))
-  const designer = store.designerByEmail('kept@example.gov.uk')
-  const token = { id: 't0123456789abcdef0123', designer: designer.id, label: null, createdAt: '2026-12-10T00:00:00.000Z' }
-  store.addToken({ ...token, hash: 'c'.repeat(64) })
-  assert.throws(() => store.addToken({ ...token, hash: 'd'.repeat(64) }), /UNIQUE/)
-  store.close()
 })
 
 test('an invitation made before keys were kept is still found by its hash, with no key', () => {

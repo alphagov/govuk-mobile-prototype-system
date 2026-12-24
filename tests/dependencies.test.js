@@ -49,12 +49,10 @@ test('runs the server under the permission model, reading only its code, the bui
   assert.deepEqual(flags, ['--permission', '--allow-net', '--allow-fs-read=./src', '--allow-fs-read=./_site', '--allow-fs-read=./templates', '--allow-fs-read=./viewer', '--allow-fs-read=./node_modules/govuk-mobile-prototype-schema', '--allow-fs-read=./node_modules/govuk-mobile-prototype-components', '--allow-fs-read=./data', '--allow-fs-write=./data'])
 })
 
-test('lets the token and backup tools reach only their code and the store', () => {
-  // Each opens the store, and node:sqlite obeys the permission model.
-  for (const script of ['token', 'backup']) {
-    const flags = pkg.scripts[script].split(/\s+/).filter(word => word.startsWith('--'))
-    assert.deepEqual(flags, ['--permission', '--allow-fs-read=./src', '--allow-fs-read=./tools', '--allow-fs-read=./data', '--allow-fs-write=./data'], script)
-  }
+test('lets the backup tool reach only its code and the store', () => {
+  // It opens the store, and node:sqlite obeys the permission model.
+  const flags = pkg.scripts.backup.split(/\s+/).filter(word => word.startsWith('--'))
+  assert.deepEqual(flags, ['--permission', '--allow-fs-read=./src', '--allow-fs-read=./tools', '--allow-fs-read=./data', '--allow-fs-write=./data'])
 })
 
 test('pins the component library the schema it pins is made for', () => {

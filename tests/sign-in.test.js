@@ -10,7 +10,7 @@ import { ACCOUNT_REFERRER_POLICY, SECURITY_HEADERS } from '../src/adapters/http.
 import { storePath } from '../src/adapters/sqlite.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
 import { assertGovukPage, browser } from './helpers/browser.js'
-import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 // The address people reach the site at. The server listens on another, as
@@ -303,15 +303,6 @@ test('a sign-in link is kept only as its hash', async () => {
   assert.ok(!all.includes(path.split('/').at(-1)))
 })
 
-test('the session\'s cookie doesn\'t work for the API, which takes only tokens', async () => {
-  const cookie = await signIn(someone())
-  const draft = `/api/prototypes/p${'a'.repeat(20)}/draft`
-  for (const [method, path, body] of [['GET', '/api/prototypes'], ['GET', draft], ['POST', `${draft}/insert`, '{"after":0,"text":"x"}']]) {
-    const response = await fetch(`${base}${path}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json', Origin: ORIGIN }, body })
-    assert.equal(response.status, 401, path)
-  }
-})
-
 test('refuses a form sent from another site, or one that doesn\'t say where it\'s from, and does nothing', async () => {
   const sent = notify.emails.length
   const path = await askForLink(someone())
@@ -342,18 +333,13 @@ test('sends an address at most 5 links an hour, then says so, and sends no more'
   assert.equal((await send('/sign-in/', { email: 'dorothy@dsit.gov.uk' })).status, 303)
 })
 
-test('the first sign-in adds the designer; after that, and for one npm run token made, it finds them', async () => {
-  const made = await runToken({ STORE: store, ORIGIN }, 'Annie@dsit.gov.uk')
-  await signIn('annie@DSIT.gov.uk')
+test('the first sign-in adds the designer; after that, it finds them, however their address is written', async () => {
   await signIn('joan@dsit.gov.uk')
   await signIn('Joan@dsit.gov.uk')
   const file = db()
   const count = email => file.prepare('SELECT COUNT(*) AS count FROM designers WHERE email = ?').get(email).count
-  assert.equal(count('annie@dsit.gov.uk'), 1)
   assert.equal(count('joan@dsit.gov.uk'), 1)
   file.close()
-  // The token made for annie is still hers.
-  assert.equal((await fetch(`${base}/api/prototypes`, { headers: { Authorization: `Bearer ${made.token}` } })).status, 200)
 })
 
 test('when Notify can\'t send the email, says there\'s a problem with the service, logging nothing that says who or what', async () => {
@@ -382,7 +368,7 @@ test('account pages send their address only to this site, as a referrer, so form
   for (const path of ['/sign-in/', '/sign-in/check-your-email', await askForLink(someone()), '/account/']) {
     assert.equal((await get(path, { cookie })).headers.get('referrer-policy'), 'same-origin', path)
   }
-  for (const path of ['/', '/get-started/', '/agents/', '/agents.md', '/viewer/?prototype=app', '/preview/viewer/?prototype=app', '/api/prototypes', '/no-such-page']) {
+  for (const path of ['/', '/get-started/', '/home-screen/', '/viewer/?prototype=app', '/preview/viewer/?prototype=app', '/no-such-page']) {
     assert.equal((await get(path, { cookie })).headers.get('referrer-policy'), SECURITY_HEADERS['Referrer-Policy'], path)
   }
   assert.equal(SECURITY_HEADERS['Referrer-Policy'], 'no-referrer')

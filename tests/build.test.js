@@ -1,16 +1,19 @@
 // The Build page, against the server as `npm start` runs it: a designer's
 // own prototype, opened for them alone, signed in; its stream of events,
-// which hears each change to its draft and each version saved through the
-// API, and what the designer's agent shows them; the draft it runs; and
-// the address the agent shows things through.
+// which hears each change Claude makes to its draft, each version it saves,
+// and what it shows them; and the draft it runs. A fake of Claude does each,
+// as a test says.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { readFileSync } from 'node:fs'
-import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { askClaude } from './helpers/claude.js'
+import { agentSettings, startModel } from './helpers/model.js'
+import { inviteTo, startPrototype, useTool } from './helpers/prototypes.js'
+import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
+let model
 let running
 let base
 // Ada's prototype, and Bob, another designer.
@@ -38,10 +41,9 @@ const PROTOTYPE = {
 }
 
 before(async () => {
-  ada.token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
-  bob.token = (await runToken({ STORE: store }, 'bob@dsit.gov.uk')).token
+  model = await startModel()
   // Without GOV.UK Notify, so the links to sign in are printed.
-  running = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   base = running.base
   ada.cookie = await signIn(running, 'ada@dsit.gov.uk')
   bob.cookie = await signIn(running, 'bob@dsit.gov.uk')
@@ -50,16 +52,15 @@ before(async () => {
 
 after(() => {
   running.stop()
+  model.stop()
   removeStore(store)
 })
 
-/** A request to the API, as `who`'s agent, with their token. */
-const api = (who, method, path, body, type = 'application/json') => fetch(`${base}${path}`, {
-  method,
-  headers: { ...(who ? { Authorization: `Bearer ${who.token}` } : {}), ...(body !== undefined ? { 'Content-Type': type } : {}) },
-  body,
-})
-const showing = (who, asked, prototype = id) => api(who, 'POST', `/api/prototypes/${prototype}/show`, JSON.stringify(asked))
+const fresh = () => startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+/** Claude, asked for something by Ada on a prototype, and what it does next, as a test says. */
+const claudeOn = prototype => askClaude(model, base, prototype, ada.cookie)
+/** What Claude is told of showing something, straight from the store, with no page open. */
+const showing = asked => useTool(store, 'ada@dsit.gov.uk', id, 'show', asked)
 
 /**
  * Asks for an address as a browser going to it does, as `who`, signed in,
@@ -81,7 +82,7 @@ function go(path, who) {
 
 /**
  * Opens the stream of events for `prototype`, as `who`, the designer, and
- * checks it says first that they may talk to their agent. Returns the
+ * checks it says first that they may talk to Claude, who's here. Returns the
  * response, `next()`, the next event, as `{ event, data }`, or a comment, as
  * `{ comment }`, or, once it's ended, `{ ended }`, and `close()`. If it's
  * refused, returns the response and its `body`.
@@ -107,7 +108,7 @@ async function listen(who, prototype = id) {
       text += value
     }
   }
-  assert.deepEqual(await next(), { event: 'talk', data: { talk: true } })
+  assert.deepEqual(await next(), { event: 'talk', data: { talk: true, claude: true } })
   return { response, next, close: () => controller.abort() }
 }
 
@@ -153,8 +154,7 @@ test('the viewer\'s page says it\'s the Build page only to the prototype\'s desi
   assert.ok((await go(`/viewer/?prototype=${id}&build=on`, ada)).body.includes(MARK))
   assert.ok(!(await go(`/viewer/?prototype=${id}`, ada)).body.includes(MARK))
   // Never on an invitation's link, or under /preview/, whatever the address says.
-  const { url } = await (await api(ada, 'POST', `/api/prototypes/${id}/invitations`, '{}')).json()
-  const key = new URL(url).searchParams.get('prototype')
+  const { key } = inviteTo(store, 'ada@dsit.gov.uk', id)
   const invited = await go(`/viewer/?prototype=${key}&build=on`, ada)
   assert.equal(invited.status, 200)
   assert.ok(!invited.body.includes(MARK))
@@ -182,8 +182,6 @@ test('a designer\'s own prototype is given to them alone, and never kept', async
     assert.equal(answer.headers.get('cache-control'), 'no-store', who)
     assert.equal(await answer.text(), nothing, who)
   }
-  // Nor through its API token, which is for the API alone.
-  assert.equal((await fetch(`${base}/prototypes/${id}.json`, { headers: { Authorization: `Bearer ${ada.token}` } })).status, 404)
 })
 
 test('a template is still a template to a designer, signed in', async () => {
@@ -206,7 +204,7 @@ test('the events are for the prototype\'s designer alone', async () => {
   assert.equal(response.status, 405)
 })
 
-/** The next event of this name on a stream, skipping any others, such as the agent working. */
+/** The next event of this name on a stream, skipping any others, such as Claude working. */
 async function nextOf(stream, name) {
   for (;;) {
     const found = await within(5, stream.next())
@@ -214,9 +212,8 @@ async function nextOf(stream, name) {
   }
 }
 
-test('a stream of events opens with the latest version, and the draft, and hears each change to the draft, and each version saved through the API', async () => {
-  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
-  const edit = (old, replacement) => api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old, new: replacement }))
+test('a stream of events opens with the latest version, and the draft, and hears each change to the draft, and each version saved', async () => {
+  const id = fresh()
   const stream = await listen(ada, id)
   try {
     assert.equal(stream.response.status, 200)
@@ -230,13 +227,13 @@ test('a stream of events opens with the latest version, and the draft, and hears
     assert.deepEqual(await within(5, stream.next()), { event: 'draft', data: { changedAt: first.data.savedAt, saved: true, passes: true } })
     // How rough it looks: the app's own look, until they choose another.
     assert.deepEqual(await within(5, stream.next()), { event: 'look', data: { look: null } })
-    // Then what the designer's agent is doing: not listening, and nothing said yet.
-    const agent = await within(5, stream.next())
-    assert.equal(agent.event, 'agent')
-    assert.deepEqual([agent.data.listening, agent.data.delivered], [false, 0])
+    // Then what Claude is doing: nothing, and nothing said yet.
+    assert.deepEqual(await nextOf(stream, 'agent'), { event: 'agent', data: { working: false, delivered: 0 } })
 
+    const claude = await claudeOn(id)
+    const edit = (old, replacement) => claude.use('replace_text', { old, new: replacement })
     // Each edit, saying whether it passes the checks.
-    assert.equal((await edit('"title":"Your details"', '"title":"Your details, again"')).status, 200)
+    assert.equal((await edit('"title":"Your details"', '"title":"Your details, again"')).isError, false)
     const edited = await nextOf(stream, 'draft')
     assert.deepEqual({ ...edited.data, changedAt: undefined }, { changedAt: undefined, saved: false, passes: true })
     assert.ok(edited.data.changedAt > first.data.savedAt)
@@ -244,41 +241,39 @@ test('a stream of events opens with the latest version, and the draft, and hears
     assert.deepEqual({ ...(await nextOf(stream, 'draft')).data, changedAt: undefined }, { changedAt: undefined, saved: false, passes: false })
 
     // A save that fails reaches no one.
-    assert.equal((await api(ada, 'POST', `/api/prototypes/${id}/draft/save`)).status, 422)
+    assert.equal((await claude.use('save_draft')).isError, true)
     await edit('"start":"away"', '"start":"home"')
     assert.equal((await nextOf(stream, 'draft')).data.passes, true)
-    const saved = await (await api(ada, 'POST', `/api/prototypes/${id}/draft/save`)).json()
+    const saved = JSON.parse((await claude.use('save_draft')).text)
     const version = await nextOf(stream, 'version')
-    assert.equal(version.data.version, saved.version)
+    assert.deepEqual([version.data.version, saved.version], [2, 2])
     assert.deepEqual(await nextOf(stream, 'draft'), { event: 'draft', data: { changedAt: version.data.savedAt, saved: true, passes: true } })
 
     // Starting the draft again.
     await edit('"title":"Your details, again"', '"title":"Gone"')
     await nextOf(stream, 'draft')
-    assert.equal((await api(ada, 'DELETE', `/api/prototypes/${id}/draft`)).status, 200)
+    assert.equal((await claude.use('restart_draft')).isError, false)
     assert.deepEqual(await nextOf(stream, 'draft'), { event: 'draft', data: { changedAt: version.data.savedAt, saved: true, passes: true } })
+    claude.reply('Done')
   } finally {
     stream.close()
   }
 })
 
 test('a stream opened on a draft that\'s been edited says so, and whether it passes', async () => {
-  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
-  await api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old: '"start":"home"', new: '"start":"away"' }))
+  const id = fresh()
+  useTool(store, 'ada@dsit.gov.uk', id, 'replace_text', { old: '"start":"home"', new: '"start":"away"' })
   const stream = await listen(ada, id)
   try {
-    assert.equal((await within(5, stream.next())).event, 'version')
-    const draft = await within(5, stream.next())
-    assert.equal(draft.event, 'draft')
-    assert.equal(draft.data.saved, false)
-    assert.equal(draft.data.passes, false)
+    const { data } = await nextOf(stream, 'draft')
+    assert.deepEqual([data.saved, data.passes], [false, false])
   } finally {
     stream.close()
   }
 })
 
 test('the page gets the draft to run, for the prototype\'s designer alone', async () => {
-  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  const id = fresh()
   const draft = who => fetch(`${base}/build/${id}/draft`, { headers: who ? { Cookie: who.cookie } : {} })
   const unedited = await draft(ada)
   assert.equal(unedited.status, 200)
@@ -286,7 +281,7 @@ test('the page gets the draft to run, for the prototype\'s designer alone', asyn
   assert.equal(unedited.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await unedited.json(), PROTOTYPE)
 
-  await api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old: '"title":"Your details"', new: '"title":"Edited"' }))
+  useTool(store, 'ada@dsit.gov.uk', id, 'replace_text', { old: '"title":"Your details"', new: '"title":"Edited"' })
   assert.equal((await (await draft(ada)).json()).title, 'Edited')
   const missing = await fetch(`${base}/build/${NOT_IN_USE}/draft`, { headers: { Cookie: ada.cookie } })
   assert.equal(missing.status, 404)
@@ -298,73 +293,46 @@ test('the page gets the draft to run, for the prototype\'s designer alone', asyn
   assert.equal((await fetch(`${base}/build/${id}/draft`, { method: 'POST', headers: { Cookie: ada.cookie } })).status, 405)
 })
 
-test('what\'s shown is in the draft, once it passes the checks, as the page runs it', async () => {
-  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
-  const edit = (old, replacement) => api(ada, 'POST', `/api/prototypes/${id}/draft/replace`, JSON.stringify({ old, new: replacement }))
-  await edit('"details":{', '"more":{"components":[{"type":"text","text":"More"}]},"details":{')
-  assert.deepEqual(await (await showing(ada, { screen: 'more' }, id)).json(), { watching: 0 })
-  await edit('"start":"home"', '"start":"away"')
-  const refused = await showing(ada, { screen: 'more' }, id)
-  assert.equal(refused.status, 422)
-  assert.deepEqual(await refused.json(), { errors: ['The draft doesn\'t pass the checks, so the Build page is showing an earlier one. Fix the draft, then show it'] })
+test('what\'s shown is in the draft, once it passes the checks, as the page runs it', () => {
+  const id = fresh()
+  const use = (name, input) => useTool(store, 'ada@dsit.gov.uk', id, name, input)
+  use('replace_text', { old: '"details":{', new: '"more":{"components":[{"type":"text","text":"More"}]},"details":{' })
+  assert.deepEqual(use('show', { screen: 'more' }), { text: '{"watching":0}', isError: false })
+  use('replace_text', { old: '"start":"home"', new: '"start":"away"' })
+  assert.deepEqual(use('show', { screen: 'more' }), { text: 'The draft doesn\'t pass the checks, so the Build page is showing an earlier one. Fix the draft, then show it', isError: true })
 })
 
-test('what an agent shows reaches every page open on the prototype, and it hears how many', async () => {
-  const first = await listen(ada)
-  const second = await listen(ada)
+test('what Claude shows reaches every page open on the prototype, and it hears how many, until a page closes', async () => {
+  const id = fresh()
+  const first = await listen(ada, id)
+  const second = await listen(ada, id)
   try {
-    for (const stream of [first, second]) {
-      assert.equal((await within(5, stream.next())).event, 'version')
-      assert.equal((await within(5, stream.next())).event, 'draft')
-      assert.equal((await within(5, stream.next())).event, 'look')
-      assert.equal((await within(5, stream.next())).event, 'agent')
-    }
-    const response = await showing(ada, { component: '/screens/home/components/1/children/0', caption: '  Look at this  ' })
-    assert.equal(response.status, 200)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { watching: 2 })
+    const claude = await claudeOn(id)
+    const shown = async asked => JSON.parse((await claude.use('show', asked)).text)
+    assert.deepEqual(await shown({ component: '/screens/home/components/1/children/0', caption: '  Look at this  ' }), { watching: 2 })
     for (const stream of [first, second]) {
       // With the screen it's on, and the caption as text, trimmed.
       assert.deepEqual(await nextOf(stream, 'show'), { event: 'show', data: { screen: 'home', component: '/screens/home/components/1/children/0', caption: 'Look at this' } })
     }
-    assert.deepEqual(await (await showing(ada, { screen: 'details' })).json(), { watching: 2 })
-    assert.deepEqual(await within(5, first.next()), { event: 'show', data: { screen: 'details' } })
+    assert.deepEqual(await shown({ screen: 'details' }), { watching: 2 })
+    assert.deepEqual(await nextOf(first, 'show'), { event: 'show', data: { screen: 'details' } })
+
+    second.close()
+    let watching
+    for (let tries = 0; tries < 20 && watching !== 1; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 20))
+      ;({ watching } = await shown({ caption: 'Still there?' }))
+    }
+    assert.equal(watching, 1)
+    claude.reply('Done')
   } finally {
     first.close()
     second.close()
   }
 })
 
-test('a page that closes is no longer told anything', async () => {
-  const stream = await listen(ada)
-  await within(5, stream.next())
-  assert.deepEqual(await (await showing(ada, { caption: 'Still there?' })).json(), { watching: 1 })
-  stream.close()
-  let watching
-  for (let tries = 0; tries < 50 && watching !== 0; tries++) {
-    await new Promise(resolve => setTimeout(resolve, 20))
-    ;({ watching } = await (await showing(ada, { caption: 'Still there?' })).json())
-  }
-  assert.equal(watching, 0)
-})
-
-test('show is for the designer\'s own prototype, through their agent\'s token', async () => {
-  const response = await showing(undefined, { caption: 'Hello' })
-  assert.equal(response.status, 401)
-  assert.equal(response.headers.get('www-authenticate'), 'Bearer')
-  for (const [who, prototype] of [['another designer', id], ['an id not in use', NOT_IN_USE]]) {
-    const answer = await showing(who === 'another designer' ? bob : ada, { caption: 'Hello' }, prototype)
-    assert.equal(answer.status, 404, who)
-    assert.deepEqual(await answer.json(), { errors: ['There\'s no such prototype of yours'] }, who)
-  }
-  // Not with the session's cookie: the API never reads it.
-  const cookie = await fetch(`${base}/api/prototypes/${id}/show`, { method: 'POST', headers: { Cookie: ada.cookie, 'Content-Type': 'application/json' }, body: '{"caption":"Hello"}' })
-  assert.equal(cookie.status, 401)
-})
-
-test('show says what\'s wrong, in sentences an agent can act on', async () => {
+test('show says what\'s wrong, in sentences Claude can act on', () => {
   const cases = [
-    [[], ['Send a JSON object, such as { "screen": "home", "caption": "This is where you start" }']],
     [{}, ['Send at least one of a screen, a component and a caption']],
     [{ caption: 'Hello', colour: 'red' }, ['Send a screen, a component and a caption, not "colour"']],
     [{ screen: 'away' }, ['screen must be one of the prototype\'s screens, in its draft: home, details']],
@@ -381,25 +349,8 @@ test('show says what\'s wrong, in sentences an agent can act on', async () => {
     [{ caption: ['Hello'] }, ['caption must be text, of 1 to 280 characters']],
   ]
   for (const [asked, errors] of cases) {
-    const response = await showing(ada, asked)
-    assert.equal(response.status, 422, JSON.stringify(asked))
-    assert.deepEqual(await response.json(), { errors }, JSON.stringify(asked))
+    assert.deepEqual(showing(asked), { text: errors.join('\n'), isError: true }, JSON.stringify(asked))
   }
   // 280 characters, however many bytes each is, is a caption.
-  assert.equal((await showing(ada, { caption: '👀'.repeat(280) })).status, 200)
-})
-
-test('show takes only JSON, of a few kilobytes at most, and only by POST', async () => {
-  const notJson = await api(ada, 'POST', `/api/prototypes/${id}/show`, '{"caption":', 'application/json')
-  assert.equal(notJson.status, 422)
-  assert.deepEqual(await notJson.json(), { errors: ['It isn\'t JSON'] })
-  const form = await api(ada, 'POST', `/api/prototypes/${id}/show`, 'caption=Hello', 'application/x-www-form-urlencoded')
-  assert.equal(form.status, 415)
-  assert.deepEqual(await form.json(), { errors: ['Send what to show as application/json'] })
-  const big = await api(ada, 'POST', `/api/prototypes/${id}/show`, JSON.stringify({ caption: 'Hello', padding: ' '.repeat(5000) }))
-  assert.equal(big.status, 413)
-  assert.deepEqual(await big.json(), { errors: ['What to show may be at most 4096 bytes'] })
-  const get = await api(ada, 'GET', `/api/prototypes/${id}/show`)
-  assert.equal(get.status, 405)
-  assert.equal(get.headers.get('allow'), 'POST')
+  assert.equal(showing({ caption: '👀'.repeat(280) }).isError, false)
 })

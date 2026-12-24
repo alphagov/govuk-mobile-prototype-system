@@ -45,8 +45,8 @@
  *
  * The Build page is the viewer, opened on a designer's own prototype with
  * `&build=on`: its page then says so, in a <meta name="viewer-build">, and
- * the app shows the panel beside the phone, and follows what the designer's
- * agent saves and shows (viewer/build.js). Only the server says it, and only
+ * the app shows the panel beside the phone, and follows what Claude
+ * saves and shows (viewer/build.js). Only the server says it, and only
  * to the signed-in owner, so it never happens on an invitation's link or
  * under /preview/, whatever the address says.
  */

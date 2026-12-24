@@ -283,7 +283,7 @@
     margin-bottom: 5px;
   }
 
-  /* Whether the agent is connected: one line, kept even while it's empty,
+  /* Whether Claude is connected: one line, kept even while it's empty,
      so the conversation doesn't move, with a dot, green or red, once it's
      known. */
   .viewer-build__status {
@@ -352,7 +352,7 @@
     outline-offset: -3px;
   }
 
-  /* A message: the agent's on the left, in GOV.UK's surface colours; the
+  /* A message: Claude's on the left, in GOV.UK's surface colours; the
      designer's on the right, in a tint of its blue. */
   .viewer-build__message {
     align-self: flex-start;
@@ -378,7 +378,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* An agent's Markdown: GOV.UK's heading and lists, in the conversation's
+  /* Claude's Markdown: GOV.UK's heading and lists, in the conversation's
      type, not their bigger one, and as close as its paragraphs are. */
   .viewer-build__text .govuk-heading-s,
   .viewer-build__text .govuk-list {
@@ -442,7 +442,7 @@
     color: var(--govuk-secondary-text-colour);
   }
 
-  /* What the agent shows: its caption, on its side of the conversation, in
+  /* What Claude shows: its caption, on its side of the conversation, in
      GOV.UK's inset text, its border in GOV.UK's blue, and in the
      conversation's type, not inset text's bigger one. */
   .viewer-build__shown {
@@ -460,7 +460,7 @@
     color: var(--govuk-secondary-text-colour);
   }
 
-  /* The agent working: on its side of the conversation, where its reply
+  /* Claude working: on its side of the conversation, where its reply
      will be, with three dots, bouncing in turn, beside the words. */
   .viewer-build__working {
     display: flex;
@@ -505,7 +505,7 @@
     }
   }
 
-  /* Whether the agent has changed it since the latest version. */
+  /* Whether Claude has changed it since the latest version. */
   .viewer-build__draft {
     margin: 0;
     color: var(--govuk-secondary-text-colour);
@@ -663,7 +663,6 @@
   .viewer-build__say[hidden],
   .viewer-build__draft[hidden],
   .viewer-build__watching[hidden],
-  .viewer-build__own-agent[hidden],
   .viewer-build__chat[hidden],
   .viewer-notes-toggle[hidden],
   .viewer-notes[hidden],

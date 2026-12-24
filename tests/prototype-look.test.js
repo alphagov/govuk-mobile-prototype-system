@@ -5,8 +5,8 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { LOOKS } from '../viewer/look.js'
-import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { inviteTo, startPrototype, useTool, withdrawFrom } from './helpers/prototypes.js'
+import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const SETTINGS = { ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' }
 const store = testStore()
@@ -17,7 +17,6 @@ const bob = {}
 const admin = {}
 
 before(async () => {
-  ada.token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
   running = await startServer({ STORE: store, ...SETTINGS })
   base = running.base
   ada.cookie = await signIn(running, 'ada@dsit.gov.uk')
@@ -40,15 +39,10 @@ const choose = (id, look, { who = ada, origin = base, body = JSON.stringify({ lo
   body,
 })
 
-/** A request through the API, as Ada's agent. */
-const api = (method, path, body) => fetch(`${base}/api/prototypes/${path}`, {
-  method, headers: { Authorization: `Bearer ${ada.token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
-})
-
 /** A new link to the prototype: its address, and its invitation's id. */
-async function linkTo(id) {
-  const { url, invitation } = await (await api('POST', `${id}/invitations`, {})).json()
-  return { url, invitation: invitation.id }
+function linkTo(id) {
+  const invitation = inviteTo(store, 'ada@dsit.gov.uk', id)
+  return { url: `${base}/viewer/?prototype=${invitation.key}`, invitation: invitation.id }
 }
 
 /** The viewer's page at `url`, asked for by `who`, or by someone signed out. */
@@ -65,18 +59,18 @@ const looks = async (id, url) => [lookOf(await page(url)), lookOf(await page(`/v
 
 test('until the designer chooses, a prototype has the app\'s own look, and its page says nothing of one', async () => {
   const id = fresh()
-  assert.deepEqual(await looks(id, (await linkTo(id)).url), [undefined, undefined])
+  assert.deepEqual(await looks(id, linkTo(id).url), [undefined, undefined])
 })
 
 test('what the designer chooses is what every link shows, one made before and one made since, whatever ?look= says', async () => {
   const id = fresh()
-  const before = await linkTo(id)
+  const before = linkTo(id)
   for (const look of Object.keys(LOOKS)) {
     const response = await choose(id, look)
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await response.json(), { look })
-    const since = await linkTo(id)
+    const since = linkTo(id)
     for (const { url } of [before, since]) {
       assert.deepEqual(await looks(id, url), [look, look])
       for (const asked of ['grayscale', 'crayon', 'sketch', 'app', '']) assert.equal(lookOf(await page(`${url}&look=${asked}`)), look, asked)
@@ -91,12 +85,12 @@ test('what the designer chooses is what every link shows, one made before and on
 test('one prototype\'s look is its own', async () => {
   const [one, other] = [fresh(), fresh()]
   await choose(one, 'sketch')
-  assert.equal(lookOf(await page((await linkTo(other)).url)), undefined)
+  assert.equal(lookOf(await page(linkTo(other).url)), undefined)
 })
 
 test('a page with a look says nothing else new, and is never kept', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   const plain = await page(url)
   await choose(id, 'crayon')
   const response = await fetch(url)
@@ -106,25 +100,29 @@ test('a page with a look says nothing else new, and is never kept', async () => 
 
 test('it isn\'t in the prototype, and saving a version, or starting the draft again, leaves it', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   const key = new URL(url).searchParams.get('prototype')
   const before = await (await fetch(`${base}/prototypes/${key}.json`)).text()
   await choose(id, 'sketch')
   assert.equal(await (await fetch(`${base}/prototypes/${key}.json`)).text(), before)
-  assert.equal(await (await api('GET', id)).text(), before)
   const { title } = JSON.parse(before)
-  const retitle = () => api('POST', `${id}/draft/replace`, { old: `"title": ${JSON.stringify(title)}`, new: '"title": "Bin collections"' })
-  assert.equal((await retitle()).status, 200)
-  assert.equal((await api('DELETE', `${id}/draft`)).status, 200)
+  const use = (name, input) => {
+    const { text, isError } = useTool(store, 'ada@dsit.gov.uk', id, name, input)
+    assert.equal(isError, false, text)
+    return text
+  }
+  const retitle = () => use('replace_text', { old: `"title": ${JSON.stringify(title)}`, new: '"title": "Bin collections"' })
+  retitle()
+  use('restart_draft')
   assert.deepEqual(await looks(id, url), ['sketch', 'sketch'])
-  assert.equal((await retitle()).status, 200)
-  assert.equal((await (await api('POST', `${id}/draft/save`)).json()).version, 2)
+  retitle()
+  assert.equal(JSON.parse(use('save_draft')).version, 2)
   assert.deepEqual(await looks(id, url), ['sketch', 'sketch'])
 })
 
 test('it\'s set only from this site, by someone who may open the prototype\'s Build page', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   for (const origin of [null, 'https://elsewhere.example', 'null']) {
     const response = await choose(id, 'crayon', { origin })
     assert.equal(response.status, 403, String(origin))
@@ -148,7 +146,7 @@ test('it\'s set only from this site, by someone who may open the prototype\'s Bu
 
 test('only the looks there are can be chosen', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   await choose(id, 'grayscale')
   for (const look of ['sepia', 'app', 'GRAYSCALE', '', 'constructor', '__proto__', 'crayon"><script>', 1, true, ['crayon'], { crayon: true }, undefined]) {
     const response = await choose(id, look)
@@ -164,7 +162,7 @@ test('only the looks there are can be chosen', async () => {
 
 test('nobody is told a prototype\'s look who may not open it', async () => {
   const id = fresh()
-  const { url, invitation } = await linkTo(id)
+  const { url, invitation } = linkTo(id)
   await choose(id, 'sketch')
   const key = new URL(url).searchParams.get('prototype')
   // The page is given without a prototype to the viewer's own service
@@ -172,13 +170,13 @@ test('nobody is told a prototype\'s look who may not open it', async () => {
   // /preview/, to anyone.
   const asked = [`/viewer/?prototype=${id}`, `/viewer/?prototype=${id}&build=on`, `/preview/viewer/?prototype=${id}`]
   for (const who of [undefined, bob]) for (const path of asked) assert.equal(lookOf(await page(path, who)), undefined, path)
-  await api('DELETE', `${id}/invitations/${invitation}`)
+  withdrawFrom(store, 'ada@dsit.gov.uk', id, invitation)
   for (const path of [`/viewer/?prototype=${key}`, `/preview/viewer/?prototype=${key}`]) assert.equal(lookOf(await page(path)), undefined, path)
 })
 
 test('a live link\'s look is the same under /preview/, so moving it there chooses no other, and a template has the app\'s own', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   await choose(id, 'sketch')
   assert.equal(lookOf(await page(url.replace('/viewer/', '/preview/viewer/'))), 'sketch')
   assert.equal(lookOf(await page('/preview/viewer/?prototype=app&look=sketch')), undefined)
@@ -186,7 +184,7 @@ test('a live link\'s look is the same under /preview/, so moving it there choose
 
 test('a deleted prototype\'s look can\'t be set, or seen, and it has it again once it\'s restored', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   await choose(id, 'crayon')
   const post = (path, who) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { Origin: base, Cookie: who.cookie } })
   assert.equal((await post(`/account/prototypes/${id}/delete`, ada)).status, 303)
@@ -233,7 +231,7 @@ test('every Build page open on the prototype hears its look as it opens, and eac
 // Last, as the server the others use is stopped.
 test('it survives a restart of the server', async () => {
   const id = fresh()
-  const { url } = await linkTo(id)
+  const { url } = linkTo(id)
   await choose(id, 'sketch')
   const from = base
   running.stop()

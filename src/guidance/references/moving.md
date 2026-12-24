@@ -1,7 +1,5 @@
 # Moving between screens
 
-The guide's [Moving between screens](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/moving/) page is the full story. This is what to reach for.
-
 ## What pressing does
 
 Anything that can be pressed, such as a button, a row or a navigation bar's item, takes an `action`. One with no `action` does nothing, which is right for somewhere the prototype hasn't got.

@@ -1,10 +1,9 @@
-// A prototype's draft: how it's shown to an agent, and how it's changed.
+// A prototype's draft: how it's shown to Claude, and how it's changed.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EDITS_A_MINUTE, MAX_LINES_SHOWN, MAX_LINE_SHOWN, fits, insertAfter, linesOf, numbered, readInsert, readRange, readReplace, replaceOnce, tooManyEdits } from '../../src/domain/draft.js'
 import { MAX_BYTES } from '../../src/domain/prototype.js'
 
-const query = text => new URLSearchParams(text)
 const draft = '{\n  "title": "Hello",\n  "start": "home"\n}\n'
 
 test('a draft\'s lines leave out the line break at the end', () => {
@@ -20,7 +19,7 @@ test('shows every line, numbered, as a tool that shows a file does', () => {
 })
 
 test('shows some of the lines, saying which, and how to see the next', () => {
-  assert.equal(numbered(draft, { from: 2, to: 3 }), '2\t  "title": "Hello",\n3\t  "start": "home"\n\nThese are lines 2 to 3 of 4. Ask from=4 for the next.\n')
+  assert.equal(numbered(draft, { from: 2, to: 3 }), '2\t  "title": "Hello",\n3\t  "start": "home"\n\nThese are lines 2 to 3 of 4. View from 4 for the next.\n')
   assert.equal(numbered(draft, { from: 3, to: 4 }), '3\t  "start": "home"\n4\t}\n\nThese are lines 3 to 4 of 4.\n')
   const long = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join('\n')
   assert.match(numbered(long, { from: 9, to: 10 }), /^ 9\tline 9\n10\tline 10\n/)
@@ -33,23 +32,23 @@ test('cuts a line too long to show, saying how much more there is', () => {
 })
 
 test('reads which lines to show, every one by default, up to a limit', () => {
-  assert.deepEqual(readRange(query(''), 4), { from: 1, to: 4 })
-  assert.deepEqual(readRange(query('from=2'), 4), { from: 2, to: 4 })
-  assert.deepEqual(readRange(query('from=2&to=3'), 4), { from: 2, to: 3 })
-  assert.deepEqual(readRange(query('to=99'), 4), { from: 1, to: 4 })
-  assert.deepEqual(readRange(query(''), 0), { from: 1, to: 0 })
-  assert.deepEqual(readRange(query(''), MAX_LINES_SHOWN * 3), { from: 1, to: MAX_LINES_SHOWN })
-  assert.deepEqual(readRange(query('from=1000'), MAX_LINES_SHOWN * 3), { from: 1000, to: 999 + MAX_LINES_SHOWN })
-  assert.deepEqual(readRange(query(`from=1000&to=${MAX_LINES_SHOWN * 2}`), MAX_LINES_SHOWN * 3), { from: 1000, to: 999 + MAX_LINES_SHOWN })
+  assert.deepEqual(readRange({}, 4), { from: 1, to: 4 })
+  assert.deepEqual(readRange({ from: 2 }, 4), { from: 2, to: 4 })
+  assert.deepEqual(readRange({ from: 2, to: 3 }, 4), { from: 2, to: 3 })
+  assert.deepEqual(readRange({ to: 99 }, 4), { from: 1, to: 4 })
+  assert.deepEqual(readRange({}, 0), { from: 1, to: 0 })
+  assert.deepEqual(readRange({}, MAX_LINES_SHOWN * 3), { from: 1, to: MAX_LINES_SHOWN })
+  assert.deepEqual(readRange({ from: 1000 }, MAX_LINES_SHOWN * 3), { from: 1000, to: 999 + MAX_LINES_SHOWN })
+  assert.deepEqual(readRange({ from: 1000, to: MAX_LINES_SHOWN * 2 }, MAX_LINES_SHOWN * 3), { from: 1000, to: 999 + MAX_LINES_SHOWN })
 })
 
-test('refuses lines that aren\'t the draft\'s, in sentences an agent can act on', () => {
-  assert.deepEqual(readRange(query('from=5'), 4), { errors: ['from must be a line of the draft, from 1 to 4'] })
-  for (const asked of ['from=0', 'from=-1', 'from=1.5', 'from=', 'from=x']) {
-    assert.deepEqual(readRange(query(asked), 4), { errors: ['from must be a line of the draft, from 1 to 4'] }, asked)
+test('refuses lines that aren\'t the draft\'s, in sentences Claude can act on', () => {
+  assert.deepEqual(readRange({ from: 5 }, 4), { errors: ['from must be the number of a line of the draft, from 1 to 4'] })
+  for (const from of [0, -1, 1.5, null, '2']) {
+    assert.deepEqual(readRange({ from }, 4), { errors: ['from must be the number of a line of the draft, from 1 to 4'] }, String(from))
   }
-  assert.deepEqual(readRange(query('from=3&to=2'), 4), { errors: ['to must be a line of the draft, no earlier than from'] })
-  assert.deepEqual(readRange(query('lines=3'), 4), { errors: ['Ask with from and to, not "lines"'] })
+  assert.deepEqual(readRange({ from: 3, to: 2 }, 4), { errors: ['to must be the number of a line of the draft, no earlier than from'] })
+  assert.deepEqual(readRange({ lines: 3 }, 4), { errors: ['Send from and to, not "lines"'] })
 })
 
 test('replaces one exact piece of text, saying which lines hold it now', () => {
@@ -129,8 +128,6 @@ test('finds text quickly in the biggest draft, however repetitive', () => {
 
 test('reads a replacement, refusing anything else', () => {
   assert.deepEqual(readReplace({ old: 'a', new: '' }), { old: 'a', new: '' })
-  assert.match(readReplace([]).errors[0], /^Send a JSON object, such as \{ "old": /)
-  assert.match(readReplace(null).errors[0], /^Send a JSON object/)
   assert.deepEqual(readReplace({ old: 'a', new: 'b', at: 1 }), { errors: ['Send old and new, not "at"'] })
   assert.deepEqual(readReplace({ old: '', new: 1 }), { errors: ['old must be the text to replace, exactly as it is in the draft', 'new must be the text to put in its place, or "" to take it out'] })
   assert.deepEqual(readReplace({}), { errors: ['old must be the text to replace, exactly as it is in the draft', 'new must be the text to put in its place, or "" to take it out'] })
@@ -150,7 +147,6 @@ test('inserts only after a line the draft has', () => {
 
 test('reads an insertion, refusing anything else', () => {
   assert.deepEqual(readInsert({ after: 0, text: 'x' }), { after: 0, text: 'x' })
-  assert.match(readInsert('x').errors[0], /^Send a JSON object, such as \{ "after": 12/)
   assert.deepEqual(readInsert({ after: 1, text: 'x', old: 'y' }), { errors: ['Send after and text, not "old"'] })
   for (const after of [-1, 1.5, '1', null, undefined]) {
     assert.deepEqual(readInsert({ after, text: 'x' }), { errors: ['after must be the number of the line to insert after, or 0 for the top'] }, String(after))

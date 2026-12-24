@@ -1,35 +1,34 @@
-// What's said on the Build page, drawn, in Chrome and Firefox: an agent's
+// What's said on the Build page, drawn, in Chrome and Firefox: Claude's
 // Markdown as elements, never HTML, and the designer's own words as the text
-// they are. For a designer without the built-in agent, whose page is
-// otherwise as it was. What's drawn as what is in markdown.test.js.
+// they are. What's drawn as what is in markdown.test.js. The model is a fake.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHROME, launch as chrome } from '../tools/chrome.js'
 import { FIREFOX, launch as firefox } from '../tools/firefox.js'
 import { needs, shown } from './helpers/browsers.js'
+import { agentSettings, says, startModel } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
-import { askForLink, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { askForLink, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const PROTOTYPE = { version: '0', id: 'licence', title: 'Fishing licence', start: 'home', screens: { home: { components: [{ type: 'text', text: 'Home' }] } } }
 const email = 'cat@dsit.gov.uk'
 const store = testStore()
+let model
 let running
-let token
 let cookie
 
 before(async () => {
-  token = (await runToken({ STORE: store }, email)).token
-  running = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  model = await startModel()
+  running = await startServer({ STORE: store, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   cookie = await signIn(running, email)
 })
 
 after(async () => {
   running.stop()
   await running.exited
+  model.stop()
   removeStore(store)
 })
-
-const send = (path, headers, text) => fetch(`${running.base}${path}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
 
 /** Waits until `expression` is true in the page, for up to 10 seconds. */
 async function until(page, expression, what) {
@@ -42,22 +41,20 @@ async function until(page, expression, what) {
 }
 
 for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', FIREFOX, firefox]]) {
-  test(`in ${browser}, an agent's Markdown is drawn, as elements, and the designer's isn't`, needs(browser, path), async () => {
+  test(`in ${browser}, Claude's Markdown is drawn, as elements, and the designer's isn't`, needs(browser, path), async () => {
     const id = startPrototype(store, email, PROTOTYPE)
     const { page, close } = await launch()
     try {
       await page.open(await askForLink(running, email))
       await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => response.status)`)
       await shown(page, `${running.base}/build/${id}`)
-      // Without the agent built in, the page says nothing of it.
-      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is not connected'`, 'the panel knowing')
-      assert.deepEqual(await page.evaluate(`[document.querySelectorAll('.viewer-build__message').length, document.querySelector('.viewer-build__own-agent').hidden, document.querySelector('.viewer-build__to-claude').hidden]`), [0, true, true])
-
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 1`, 'Claude introducing itself')
       const markdown = '# Done\n\nI changed **two** *things* in `home`:\n\n1. The heading\n   - its size\n2. The [guide](https://www.gov.uk/guide)\n\n```json\n{ "a": "<b>" }\n```\n\n<img src="https://example.com/a.png" onerror="alert(1)"> ![a](https://example.com/b.png) [c](javascript:alert(1))'
-      assert.equal((await send(`/build/${id}/messages`, { Origin: running.base, Cookie: cookie }, markdown)).status, 201)
-      assert.equal((await send(`/api/prototypes/${id}/messages`, { Authorization: `Bearer ${token}` }, markdown)).status, 201)
-      await until(page, `document.querySelectorAll('.viewer-build__message').length === 2`, 'both messages')
-      const drawn = await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => {
+      model.answer = () => says(markdown)
+      const sent = await fetch(`${running.base}/build/${id}/messages`, { method: 'POST', headers: { Origin: running.base, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: markdown }) })
+      assert.equal(sent.status, 201)
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3`, 'both messages')
+      const drawn = await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].slice(1).map(item => {
         const text = item.querySelector('.viewer-build__text')
         const all = selector => [...text.querySelectorAll(selector)].map(element => element.textContent)
         return {

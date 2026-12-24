@@ -1,6 +1,6 @@
 # Questions, and checking the answers
 
-The guide's [Values and conditions](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/values/) and [Changing an answer](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/moving/#changing-an-answer) are the full story. This is how to put a form together, with a whole one at the end. What to ask, and the words for it and its errors, are in [patterns.md](patterns.md).
+This is how to put a form together, with a whole one at the end. What to ask, and the words for it and its errors, are in [patterns.md](patterns.md).
 
 Each question is a white screen, a navigation bar with only its back button, a level 1 heading asking the question, the field or the choices, and Continue in a button stack.
 

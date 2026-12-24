@@ -1,5 +1,5 @@
 /**
- * What a designer's agent can ask the Build page to show them: a screen of
+ * What Claude can ask the Build page to show the designer: a screen of
  * the prototype, a component on it, scrolled to, and a caption, a sentence
  * saying what to look at. Nothing is kept: it's shown on the pages open
  * at the time, and that's all.
@@ -18,16 +18,13 @@ export const MAX_CAPTION = 280
 const COMPONENT = /^\/screens\/([a-z][a-z0-9-]*)\/components\/(?:0|[1-9]\d*)(?:\/children\/(?:0|[1-9]\d*))*$/
 
 /**
- * Reads what an agent asked to show, against `prototype`, its draft, as
+ * Reads what Claude asked to show, against `prototype`, its draft, as
  * the Build page shows it: `{ screen, component, caption }`, each optional, but at least
  * one. Returns `{ show }`, with only what was given, and the screen a
  * component is on when only the component was, or `{ errors }`, each a
- * sentence an agent can act on.
+ * sentence Claude can act on.
  */
 export function readShow(asked, prototype) {
-  if (asked === null || typeof asked !== 'object' || Array.isArray(asked)) {
-    return { errors: ['Send a JSON object, such as { "screen": "home", "caption": "This is where you start" }'] }
-  }
   const errors = []
   for (const key of Object.keys(asked)) {
     if (!['screen', 'component', 'caption'].includes(key)) errors.push(`Send a screen, a component and a caption, not ${JSON.stringify(key)}`)

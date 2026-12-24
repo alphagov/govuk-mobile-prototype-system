@@ -4,7 +4,7 @@
 
 A prototype is shared, saved and shown to people in research, so nothing in it may be about a real person. That's a condition of this work, not a preference.
 
-- **Never put a real person's details in a prototype:** a name, address, email, phone number, date of birth, National Insurance number, registration number, or anything else that's theirs. That includes the designer's own, a colleague's, and anything in a screenshot or a design they give you.
+- **Never put a real person's details in a prototype:** a name, address, email, phone number, date of birth, National Insurance number, registration number, or anything else that's theirs. That includes the designer's own, and a colleague's.
 - **If the designer gives you real details, don't use them.** Make up details in their place, and tell them, in a sentence, that you have and why. Never ask them for real ones.
 - **Make up details that look real,** so the screen reads as the app would, but can't be anyone's:
 

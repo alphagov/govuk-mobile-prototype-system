@@ -6,7 +6,6 @@
  *
  * Pure: no I/O, so it runs anywhere and is tested directly.
  */
-import { MAX_LABEL } from './token.js'
 
 /**
  * The most a prototype may be, in bytes of JSON. A custom component's images
@@ -99,8 +98,7 @@ function measure(value) {
  * it: it's theirs, or they're an admin, and it isn't deleted. A deleted
  * prototype is kept, marked, and answered everywhere as one that doesn't
  * exist, to admins too, until one restores it. No one signed in,
- * `undefined`, may open any. Only `admin: true` makes an admin, and only a
- * session gives it, never a token.
+ * `undefined`, may open any. Only `admin: true` makes an admin.
  */
 export function mayOpen(prototype, designer) {
   if (prototype === undefined || designer === undefined || prototype.deletedAt) return false
@@ -108,9 +106,9 @@ export function mayOpen(prototype, designer) {
 }
 
 /**
- * Whether a designer may talk to a prototype's agent, on its Build page:
- * it's theirs, and isn't deleted. An admin may open anyone's, but only
- * watches, as the agent takes every message there as its designer's.
+ * Whether a designer may talk to Claude about a prototype, on its Build
+ * page: it's theirs, and isn't deleted. An admin may open anyone's, but only
+ * watches, as Claude takes every message there as its designer's.
  */
 export function mayTalk(prototype, designer) {
   return mayOpen(prototype, designer) && prototype.designer === designer.id
@@ -121,12 +119,8 @@ export function isAdmin(designer) {
   return designer?.admin === true
 }
 
-/**
- * The longest a title may be, when a designer starts a prototype in their
- * account: the agent's link they're given is labelled with it, so it's no
- * longer than a label may be.
- */
-export const MAX_TITLE = MAX_LABEL
+/** The longest a title may be, in characters, when a designer starts a prototype in their account. */
+export const MAX_TITLE = 100
 
 /**
  * Reads the form a designer starts a prototype with: which template, by its

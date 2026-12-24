@@ -2,7 +2,7 @@
  * When each prototype's draft was edited, in the last minute, so the
  * number of edits a minute can be capped (src/domain/draft.js). Held in
  * this server's memory, and never kept: a restart forgets it, which only
- * lets an agent edit a little sooner.
+ * lets Claude edit a little sooner.
  */
 
 /** A new record of edits, with none in it. */

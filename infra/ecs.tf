@@ -77,15 +77,6 @@ data "aws_iam_policy_document" "execution" {
     actions   = ["ssm:GetParameters"]
     resources = [local.notify_api_key_arn]
   }
-
-  # The list of who had the built-in agent, while not everyone did. Nothing
-  # here uses it now. But if the first deploy without it fails, ECS goes back
-  # to the task before, which can't start unless it can read it. So this goes
-  # in the change after.
-  statement {
-    actions   = ["ssm:GetParameters"]
-    resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/agent-designers"]
-  }
 }
 
 resource "aws_iam_role_policy" "execution" {
@@ -245,7 +236,7 @@ resource "aws_ecs_service" "app" {
     rollback = true
   }
 
-  # For `npm run token`, inside the running task. See AGENTS.md.
+  # For `npm run backup`, inside the running task. See AGENTS.md.
   enable_execute_command = true
 
   wait_for_steady_state = true

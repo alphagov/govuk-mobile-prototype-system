@@ -3,7 +3,7 @@
 // invites people to see one, and withdraws invitations; and deletes one,
 // which hides it and keeps it. As they do in a browser, against the server
 // as `npm start` runs it, with a fake GOV.UK Notify to sign in through, and
-// prototypes saved through the API, as their agent saves them.
+// prototypes started and saved in the store, as Claude saves them.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
@@ -12,7 +12,7 @@ import { storePath } from '../src/adapters/sqlite.js'
 import { assertGovukPage, browser } from './helpers/browser.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
 import { saveVersion, startPrototype } from './helpers/prototypes.js'
-import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 const ORIGIN = 'https://prototypes.example.gov.uk'
@@ -33,36 +33,20 @@ after(() => {
 const { send, get, signIn } = browser({ origin: ORIGIN, base: () => running.base, notify: () => notify })
 const db = () => new DatabaseSync(storePath(store))
 
-/** A new designer: signed in, with a token for their agent. */
+/** A new designer, signed in. */
 let people = 0
 async function designer() {
   const email = `prototyper-${++people}@dsit.gov.uk`
-  const cookie = await signIn(email)
-  const { token } = await runToken({ STORE: store, ORIGIN }, email)
-  emails.set(token, email)
-  return { email, cookie, token }
-}
-/** Each designer's address, by their token. */
-const emails = new Map()
-
-/** A request to the API, as an agent makes it. */
-function api(method, path, token, body) {
-  const headers = { Authorization: `Bearer ${token}` }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  return fetch(`${running.base}/api/prototypes${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  return { email, cookie: await signIn(email) }
 }
 
 const prototype = title => ({ version: '0', id: 'hello', title, start: 'home', screens: { home: { components: [{ type: 'text', text: title }] } } })
 
-/** Starts a new prototype for the designer whose token is `token`. Returns its id. */
-async function saved(token, title = 'Hello') {
-  return startPrototype(store, emails.get(token), prototype(title))
-}
+/** Starts a new prototype for the designer with the address `email`. Returns its id. */
+const saved = (email, title = 'Hello') => startPrototype(store, email, prototype(title))
 
-/** Saves a new version of one, as an agent does, through its draft. */
-async function savedAgain(token, id, title) {
-  assert.equal((await saveVersion(running.base, token, id, prototype(title))).status, 200)
-}
+/** Saves a new version of one. */
+const savedAgain = (email, id, title) => saveVersion(store, email, id, prototype(title))
 
 /** Each row of a page's first table with ids on its rows: its id, its cells' text, and its HTML. */
 function rows(page, which = 0) {
@@ -121,6 +105,9 @@ const goingTo = (path, cookie) => new Promise((resolve, reject) => {
   req.end()
 })
 
+/** Whether a prototype is still open to the designer signed in with `cookie`. */
+const isOpen = async (id, cookie) => await goingTo(`/viewer/?prototype=${id}`, cookie) === 200
+
 /** Whether an invitation's key still opens its prototype, as the viewer loads it. */
 const opens = async key => (await fetch(`${running.base}/prototypes/${key}.json`)).status === 200
 
@@ -143,10 +130,10 @@ function listed(page) {
 test('your prototypes are on a page of their own, newest first: each one\'s title, and when it was last saved, and no one else\'s', async () => {
   const ada = await designer()
   const grace = await designer()
-  const first = await saved(ada.token, 'First')
-  const second = await saved(ada.token, 'Second')
-  await saved(grace.token, 'Not hers')
-  await savedAgain(ada.token, first, 'First, again')
+  const first = saved(ada.email, 'First')
+  const second = saved(ada.email, 'Second')
+  saved(grace.email, 'Not hers')
+  savedAgain(ada.email, first, 'First, again')
 
   const html = await page('/account/prototypes/', ada.cookie)
   assert.match(html, /<caption class="govuk-table__caption govuk-visually-hidden">Your prototypes<\/caption>/)
@@ -166,8 +153,8 @@ test('your prototypes are on a page of their own, newest first: each one\'s titl
 })
 
 test('each of your prototypes has links to open it on the Build page, share it and delete it, each naming it to a screen reader', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Fishing licence')
+  const { cookie, email } = await designer()
+  const id = saved(email, 'Fishing licence')
   const [row] = listed(await page('/account/prototypes/', cookie))
   assert.deepEqual(row.links, [
     ['Open', `/build/${id}`, 'Open Fishing licence'],
@@ -181,8 +168,8 @@ test('each of your prototypes has links to open it on the Build page, share it a
 })
 
 test('the list has a stylesheet of its own, from a file, as no style may be inline', async () => {
-  const { cookie, token } = await designer()
-  await saved(token, 'Styled')
+  const { cookie, email } = await designer()
+  saved(email, 'Styled')
   const html = await page('/account/prototypes/', cookie)
   assert.match(html, /<table class="govuk-table govuk-table--small-text-until-tablet app-prototype-list">/)
   assert.match(html, /<link rel="stylesheet" href="\/assets\/prototype-list\.css">/)
@@ -199,8 +186,8 @@ test('with none, the page says you have none', async () => {
 })
 
 test('your account no longer lists your prototypes', async () => {
-  const { cookie, token } = await designer()
-  await saved(token, 'Only on its own page')
+  const { cookie, email } = await designer()
+  saved(email, 'Only on its own page')
   const html = await page('/account/', cookie)
   assert.doesNotMatch(html, /Only on its own page|app-prototype-list|Start a new prototype/)
 })
@@ -221,26 +208,24 @@ test('where the templates were listed goes to your prototypes, so old links stil
 })
 
 test('the navigation marks Prototypes on your prototypes and each of their pages, and Your account on the rest of your account', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Marked')
+  const { cookie, email } = await designer()
+  const id = saved(email, 'Marked')
   const marked = html => [.../<ul class="govuk-service-navigation__list"[^>]*>([\s\S]*?)<\/ul>/.exec(html)[1].matchAll(/href="([^"]+)" aria-current="true"/g)].map(([, href]) => href)
   for (const path of ['/account/prototypes/', '/account/prototypes/new', `/account/prototypes/${id}`, `/account/prototypes/${id}/delete`, '/account/prototypes/pnosuchprototypeatall2']) {
     const response = await get(path, { cookie })
     assert.deepEqual(marked(await response.text()), ['/account/prototypes/'], path)
   }
   assert.deepEqual(marked((await invite(cookie, id)).html), ['/account/prototypes/'])
-  for (const path of ['/account/', '/account/agents']) {
-    assert.deepEqual(marked(await page(path, cookie)), ['/account/'], path)
-  }
+  assert.deepEqual(marked(await page('/account/', cookie)), ['/account/'])
   // Signed out, as signed in it goes to your prototypes.
   assert.deepEqual(marked(await page('/sign-in/')), ['/account/'], '/sign-in/')
 })
 
 test('a prototype\'s page is for sharing it, by its latest title, with links to open it and to delete it, and says nothing of its versions', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Renew a licence')
-  await savedAgain(token, id, 'Renew a licence, 2')
-  await savedAgain(token, id, 'Renew a licence, 3')
+  const { cookie, email } = await designer()
+  const id = saved(email, 'Renew a licence')
+  savedAgain(email, id, 'Renew a licence, 2')
+  savedAgain(email, id, 'Renew a licence, 3')
 
   const html = await page(`/account/prototypes/${id}`, cookie)
   assert.match(html, /<title>Share Renew a licence, 3 - GOV\.UK app prototyping system<\/title>/)
@@ -258,7 +243,7 @@ test('a prototype\'s page is for sharing it, by its latest title, with links to 
 test('someone else\'s prototype, or one that doesn\'t exist, is not found, wherever it\'s asked for, and nothing is done to it', async () => {
   const ada = await designer()
   const grace = await designer()
-  const id = await saved(ada.token, 'Ada\'s')
+  const id = saved(ada.email, 'Ada\'s')
   const { key } = await invite(ada.cookie, id, { label: 'Research' })
   const invitation = rows(await page(`/account/prototypes/${id}`, ada.cookie))[0].id
 
@@ -275,14 +260,14 @@ test('someone else\'s prototype, or one that doesn\'t exist, is not found, where
     }
   }
   assert.ok(await opens(key))
-  assert.equal((await api('GET', `/${id}`, ada.token)).status, 200)
+  assert.ok(await isOpen(id, ada.cookie))
   assert.equal(rows(await page(`/account/prototypes/${id}`, ada.cookie)).length, 1)
 })
 
 test('an invitation can be withdrawn only from its own prototype\'s page', async () => {
-  const { cookie, token } = await designer()
-  const one = await saved(token, 'One')
-  const other = await saved(token, 'Other')
+  const { cookie, email } = await designer()
+  const one = saved(email, 'One')
+  const other = saved(email, 'Other')
   const { key } = await invite(cookie, one)
   const invitation = rows(await page(`/account/prototypes/${one}`, cookie))[0].id
   for (const path of [`/account/prototypes/${other}/invitations/${invitation}/withdraw`, `/account/prototypes/${one}/invitations/inothing/withdraw`]) {
@@ -292,8 +277,8 @@ test('an invitation can be withdrawn only from its own prototype\'s page', async
 })
 
 test('a prototype\'s page has a form to invite people, with an optional note for the designer, and no end date', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const html = await page(`/account/prototypes/${id}`, cookie)
   assert.match(html, /<h2 class="govuk-heading-m" id="invitations">Invitations<\/h2>/)
   assert.match(html, /No one has been invited yet\./)
@@ -305,8 +290,8 @@ test('a prototype\'s page has a form to invite people, with an optional note for
 })
 
 test('making an invitation goes back to the prototype\'s page, saying so, with its link listed under its note, to copy, which opens the prototype at once', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Apply for a permit')
+  const { cookie, email } = await designer()
+  const id = saved(email, 'Apply for a permit')
   const made = await invite(cookie, id, { label: 'Research, 3 December' })
   assert.equal(made.response.headers.get('cache-control'), 'no-store')
   const html = made.html
@@ -335,8 +320,8 @@ test('making an invitation goes back to the prototype\'s page, saying so, with i
 })
 
 test('a live invitation\'s link is shown every time the page is opened, each with its own, so it can be shared again', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const first = await invite(cookie, id, { label: 'Team' })
   const second = await invite(cookie, id, { label: 'Research' })
   const html = await page(`/account/prototypes/${id}`, cookie)
@@ -348,8 +333,8 @@ test('a live invitation\'s link is shown every time the page is opened, each wit
 })
 
 test('a live invitation made before links were kept says its link can\'t be shown, and what to do instead', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const made = await invite(cookie, id, { label: 'Older' })
   const file = db()
   file.prepare('UPDATE invitations SET key = NULL WHERE id = ?').run(made.invitation)
@@ -365,8 +350,8 @@ test('a live invitation made before links were kept says its link can\'t be show
 })
 
 test('an invitation made without a note says it has none, and is named by when it was made', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   await invite(cookie, id)
   const html = await page(`/account/prototypes/${id}`, cookie)
   assert.equal(rows(html)[0].cells[0], 'No note')
@@ -374,8 +359,8 @@ test('an invitation made without a note says it has none, and is named by when i
 })
 
 test('a form that still sends an end date, from a page opened before they were taken out, makes an invitation that never ends', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const made = await invite(cookie, id, { label: 'Research', 'ends-day': '1', 'ends-month': '1', 'ends-year': '2027' })
   const file = db()
   const { endsAt } = file.prepare('SELECT ends_at AS endsAt FROM invitations WHERE prototype = ?').get(id)
@@ -385,8 +370,8 @@ test('a form that still sends an end date, from a page opened before they were t
 })
 
 test('a label that\'s too long is refused, saying why, keeping what was typed', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const label = 'x'.repeat(101)
   const error = 'Your note must be 100 characters or fewer'
   const response = await send(`/account/prototypes/${id}/invitations`, { label }, { cookie })
@@ -401,8 +386,8 @@ test('a label that\'s too long is refused, saying why, keeping what was typed', 
 })
 
 test('withdrawing an invitation stops its link working at once, and no other, and keeps it, marked', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const kept = await invite(cookie, id, { label: 'Kept' })
   const gone = await invite(cookie, id, { label: 'Gone' })
   const before = await page(`/account/prototypes/${id}`, cookie)
@@ -429,8 +414,8 @@ test('withdrawing an invitation stops its link working at once, and no other, an
 })
 
 test('an invitation given an end date before they were taken out still ends then, and says so once it has', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const ended = await invite(cookie, id, { label: 'Ended' })
   const ending = await invite(cookie, id, { label: 'Ending' })
   const file = db()
@@ -451,8 +436,8 @@ test('an invitation given an end date before they were taken out still ends then
 })
 
 test('deleting a prototype asks first, saying what will happen', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Book a test')
+  const { cookie, email } = await designer()
+  const id = saved(email, 'Book a test')
   const response = await get(`/account/prototypes/${id}/delete`, { cookie })
   assert.equal(response.status, 200)
   const html = await assertGovukPage(response)
@@ -463,16 +448,15 @@ test('deleting a prototype asks first, saying what will happen', async () => {
   assert.match(html, /<button type="submit" class="govuk-button govuk-button--warning" data-module="govuk-button">Yes, delete it<\/button>/)
   assert.ok(html.includes(`<a class="govuk-link" href="/account/prototypes/${id}">No, keep it</a>`))
   // Asking deletes nothing.
-  assert.equal((await api('GET', `/${id}`, token)).status, 200)
+  assert.ok(await isOpen(id, cookie))
 })
 
-test('a deleted prototype leaves every list, its invitations stop working at once, the API answers it as one that doesn\'t exist, and it\'s kept, marked', async () => {
-  const { cookie, token } = await designer()
-  const kept = await saved(token, 'Kept')
-  const id = await saved(token, 'Deleted')
-  await savedAgain(token, id, 'Deleted, 2')
+test('a deleted prototype leaves every list, its invitations stop working at once, the site answers it as one that doesn\'t exist, and it\'s kept, marked', async () => {
+  const { cookie, email } = await designer()
+  const kept = saved(email, 'Kept')
+  const id = saved(email, 'Deleted')
+  savedAgain(email, id, 'Deleted, 2')
   const made = await invite(cookie, id, { label: 'Research' })
-  const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   const other = await invite(cookie, kept)
   assert.equal(await goingTo(`/viewer/?prototype=${made.key}`), 200)
 
@@ -492,27 +476,13 @@ test('a deleted prototype leaves every list, its invitations stop working at onc
   assert.ok(await opens(other.key))
   assert.equal(await goingTo(`/viewer/?prototype=${other.key}`), 200)
 
-  // The API, as though it never was.
-  assert.deepEqual((await (await api('GET', '', token)).json()).map(each => each.title), ['Kept'])
-  for (const [method, path, body] of [
-    ['GET', `/${id}`],
-    ['GET', `/${id}/draft`],
-    ['POST', `/${id}/draft/replace`, { old: 'Deleted', new: 'Back again' }],
-    ['POST', `/${id}/draft/save`],
-    ['GET', `/${id}/invitations`],
-    ['POST', `/${id}/invitations`, {}],
-    ['DELETE', `/${id}/invitations/${invitation}`],
-  ]) {
-    const answer = await api(method, path, token, body)
-    assert.equal(answer.status, 404, `${method} ${path}`)
-  }
-
-  // The site, likewise.
+  // The site, as though it never was.
   for (const response of [
     await get(`/account/prototypes/${id}`, { cookie }),
     await get(`/account/prototypes/${id}/delete`, { cookie }),
     await send(`/account/prototypes/${id}/delete`, {}, { cookie }),
     await send(`/account/prototypes/${id}/invitations`, {}, { cookie }),
+    await send(`/account/prototypes/${id}/invitations/${made.invitation}/withdraw`, {}, { cookie }),
   ]) assert.equal(response.status, 404, response.url)
 
   // Nothing about it is removed.
@@ -527,8 +497,8 @@ test('a deleted prototype leaves every list, its invitations stop working at onc
 })
 
 test('deleting a prototype closes it to its designer too, at once: the viewer, the prototype it loads, the Build page, and the Build page\'s stream of events', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Watched')
+  const { cookie, email } = await designer()
+  const id = saved(email, 'Watched')
   const json = () => fetch(`${running.base}/prototypes/${id}.json`, { headers: { Cookie: cookie } })
   const events = signal => fetch(`${running.base}/build/${id}/events`, { headers: { Cookie: cookie }, signal })
   assert.equal(await goingTo(`/viewer/?prototype=${id}`, cookie), 200)
@@ -562,34 +532,9 @@ test('deleting a prototype closes it to its designer too, at once: the viewer, t
   assert.equal((await events()).status, 404)
 })
 
-test('deleting a prototype ends its conversation: an agent waiting for a message hears at once that there\'s no such prototype, and it can say nothing more', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, 'Talked about')
-  const say = text => fetch(`${running.base}/build/${id}/messages`, {
-    method: 'POST',
-    headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  })
-  assert.equal((await say('Make it blue')).status, 201)
-  const { next } = await (await api('GET', `/${id}/messages`, token)).json()
-
-  const started = Date.now()
-  const waiting = api('GET', `/${id}/messages?after=${next}&wait=50`, token)
-  await new Promise(resolve => setTimeout(resolve, 200))
-  assert.equal((await send(`/account/prototypes/${id}/delete`, {}, { cookie })).status, 303)
-
-  const heard = await waiting
-  assert.ok(Date.now() - started < 5000, 'answered at once, not at the end of its wait')
-  assert.equal(heard.status, 404)
-  assert.deepEqual(await heard.json(), { errors: ['There\'s no such prototype of yours'] })
-  assert.equal((await api('GET', `/${id}/messages`, token)).status, 404)
-  assert.equal((await api('POST', `/${id}/messages`, token, { text: 'Done' })).status, 404)
-  assert.equal((await say('Are you there?')).status, 404)
-})
-
 test('a form from another site, or one that doesn\'t say where it\'s from, invites, withdraws and deletes nothing', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const made = await invite(cookie, id)
   const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   for (const origin of ['https://evil.example.com', 'null', false]) {
@@ -601,12 +546,12 @@ test('a form from another site, or one that doesn\'t say where it\'s from, invit
   }
   assert.ok(await opens(made.key))
   assert.equal(rows(await page(`/account/prototypes/${id}`, cookie)).length, 1)
-  assert.equal((await api('GET', `/${id}`, token)).status, 200)
+  assert.ok(await isOpen(id, cookie))
 })
 
 test('signed out, every page of your prototypes goes to the sign-in page, and nothing is done', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   const made = await invite(cookie, id)
   const invitation = rows(await page(`/account/prototypes/${id}`, cookie))[0].id
   for (const response of [
@@ -623,12 +568,12 @@ test('signed out, every page of your prototypes goes to the sign-in page, and no
     assert.equal(response.headers.get('location'), '/sign-in/')
   }
   assert.ok(await opens(made.key))
-  assert.equal((await api('GET', `/${id}`, token)).status, 200)
+  assert.ok(await isOpen(id, cookie))
 })
 
 test('each address takes only its method', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   for (const [path, allowed] of [
     ['/account/', 'GET'],
     ['/account/prototypes/', 'GET'],
@@ -646,8 +591,8 @@ test('each address takes only its method', async () => {
 })
 
 test('titles and labels are shown as text, never as HTML', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token, '<script>alert(1)</script>')
+  const { cookie, email } = await designer()
+  const id = saved(email, '<script>alert(1)</script>')
   const made = await invite(cookie, id, { label: '<b>bold</b>' })
   for (const html of [await page('/account/prototypes/', cookie), await page(`/account/prototypes/${id}`, cookie), made.html, await page(`/account/prototypes/${id}/delete`, cookie)]) {
     assert.ok(!html.includes('<script>alert(1)'))
@@ -657,8 +602,8 @@ test('titles and labels are shown as text, never as HTML', async () => {
 })
 
 test('the pages are GOV.UK pages, never cached', async () => {
-  const { cookie, token } = await designer()
-  const id = await saved(token)
+  const { cookie, email } = await designer()
+  const id = saved(email)
   await invite(cookie, id)
   const pages = [
     await get('/account/', { cookie }),
@@ -675,8 +620,8 @@ test('the pages are GOV.UK pages, never cached', async () => {
   }
 })
 
-test('logs no address, token or invitation key, all the while', () => {
+test('logs no address or invitation key, all the while', () => {
   const logged = running.output()
   assert.doesNotMatch(logged, /@dsit\.gov\.uk/i)
-  assert.doesNotMatch(logged, /k[a-z2-7]{52}|#token=/)
+  assert.doesNotMatch(logged, /k[a-z2-7]{52}/)
 })

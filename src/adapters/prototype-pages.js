@@ -4,11 +4,9 @@
  * see pages.js.
  *
  *   GET  /account/prototypes/                     your prototypes, newest first, with links to act on each, and
- *                                                 what the built-in agent has cost on it, if there is one
+ *                                                 what Claude has cost on it, if it's here, or has been
  *   GET  /account/prototypes/new                  asks which template to start one from, and what it's called
- *   POST /account/prototypes/new                  starts it, and shows a link for their agent to work on it, once,
- *                                                 or goes to its Build page, if there's an agent built in to it
- *   GET  /account/prototypes/<id>/agent           whether an agent has connected with that link, as JSON
+ *   POST /account/prototypes/new                  starts it, then goes to its Build page
  *   GET  /account/prototypes/<id>                 one: sharing it, by its invitations, each live one with its
  *                                                 link to copy, and links to open and delete it
  *   POST /account/prototypes/<id>/invitations     invites people, then goes back to its page, where the link is listed
@@ -19,8 +17,8 @@
  *
  * And for an admin:
  *
- *   GET  /account/all-prototypes/                 every designer's, deleted ones too, with what the
- *                                                 built-in agent has cost on each, and this month,
+ *   GET  /account/all-prototypes/                 every designer's, deleted ones too, with what
+ *                                                 Claude has cost on each, and this month,
  *                                                 with a warning as that gets near its limit
  *   POST /account/all-prototypes/<id>/restore     restores one, then goes back to them
  *
@@ -32,16 +30,6 @@
  *
  * Deleting a prototype hides it, and keeps it: see `deletePrototype`.
  *
- * The link for an agent to work on a prototype just started is the
- * instructions for agents, with a new token and the prototype's id after the
- * `#`. It's shown once, in the answer to the form that starts it, as only
- * its token's hash is kept, as the links made on their agents' links page
- * are. With it, the command that connects Claude Code to the MCP server, at
- * /mcp, with the same token, for an agent that can use its tools. Below it,
- * /assets/wait-for-agent.js says it's waiting for the agent to connect,
- * asking every couple of seconds, and goes to the Build page when it does.
- * Without the script, the page's button goes there.
- *
  * An invitation's link belongs to the prototype, so it's shown on the
  * prototype's page, in a row under the invitation's own, whenever it's live,
  * with a button to copy it, by /assets/copy-link.js. David decided on 17 December 2026 that
@@ -50,7 +38,7 @@
  */
 import { MAX_DOLLARS_A_MONTH, monthWarning } from '../domain/built-in-agent.js'
 import { costWords } from '../domain/cost.js'
-import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, linkShownOnce, pagesIn, shownOnce, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
+import { COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, pagesIn, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
 
 /** The breadcrumb back to a designer's list of their prototypes. */
 const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
@@ -62,14 +50,12 @@ const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
  * linked from there. `readInvitationForm(form)` reads the form to invite people.
  * `templates` are the site's templates, each `{ name,
  * title, screens, viewer }`, as /templates.json lists them, `viewer` being
- * where it opens to try it, under /preview/. `agentLink(token, id)`
- * is the link for an agent to work on the prototype `id` with a token, and
- * `mcpCommand(token)` the command that connects Claude Code to the MCP
- * server with it. `hasBuiltIn` is whether there's an agent
- * built in to the Build page, so they need no link. `listPrototypes(designer)` is
- * `listPrototypesWithCosts`, which says whether to show costs. The rest are the use cases, with their ports given.
+ * where it opens to try it, under /preview/. `hasBuiltIn` is whether Claude
+ * is here, to work on them. `listPrototypes(designer)` is
+ * `listPrototypesWithCosts`, which says whether to show costs. The rest are
+ * the use cases, with their ports given.
  */
-export function prototypePages({ shell, accountShell, readInvitationForm, templates, agentLink, mcpCommand, hasBuiltIn, listPrototypes, deletedTitle, startPrototype, agentConnected, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, accountShell, readInvitationForm, templates, hasBuiltIn, listPrototypes, deletedTitle, startPrototype, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
   const admins = pagesIn(accountShell)
 
@@ -267,7 +253,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
       ${column(html`
         ${errors.length > 0 ? errorSummary(errors) : ''}
         <h1 class="govuk-heading-l">Start a new prototype</h1>
-        <p class="govuk-body">We will save it as yours, and ${hasBuiltIn ? 'open it with Claude, who will work on it with you' : 'give you a link for your agent to work on it'}.</p>
+        <p class="govuk-body">We will save it as yours, and open it${hasBuiltIn ? ' with Claude, who will work on it with you' : '. Claude is not set up on this site, so nothing will be able to change it'}.</p>
         <form method="post" action="/account/prototypes/new" novalidate>
           <div class="govuk-form-group${templateError ? ' govuk-form-group--error' : ''}">
             <fieldset class="govuk-fieldset"${templateError ? html` aria-describedby="template-error"` : ''}>
@@ -301,39 +287,13 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
         </form>`)}`)
   }
 
-  const started = ({ id, title, token }) => page(200, 'Give your agent this link', column(html`
-    <h1 class="govuk-heading-l">Give your agent this link</h1>
-    <p class="govuk-body">We have saved <strong>${title}</strong> as yours. Give your agent this link, and it will work on it with you.</p>
-    ${linkShownOnce(agentLink(token, id), 'Give your agent the whole link.')}
-    <details class="govuk-details">
-      <summary class="govuk-details__summary">
-        <span class="govuk-details__summary-text">If your agent is Claude Code</span>
-      </summary>
-      <div class="govuk-details__text">
-        ${shownOnce({ id: 'command', label: 'Or connect it with this command', hint: 'Run it in the folder you work in, then start Claude Code there, and ask it to work on your prototype.', value: mcpCommand(token) })}
-      </div>
-    </details>
-    <div class="app-waiting" id="agent-waiting" data-asks="/account/prototypes/${id}/agent" data-goes-to="/build/${id}">
-      <p class="govuk-body app-waiting__status" id="agent-status" aria-live="polite"></p>
-    </div>
-    ${warning('Do not share it, or put it in a prototype, a document or a chat. It lets an agent change any of your prototypes, as you.')}
-    <p class="govuk-body">We will not show it again. It is in <a class="govuk-link" href="/account/agents">links for your agents</a>, as ${title}. If it leaks, or you lose it, withdraw it there.</p>
-    <p class="govuk-body">Open the Build page to watch your prototype change as your agent works on it, and talk to your agent there.</p>
-    <div class="govuk-button-group">
-      <a href="/build/${id}" role="button" draggable="false" class="govuk-button" data-module="govuk-button">Open the Build page</a>
-      <a class="govuk-link" href="/account/prototypes/${id}">Go to ${title}</a>
-    </div>
-    ${COPY_LINK_SCRIPT}
-    <link rel="stylesheet" href="/assets/wait-for-agent.css">
-    <script type="module" src="/assets/wait-for-agent.js"></script>`))
-
   const areYouSure = (designer, found) => page(200, `Are you sure you want to delete ${titled(found.title)}?`, column(html`
     <h1 class="govuk-heading-l">Are you sure you want to delete ${titled(found.title)}?</h1>
     ${warning('Everyone you have invited will stop being able to see it at once.')}
     ${found.madeBy === designer.email
-      ? html`<p class="govuk-body">It will leave your prototypes, and your agent will not be able to change it. If you need it back, ask whoever runs this site.</p>
+      ? html`<p class="govuk-body">It will leave your prototypes, and you will not be able to open it. If you need it back, ask whoever runs this site.</p>
         <p class="govuk-body">The chat on its Build page will be deleted for good.</p>`
-      : html`<p class="govuk-body">It will leave ${found.madeBy}'s prototypes, and their agent will not be able to change it. You can restore it from all prototypes, but not the chat on its Build page, which will be deleted for good.</p>`}
+      : html`<p class="govuk-body">It will leave ${found.madeBy}'s prototypes, and they will not be able to open it. You can restore it from all prototypes, but not the chat on its Build page, which will be deleted for good.</p>`}
     <form method="post" action="/account/prototypes/${found.id}/delete" novalidate>
       <div class="govuk-button-group">
         <button type="submit" class="govuk-button govuk-button--warning" data-module="govuk-button">Yes, delete it</button>
@@ -373,15 +333,14 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
       const fields = { template: form.fields.get('template') ?? '', title: form.fields.get('title') ?? '' }
       const result = startPrototype(designer, fields)
       if (result.errors) return startForm(422, { fields, errors: result.errors })
-      // Without a token, there's no link to show: the agent's on its Build page.
-      return result.started.token === undefined ? goTo(`/build/${result.started.id}`) : started(result.started)
+      return goTo(`/build/${result.started.id}`)
     }
 
-    // The prototype's page; inviting people to it; withdrawing an invitation; deleting it; whether an agent has connected.
-    const [, id, tail = '', invitation] = /^\/account\/prototypes\/([^/]+)(\/invitations|\/invitations\/([^/]+)\/withdraw|\/delete|\/agent)?$/.exec(pathname) ?? []
+    // The prototype's page; inviting people to it; withdrawing an invitation; deleting it.
+    const [, id, tail = '', invitation] = /^\/account\/prototypes\/([^/]+)(\/invitations|\/invitations\/([^/]+)\/withdraw|\/delete)?$/.exec(pathname) ?? []
     if (!id) return notFound()
     const what = invitation ? 'withdraw' : tail.slice(1)
-    const allowed = { '': ['GET'], invitations: ['POST'], withdraw: ['POST'], delete: ['GET', 'POST'], agent: ['GET'] }[what]
+    const allowed = { '': ['GET'], invitations: ['POST'], withdraw: ['POST'], delete: ['GET', 'POST'] }[what]
     if (!allowed.includes(method)) return onlyMethods(...allowed)
 
     const found = findPrototype(designer, id).found
@@ -391,11 +350,6 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
     }
 
     if (!what) return prototypePage(200, designer, found, { withdrawn: searchParams.get('withdrawn'), made: searchParams.get('made') })
-
-    if (what === 'agent') {
-      const { connected } = agentConnected(designer, id)
-      return { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ connected }) }
-    }
 
     if (what === 'delete') {
       if (method === 'GET') return areYouSure(designer, found)

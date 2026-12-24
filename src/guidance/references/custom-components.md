@@ -1,7 +1,5 @@
 # A custom component
 
-The guide's [Custom components](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/custom/) page is the full story.
-
 Write one only for what the app's components can't draw, however they're arranged: a new kind of picture, a control that behaves in a new way, a game. It's the one place a prototype has code, so it comes with rules the rest doesn't.
 
 ## What custom code can still send out
@@ -82,14 +80,14 @@ Its CSS is added, then its HTML is drawn, then its JavaScript is run, as a modul
 
 It's drawn among the app's own components, with their tokens, so it can look like it belongs, in light and dark:
 
-- **Tokens only,** for colour, type and spacing: `var(--app-surface-list)`, `var(--app-text-primary)`, `-secondary`, `-link`, `var(--app-space-small)` (8), `-medium` (16), `-large` (24). Never a colour of your own, such as `#1d70b8` or `white`: it won't change in dark mode. The full list is the library's `foundation/tokens.css`, at `<site>/node_modules/govuk-mobile-prototype-components/src/foundation/tokens.css`.
-- With no design, make it a white card on the page's pale blue, with corners and spacing like a grouped list's, body text, and the link colour for anything pressable.
+- **Tokens only,** for colour, type and spacing: `var(--app-surface-list)`, `var(--app-text-primary)`, `-secondary`, `-link`, `var(--app-space-small)` (8), `-medium` (16), `-large` (24). Never a colour of your own, such as `#1d70b8` or `white`: it won't change in dark mode.
+- Unless the designer says otherwise, make it a white card on the page's pale blue, with corners and spacing like a grouped list's, body text, and the link colour for anything pressable.
 - Anything that can be pressed is a real `<button>`, so it works with the keyboard and a screen reader.
 
 ## What it can't do
 
 - **Run scripts or styles in its HTML:** no `<script>`, `onclick=""`, `<style>` or `style=""`. Its JavaScript goes in `js`, and its CSS in `css`. A script can still set `element.style`.
-- **Load anything.** A picture goes in its `images`, by file name, as a data URL you write from the picture's file: a PNG, JPEG, GIF, WebP or SVG, of up to about 1MB, whose name says which. Its HTML and CSS refer to it by name, as `<img src="plane.svg" alt="">` or `url(plane.svg)`, and its JavaScript as `component.images['plane.svg']`.
+- **Load anything.** A picture goes in its `images`, by file name, as a data URL, of up to about 1MB, whose name says which kind it is. You can't be sent a picture, so draw it as an SVG. Its HTML and CSS refer to it by name, as `<img src="plane.svg" alt="">` or `url(plane.svg)`, and its JavaScript as `component.images['plane.svg']`.
 
 ```json fragment
 "images": {

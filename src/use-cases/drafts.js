@@ -1,12 +1,12 @@
 /**
- * A prototype's draft: the text its designer's agent edits on the server, a
+ * A prototype's draft: the text Claude edits on the server, a
  * piece at a time, so the designer watches each change on the Build page,
  * and saves as a version when a piece of work is done. There's one draft
  * for each prototype. It starts as the latest version, and every version
- * saved, however it's saved, starts it again. Only the draft is kept, never
+ * saved starts it again. Only the draft is kept, never
  * a history of its edits.
  *
- * Each takes the designer, as `authenticate` found them, and the ports it
+ * Each takes the designer, as their session found them, and the ports it
  * needs:
  *
  * - `store`: where prototypes, their versions and their drafts are kept
@@ -17,7 +17,7 @@
  * - `edits`: when each prototype's draft was edited, lately, in memory
  *
  * A prototype that's someone else's, or deleted, is answered as one that
- * doesn't exist, as everywhere else. Nothing an agent sends is ever run:
+ * doesn't exist, as everywhere else. Nothing Claude sends is ever run:
  * every edit is an operation on strings (src/domain/draft.js).
  */
 import { SLOW_DOWN, TOO_BIG, fits, insertAfter, linesOf, numbered, readInsert, readRange, readReplace, replaceOnce, tooManyEdits } from '../domain/draft.js'
@@ -44,14 +44,14 @@ function stateOf(draft, check) {
 }
 
 /**
- * Lines of the designer's prototype `id`'s draft, numbered, as `query`
- * asks: `from` and `to`. Returns `{ shown }`, the text, or `{ errors }`, or
+ * Lines of the designer's prototype `id`'s draft, numbered, as `asked`:
+ * `{ from, to }`. Returns `{ shown }`, the text, or `{ errors }`, or
  * `{ notFound }`.
  */
-export function viewDraft(designer, id, query, { store }) {
+export function viewDraft(designer, id, asked, { store }) {
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { body } = draftOf(id, store)
-  const range = readRange(query, linesOf(body).length)
+  const range = readRange(asked, linesOf(body).length)
   if (range.errors) return range
   return { shown: numbered(body, range) }
 }
@@ -126,8 +126,8 @@ export function draftState(id, { store, check }) {
 }
 
 /**
- * The prototype `id`'s draft, parsed, if it passes the checks, for the
- * agent to show the designer something on it, as the Build page shows it:
+ * The prototype `id`'s draft, parsed, if it passes the checks, for Claude
+ * to show the designer something on it, as the Build page shows it:
  * `{ prototype }`, or `{ errors }`.
  */
 export function draftOnShow(id, { store, check }) {

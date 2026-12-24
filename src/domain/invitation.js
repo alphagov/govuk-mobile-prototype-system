@@ -21,9 +21,6 @@
  */
 export const INVITATION_KEY = /^k[a-z2-7]{52}$/
 
-/** An invitation's id, by which its designer lists and withdraws it. */
-export const INVITATION_ID = /^i[a-z2-7]{16}$/
-
 /**
  * The longest a label may be. It's the designer's note to themselves, which
  * the people invited never see, to find the invitation again to withdraw it.
@@ -42,14 +39,12 @@ export function isLive(invitation, now) {
 /**
  * Reads what a designer asked for: `{ label }`, optional. Returns
  * `{ invitation: { label } }`, with `null` if it's not given, or `{ errors }`.
- * An end, which an agent might still send, is refused, saying what to do.
  */
 export function readInvitation(asked) {
   if (asked === null || typeof asked !== 'object' || Array.isArray(asked)) return { errors: ["Send a JSON object, such as { \"label\": \"Research, 3 December\" }"] }
   const errors = []
   for (const key of Object.keys(asked)) {
-    if (key === 'endsAt') errors.push('An invitation no longer has an end. Leave out endsAt, and withdraw the invitation when people should stop seeing the prototype')
-    else if (key !== 'label') errors.push(`An invitation has a label, not ${JSON.stringify(key)}`)
+    if (key !== 'label') errors.push(`An invitation has a label, not ${JSON.stringify(key)}`)
   }
 
   const { label = null } = asked

@@ -1,12 +1,15 @@
-// Prototypes for tests. Agents can't start one through the API: a designer
-// starts one in their account. So a test starts one straight into the store
-// its server uses, through the same use case, with the schema's own checks,
-// and changes it as an agent does, by editing its draft.
+// Prototypes for tests, started, changed and shared straight in the store a
+// test's server uses, through the same use cases, with the schema's own
+// checks. A Build page open on the server hears nothing of it: where that
+// matters, have the fake Claude do it, with tests/helpers/claude.js.
 import { readFileSync } from 'node:fs'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
-import { newPrototypeId } from '../../src/adapters/secrets.js'
+import { edits } from '../../src/adapters/edits.js'
+import { hash, newInvitationId, newInvitationKey, newPrototypeId } from '../../src/adapters/secrets.js'
 import { openStore, storePath } from '../../src/adapters/sqlite.js'
-import { createPrototype } from '../../src/use-cases/prototypes.js'
+import { invite, withdraw } from '../../src/use-cases/invitations.js'
+import { createPrototype, savePrototype } from '../../src/use-cases/prototypes.js'
+import { TOOLS, said } from '../../src/use-cases/tools.js'
 import { ROOT } from './run.js'
 
 const SCHEMA = `${ROOT}node_modules/govuk-mobile-prototype-schema/`
@@ -26,41 +29,59 @@ const now = () => {
   return new Date(last).toISOString()
 }
 
+// How many times each prototype has been edited, which the server holds in
+// its own memory.
+const edited = edits()
+
 /**
- * Starts a prototype for the designer with the address `email`, as version
- * 1, `prototype`, text or an object, in the store `store`, which a server
- * may be running on. Returns its id.
+ * Calls `run(designer, ports)` with the designer with the address `email`,
+ * added if they're new, and the ports use cases need, on the store `store`,
+ * which a server may be running on. Returns what it does.
  */
-export function startPrototype(store, email, prototype) {
-  const text = typeof prototype === 'string' ? prototype : JSON.stringify(prototype)
+export function onStore(store, email, run) {
   const opened = openStore(storePath(store))
   try {
     const designer = opened.designerByEmail(email) ?? opened.addDesigner({ email, createdAt: now() })
-    const created = createPrototype(designer, text, { store: opened, check, newId: newPrototypeId, now })
-    if (created.errors) throw new Error(`The prototype didn't pass the checks:\n${created.errors.join('\n')}`)
-    return created.saved.id
+    return run(designer, {
+      store: opened, check, now, hash, newId: newPrototypeId, newInvitationId, newInvitationKey,
+      invitationUrl: key => key, edits: edited, watching: { tell: () => 0 },
+    })
   } finally {
     opened.close()
   }
 }
 
+const textOf = prototype => typeof prototype === 'string' ? prototype : JSON.stringify(prototype)
+
 /**
- * Saves `prototype`, text or an object, as a new version of the prototype
- * `id`, through the API at `base`, with `token`, as an agent does: its
- * draft started again from the latest version, all of it replaced, and
- * saved. Returns the answer to saving it.
+ * Starts a prototype for the designer with the address `email`, as version
+ * 1, `prototype`, text or an object. Returns its id.
  */
-export async function saveVersion(base, token, id, prototype) {
-  const text = typeof prototype === 'string' ? prototype : JSON.stringify(prototype)
-  const call = (method, path, body) => fetch(`${base}/api/prototypes/${id}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body && JSON.stringify(body),
-  })
-  const reset = await call('DELETE', '/draft')
-  if (!reset.ok) return reset
-  const latest = await (await call('GET', '')).text()
-  const replaced = await call('POST', '/draft/replace', { old: latest, new: text })
-  if (!replaced.ok) return replaced
-  return call('POST', '/draft/save')
+export function startPrototype(store, email, prototype) {
+  const created = onStore(store, email, (designer, ports) => createPrototype(designer, textOf(prototype), ports))
+  if (created.errors) throw new Error(`The prototype didn't pass the checks:\n${created.errors.join('\n')}`)
+  return created.saved.id
+}
+
+/** Saves `prototype`, text or an object, as a new version of the prototype `id`, which is `email`'s. Returns the version's number. */
+export function saveVersion(store, email, id, prototype) {
+  const { saved, ...wrong } = onStore(store, email, (designer, ports) => savePrototype(designer, id, textOf(prototype), ports))
+  if (!saved) throw new Error(`It wasn't saved: ${JSON.stringify(wrong)}`)
+  return saved.version
+}
+
+/** Uses one of Claude's tools on the prototype `id`, for the designer `email`. Returns what Claude is told, `{ text, isError }`. */
+export function useTool(store, email, id, name, input = {}) {
+  return said(onStore(store, email, (designer, ports) => TOOLS.find(tool => tool.name === name).run(designer, id, input, ports)))
+}
+
+/** Invites people to the prototype `id`, which is `email`'s. Returns the invitation's `id` and `key`. */
+export function inviteTo(store, email, id) {
+  const { invitation } = onStore(store, email, (designer, ports) => invite(designer, id, {}, ports))
+  return { id: invitation.id, key: invitation.url }
+}
+
+/** Withdraws the invitation `invitation` to the prototype `id`, which is `email`'s. */
+export function withdrawFrom(store, email, id, invitation) {
+  onStore(store, email, (designer, ports) => withdraw(designer, id, invitation, ports))
 }

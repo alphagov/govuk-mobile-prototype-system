@@ -1,7 +1,7 @@
 /**
  * Randomness and hashing, from node:crypto.
  *
- * A token, an invitation's key, a sign-in link's secret or a session's is
+ * An invitation's key, a sign-in link's secret or a session's is
  * over 255 random bits, so a fast hash is
  * enough to keep it by: there's nothing to guess, and nothing a slow hash
  * would protect. Each is looked up by its hash, so the time a lookup takes
@@ -11,19 +11,9 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 
-/** A new token, as text safe in a header. */
-export function newToken() {
-  return randomBytes(32).toString('base64url')
-}
-
-/** A token's hash, as it's kept. */
-export function hash(token) {
-  return createHash('sha256').update(token).digest('hex')
-}
-
-/** A new token's id, by which its designer withdraws it: `t` and 20 hexadecimal digits, 80 random bits. */
-export function newTokenId() {
-  return 't' + randomBytes(10).toString('hex')
+/** A secret's hash, as it's kept. */
+export function hash(secret) {
+  return createHash('sha256').update(secret).digest('hex')
 }
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'

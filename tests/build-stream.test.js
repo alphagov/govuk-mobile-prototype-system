@@ -7,15 +7,13 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 let running
-let token
 let id
 
 before(async () => {
-  token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
   running = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   id = startPrototype(store, 'ada@dsit.gov.uk', readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8'))
 })
@@ -63,15 +61,14 @@ test('a quiet stream is sent a comment every 25 seconds, and ends once its desig
   // been sent nothing more than what it opened with.
   const { text, ended } = await Promise.race([left.read, new Promise(resolve => setTimeout(() => resolve({ ended: false }), 2000))])
   assert.equal(ended, true, 'the stream of a designer who signed out wasn\'t ended')
-  assert.match(text, /^event: talk\ndata: \{"talk":true\}\n\nevent: version\ndata: \{"version":1,"savedAt":"[^"]+"\}\n\nevent: draft\ndata: \{"changedAt":"[^"]+","saved":true,"passes":true\}\n\nevent: look\ndata: \{"look":null\}\n\nevent: agent\ndata: \{"listening":false,"working":false,"delivered":0\}\n\n$/)
+  assert.match(text, /^event: talk\ndata: \{"talk":true,"claude":false\}\n\nevent: version\ndata: \{"version":1,"savedAt":"[^"]+"\}\n\nevent: draft\ndata: \{"changedAt":"[^"]+","saved":true,"passes":true\}\n\nevent: look\ndata: \{"look":null\}\n\nevent: agent\ndata: \{"working":false,"delivered":0\}\n\n$/)
   staying.close()
 })
 
-test('stopping the server ends every stream, answers every agent waiting, and it stops cleanly, at once', async () => {
+test('stopping the server ends every stream, and it stops cleanly, at once', async () => {
   // Another server, on the same store, to stop.
   const stopping = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   const stream = await listen(await signIn(stopping, 'ada@dsit.gov.uk'), stopping)
-  const waiting = fetch(`${stopping.base}/api/prototypes/${id}/messages?wait=50`, { headers: { Authorization: `Bearer ${token}` } })
   await new Promise(resolve => setTimeout(resolve, 200))
   const started = Date.now()
   stopping.signal('SIGTERM')
@@ -79,7 +76,4 @@ test('stopping the server ends every stream, answers every agent waiting, and it
   assert.equal(code, 0, output)
   assert.ok(Date.now() - started < 5000, `it took ${Date.now() - started}ms to stop`)
   assert.equal((await stream.read).ended, true)
-  const answer = await waiting
-  assert.equal(answer.status, 200)
-  assert.deepEqual((await answer.json()).messages, [])
 })
