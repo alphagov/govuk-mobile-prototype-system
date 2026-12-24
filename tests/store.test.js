@@ -379,3 +379,28 @@ test('a message keeps the ids of its images, and one from before there were any 
     removeStore(old)
   }
 })
+
+test('a file made before images could be turned off has them on, and keeps it, with who turned them off', () => {
+  const old = testStore()
+  try {
+    const before = MIGRATIONS.findIndex(step => step.includes('CREATE TABLE chat_images'))
+    assert.ok(before > 0)
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers (id, email, created_at) VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+    const updated = openStore(storePath(old))
+    assert.equal(updated.chatImages(), 'on')
+    updated.changeChatImages({ was: 'on', became: 'off', by: 1, at: '2026-12-24T12:00:00.000Z' })
+    updated.close()
+    const again = openStore(storePath(old))
+    assert.equal(again.chatImages(), 'off')
+    assert.deepEqual(again.changesBefore(Number.MAX_SAFE_INTEGER, 50), [{ id: 1, at: '2026-12-24T12:00:00.000Z', by: 'old@example.gov.uk', person: null, what: 'chatImages', was: 'on', became: 'off' }])
+    again.close()
+  } finally {
+    removeStore(old)
+  }
+})

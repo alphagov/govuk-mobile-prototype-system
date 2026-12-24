@@ -379,7 +379,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
       await tell(false)
       await until(page, `!document.querySelector('.viewer-build__add').checkVisibility()`, 'the button going')
-      const said = 'Images have been switched off, so yours have been removed.'
+      const said = 'Images have been turned off for everyone on this site, so yours have been removed.'
       assert.deepEqual(await control(page), { ...OFF, note: said, described: [said] })
       assert.deepEqual(await page.evaluate(`[document.querySelector('.viewer-build__note').getAttribute('role'), document.querySelector('.viewer-build__note').checkVisibility(), document.querySelector('.viewer-build__box').value, document.activeElement.id]`), ['status', true, 'Like these', 'viewer-build-message'])
       assert.equal(await give(page, 'paste', [small('three.png')]), false)

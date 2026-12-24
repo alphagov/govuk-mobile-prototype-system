@@ -21,7 +21,7 @@ const QUALITIES = [0.9, 0.75, 0.6, 0.4, 0.2]
 
 /** Beside any images, as they're the likeliest way for real personal data to get in. */
 const WARNING = 'Do not add screenshots with real people’s details.'
-const SWITCHED_OFF = 'Images have been switched off, so yours have been removed.'
+const TURNED_OFF = 'Images have been turned off for everyone on this site, so yours have been removed.'
 
 /** What's wrong, in words to show. */
 class Wrong extends Error {}
@@ -167,7 +167,7 @@ export function createImages(document, { id, make, field, box, wrong }) {
         }
         try {
           const image = await redrawn(document, file)
-          // They may have been switched off since.
+          // They may have been turned off since.
           if (!allowed) return
           added.push(add(file, image))
         } catch (error) {
@@ -245,7 +245,8 @@ export function createImages(document, { id, make, field, box, wrong }) {
       change([])
       if (had) {
         wrong(undefined)
-        note.textContent = SWITCHED_OFF
+        note.textContent = TURNED_OFF
+        status.textContent = ''
       }
       if (focused) box.focus()
     },
@@ -255,12 +256,13 @@ export function createImages(document, { id, make, field, box, wrong }) {
       const sending = chosen
       try {
         for (const image of sending) image.uploaded ??= await send(image.blob)
-        // Switched off as they went, so the message isn't sent without them.
+        // Turned off as they went, so the message isn't sent without them.
         if (sending.length > 0 && !allowed) return undefined
         // Without any taken out as they went, or added since.
         return chosen.flatMap(({ uploaded }) => uploaded ?? [])
       } catch (error) {
-        wrong(error instanceof Wrong ? error.message : 'Your images could not be sent. Check your connection, then try again.')
+        // Turned off as they went, which the note already says.
+        if (allowed) wrong(error instanceof Wrong ? error.message : 'Your images could not be sent. Check your connection, then try again.')
         return undefined
       }
     },

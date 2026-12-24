@@ -17,6 +17,9 @@ export const UPLOADS_A_MINUTE = 10
 /** What to say when they've asked to add too many. */
 export const UPLOAD_LATER = `You have added ${UPLOADS_A_MINUTE} images in the last minute. Wait a moment, then try again`
 
+/** What to say while an admin has images turned off, for everyone. */
+export const IMAGES_OFF = 'Images have been turned off for everyone on this site. You can send your message without them'
+
 /** How long the page has to upload one, in minutes. */
 export const MINUTES_TO_UPLOAD = 5
 

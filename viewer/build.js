@@ -489,11 +489,12 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       back.href = talk ? '/account/prototypes/' : '/admin/prototypes/'
     },
 
-    /** Whether they may add images to what they say. It can change while the page is open. */
+    /** Whether they may add images to what they say. An admin can turn them off, or on, while the page is open. */
     images({ add: may }) {
       images.allow(may)
       aboutImages.hidden = !may
-      sureImages.hidden = !may
+      // There may be some in the chat, even once they're off.
+      sureImages.hidden = false
     },
 
     /**

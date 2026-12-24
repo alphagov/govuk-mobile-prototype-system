@@ -29,16 +29,17 @@
  * messages have changed, and the cache is only of use to one that hasn't.
  * Once the server has restarted, the model's side is gone, so it starts a new
  * one, from what was said. So it does once there's no room for another image,
- * or one has been kept as long as it may be.
+ * or one has been kept as long as it may be, or an admin has turned images
+ * off, and there's one in it that the model hasn't had.
  */
 import { MAX_MESSAGE } from '../domain/conversation.js'
 import { isKept } from '../domain/image.js'
 import { mayTalk } from '../domain/prototype.js'
 import { pieces } from '../domain/reply.js'
-import { CARRYING_ON, FORGETS, IMAGE_GONE, MAX_CONVERSATION_BYTES, MAX_STEPS, MAX_TOKENS, NOT_READ, NO_ROOM, READ_REFERENCE, REFERENCES, WAS_STOPPED, WHILE_WORKING, WHY, bytesIn, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { CARRYING_ON, FORGETS, IMAGE_GONE, IMAGE_WITHHELD, MAX_CONVERSATION_BYTES, MAX_STEPS, MAX_TOKENS, NOT_READ, NO_ROOM, READ_REFERENCE, REFERENCES, WAS_STOPPED, WHILE_WORKING, WHY, bytesIn, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
 import { visualTokens } from '../../viewer/image.js'
 import { reply as say } from './build.js'
-import { openImage } from './images.js'
+import { openImage, whyNoImages } from './images.js'
 import { costSoFar } from './prototypes.js'
 import { count, whyNotAsk } from './spending.js'
 import { TOOLS, said } from './tools.js'
@@ -72,8 +73,10 @@ export async function answer(designer, id, mayGoOn, ports) {
       if (messages.length === 0) return
       const { history } = turn
       const { content, images } = await heard(messages, MAX_CONVERSATION_BYTES, id, ports)
-      if (bytesIn([...history.images, ...images]) > MAX_CONVERSATION_BYTES || !history.images.every(({ at }) => isKept(at, ports.now()))) turn.startAgain()
-      const earlier = history.resumed ? retold(before) : []
+      // One it hasn't had: a limit stopped it being asked, or it couldn't be.
+      const off = whyNoImages(ports) !== undefined
+      if (bytesIn([...history.images, ...images]) > MAX_CONVERSATION_BYTES || !history.images.every(({ at }) => isKept(at, ports.now())) || (off && history.unsent > 0)) turn.startAgain()
+      const earlier = history.resumed ? retold(before, off ? IMAGE_WITHHELD : IMAGE_GONE) : []
       history.resumed = false
       history.messages.push(...earlier, { role: 'user', content: earlier.length > 0 ? [text(CARRYING_ON), ...content] : content })
       addTo(history, images)
@@ -108,6 +111,7 @@ export async function answer(designer, id, mayGoOn, ports) {
  * Returns `{ content, images }`, the blocks, and what's kept of the images
  * there were. Each is read from the bucket, and checked, only now. One that's
  * gone, or that there's no `room` for, in bytes, is said to be, in its place.
+ * So is every one, if images are off by the time they've all been read.
  */
 async function heard(messages, room, id, ports, before = '') {
   const content = []
@@ -129,6 +133,7 @@ async function heard(messages, room, id, ports, before = '') {
     }
     content.push(text(`${before}${words}`))
   }
+  if (images.length > 0 && whyNoImages(ports)) return { content: content.map(block => block.type === 'image' ? text(IMAGE_WITHHELD) : block), images: [] }
   return { content, images }
 }
 
