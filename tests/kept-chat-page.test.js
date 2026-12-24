@@ -46,7 +46,7 @@ const say = (page, text) => page.evaluate(`(() => {
 /** Runs `run` with a server and a store of its own, and a browser signed in as `email`. */
 async function using(launch, email, run) {
   const store = testStore()
-  const start = port => startServer({ STORE: store, PORT: port, ADMINS: ADMIN, ...agentSettings(model, ADA), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  const start = port => startServer({ STORE: store, PORT: port, ADMINS: ADMIN, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   let running = await start('0')
   const { page, close } = await launch()
   try {

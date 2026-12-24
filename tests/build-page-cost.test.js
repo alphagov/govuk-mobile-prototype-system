@@ -15,21 +15,33 @@ import { MODEL, agentSettings, says, startModel, using } from './helpers/model.j
 import { startPrototype } from './helpers/prototypes.js'
 import { askForLink, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
-// $0.22 in, $0.55 written to the cache, $0.11 read from it, $0.66 out: $1.54.
-const EACH_KIND = { input_tokens: 100_000, cache_creation_input_tokens: 200_000, cache_read_input_tokens: 1_000_000, output_tokens: 60_000 }
-// $1.10, and nothing else.
-const OUTPUT_ONLY = { output_tokens: 100_000 }
+// $0.11 in, $0.055 written to the cache, $0.011 read from it, $0.044 out: $0.22.
+const EACH_KIND = { input_tokens: 50_000, cache_creation_input_tokens: 20_000, cache_read_input_tokens: 100_000, output_tokens: 4_000 }
+// $0.11, and nothing else: small, as every test here is one designer's day.
+const OUTPUT_ONLY = { output_tokens: 10_000 }
 
 const store = testStore()
 const ada = { email: 'ada@dsit.gov.uk' }
 const bob = { email: 'bob@dsit.gov.uk' }
 const admin = { email: 'admin@dsit.gov.uk' }
-// Not on the list of those who have the agent, as the admin isn't.
 const cat = { email: 'cat@dsit.gov.uk' }
 let model
 let running
 
-const start = port => startServer({ STORE: store, PORT: port, ADMINS: admin.email, ...agentSettings(model, `${ada.email},${bob.email}`), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+const start = (port, more = {}) => startServer({ STORE: store, PORT: port, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
+
+/** Runs `run` with a server on the same store that has no model, in place of the usual one. */
+async function withoutModel(run) {
+  const usual = running
+  running = await start('0', { AGENT_MODEL: '' })
+  try {
+    await run()
+  } finally {
+    running.stop()
+    await running.exited
+    running = usual
+  }
+}
 
 before(async () => {
   model = await startModel()
@@ -132,21 +144,21 @@ test('each page open is sent the total as it opens, and after each step of Claud
     first()
     // It's working still: the model hasn't answered again.
     await eventually(() => pages.every(page => page.costs().length === 2), 'the total after a step')
-    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $1.54']))
+    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $0.22']))
     assert.ok(!pages[0].heard('Done'))
-    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$1.54', '$1.54'])
+    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$0.22', '$0.22'])
 
     second()
     await eventually(() => pages.every(page => page.heard('Done')), 'the reply')
-    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $1.54', 'Estimated cost: $2.64']))
-    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$2.64', '$2.64'])
+    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $0.22', 'Estimated cost: $0.33']))
+    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$0.33', '$0.33'])
     // Only the words: nothing else of what's used.
-    assert.deepEqual(pages[0].costs().at(-1), { text: 'Estimated cost: $2.64' })
+    assert.deepEqual(pages[0].costs().at(-1), { text: 'Estimated cost: $0.33' })
 
     // A stream opened again starts with the total as it is now.
     const again = await watch(id, ada)
     pages.push(again)
-    assert.deepEqual(again.costs(), [{ text: 'Estimated cost: $2.64' }])
+    assert.deepEqual(again.costs(), [{ text: 'Estimated cost: $0.33' }])
   } finally {
     pages.forEach(page => page.close())
   }
@@ -160,7 +172,7 @@ test('it\'s the prototype\'s whole total, not this conversation\'s, and no other
     model.answer = () => ({ ...says('Done'), usage: OUTPUT_ONLY })
     await say(id, ada)
     await eventually(() => page.heard('Done'), 'the reply')
-    assert.deepEqual(page.costs().map(({ text }) => text), ['Estimated cost: $3.30', 'Estimated cost: $4.40'])
+    assert.deepEqual(page.costs().map(({ text }) => text), ['Estimated cost: $3.30', 'Estimated cost: $3.41'])
     assert.deepEqual(others.costs().map(({ text }) => text), ['No cost recorded yet'])
   } finally {
     page.close()
@@ -180,8 +192,8 @@ test('an answer that comes after the designer presses Stop is in the total', asy
     assert.equal(page.costs().length, 1)
     release()
     await eventually(() => page.costs().length === 2, 'the total after Stop')
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.10' })
-    assert.equal(await listed(id, ada), '$1.10')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $0.11' })
+    assert.equal(await listed(id, ada), '$0.11')
   } finally {
     page.close()
   }
@@ -201,50 +213,55 @@ test('clearing the chat leaves the total as it was, and an answer that comes aft
     const later = await watch(id, ada)
     later.close()
     assert.ok(!later.events.some(([event]) => event === 'message'))
-    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.54' }])
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.54' })
-    assert.equal(await listed(id, ada), '$1.54')
+    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $0.22' }])
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $0.22' })
+    assert.equal(await listed(id, ada), '$0.22')
 
     second()
-    await eventually(() => page.costs().at(-1).text !== 'Estimated cost: $1.54', 'the total changing')
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $2.64' })
+    await eventually(() => page.costs().at(-1).text !== 'Estimated cost: $0.22', 'the total changing')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $0.33' })
     assert.ok(!page.heard('Too late'))
   } finally {
     page.close()
   }
 })
 
-test('if a count can\'t be stored, it says some is missing, on pages opened later too, and never the total as if it were right', async () => {
+test('while a count can\'t be stored, it says some is missing, on pages opened later too, and once it can, none is', async () => {
   const id = fresh(ada)
   const page = await watch(id, ada)
   const writing = new DatabaseSync(storePath(store))
+  const answers = async (words, before = () => {}) => {
+    model.answer = () => { before(); return { ...says(words), usage: OUTPUT_ONLY } }
+    await say(id, ada)
+    await eventually(() => page.heard(words), words)
+  }
   /** Claude answers, while something else is writing to the store. */
-  const loseOne = async words => {
-    model.answer = () => { writing.exec('BEGIN IMMEDIATE'); return { ...says(words), usage: OUTPUT_ONLY } }
+  const unstored = async words => {
     try {
-      await say(id, ada)
-      await eventually(() => page.heard(words), words)
+      await answers(words, () => writing.exec('BEGIN IMMEDIATE'))
     } finally {
       writing.exec('ROLLBACK')
     }
   }
   try {
-    await loseOne('One')
+    await unstored('One')
     assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: not known' })
-    model.answer = () => ({ ...says('Two'), usage: OUTPUT_ONLY })
-    await say(id, ada)
-    await eventually(() => page.heard('Two'), 'the next answer')
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.10, with some missing' })
+    await answers('Two')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $0.22' })
+    await unstored('Three')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $0.22, with some missing' })
     const later = await watch(id, admin)
     later.close()
-    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.10, with some missing' }])
+    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $0.22, with some missing' }])
+    await answers('Four')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $0.44' })
   } finally {
     writing.close()
     page.close()
   }
 })
 
-test('a designer without the agent is sent nothing of it, nor is an admin on their page, but for a prototype it\'s been used on', async () => {
+test('without a model, a designer is sent nothing of what it cost, nor is an admin on their page, but for a prototype it\'s been used on', () => withoutModel(async () => {
   const [id, used] = [fresh(cat), fresh(cat)]
   usedBefore(used, 300_000)
   for (const who of [cat, admin]) {
@@ -257,7 +274,7 @@ test('a designer without the agent is sent nothing of it, nor is an admin on the
     assert.doesNotMatch(JSON.stringify(without.events), /cost|Claude|\$/i)
     assert.deepEqual(withIt.costs(), [{ text: 'Estimated cost: $3.30' }], who.email)
   }
-})
+}))
 
 test('someone else can\'t hear what it cost', async () => {
   const id = fresh(ada)
@@ -305,7 +322,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__working')?.textContent`), 'Claude is working')
       assert.deepEqual(await place(page), was)
       second()
-      await until(page, costIs('Estimated cost: $1.54'), 'the total at the end')
+      await until(page, costIs('Estimated cost: $0.22'), 'the total at the end')
       await until(page, `!document.querySelector('.viewer-build__working')`, 'Claude finishing')
       assert.deepEqual(await place(page), was)
 
@@ -321,7 +338,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.equal((await post(`/build/${id}/clear`, ada)).status, 200)
       await until(page, `!document.querySelector('.viewer-build__messages').textContent.includes('Done')`, 'the chat being cleared')
       await page.settle()
-      assert.equal(await page.evaluate(costIs('Estimated cost: $1.54')), true)
+      assert.equal(await page.evaluate(costIs('Estimated cost: $0.22')), true)
       assert.equal(await page.evaluate(`${COST}.checkVisibility()`), true)
       assert.deepEqual(await place(page), was)
 
@@ -329,9 +346,9 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       const { port } = new URL(running.base)
       running.stop()
       await running.exited
-      usedBefore(id, 100_000)
+      usedBefore(id, 10_000)
       running = await start(port)
-      await until(page, costIs('Estimated cost: $2.64'), 'the total once the stream is back')
+      await until(page, costIs('Estimated cost: $0.33'), 'the total once the stream is back')
       assert.equal(await page.evaluate('window.stillHere'), true)
     } finally {
       await close()
@@ -339,7 +356,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
   })
 }
 
-test('in Chrome, a designer without the agent sees no cost', needs('Chrome', CHROME), async () => {
+test('in Chrome, without a model, a designer sees no cost', needs('Chrome', CHROME), () => withoutModel(async () => {
   const { page, close } = await chrome()
   try {
     await open(page, cat.email, fresh(cat))
@@ -349,4 +366,4 @@ test('in Chrome, a designer without the agent sees no cost', needs('Chrome', CHR
   } finally {
     await close()
   }
-})
+}))

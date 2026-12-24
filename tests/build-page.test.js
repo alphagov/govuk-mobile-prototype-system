@@ -88,6 +88,12 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // No agent has asked for anything yet: it's not connected.
       await until(page, `document.querySelector('.viewer-build__status').dataset.agent === 'not-connected'`, 'the panel saying the agent isn\'t connected')
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status').textContent`), 'Your agent is not connected')
+      // This server has no model for Claude, so it says so, and what to do
+      // instead, rather than leave the designer waiting for an answer.
+      const noClaude = `document.querySelector('.viewer-build__no-claude')`
+      assert.equal(await page.evaluate(`${noClaude}.checkVisibility()`), true)
+      assert.equal(await page.evaluate(`${noClaude}.textContent`), 'Claude is not set up on this site, so nothing will answer you here until you connect an agent of your own: make a link for it (opens in new tab), and tell it this prototype’s title.')
+      assert.equal(await page.evaluate(`${noClaude}.querySelector('a').getAttribute('href')`), '/account/agents')
 
       // The panel is mostly the conversation: the title and what the agent
       // is doing above it, and the box to write in below.
@@ -164,6 +170,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         document.querySelector('.viewer-build__status').dataset.agent,
         document.querySelector('.viewer-build__light').getAttribute('aria-hidden'),
       ]`), ['Your agent is working', 'true', 'Your agent is connected', 'connected', 'true'])
+      assert.equal(await page.evaluate(`${noClaude} === null`), true, 'it says nothing will answer, with an agent connected')
       assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
       await until(page, `!document.querySelector('.viewer-build__working')`, 'the agent working going when it replies')
       assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
@@ -258,7 +265,8 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         getComputedStyle(document.querySelector('.viewer-build__watching')).display,
         document.querySelector('.viewer-build__back').textContent,
         document.querySelector('.viewer-build__back').getAttribute('href'),
-      ]`), ['none', 'The designer and their agent', 'Their agent', 'block', 'All prototypes', '/account/all-prototypes/'])
+        document.querySelector('.viewer-build__no-claude') !== null,
+      ]`), ['none', 'The designer and their agent', 'Their agent', 'block', 'All prototypes', '/account/all-prototypes/', false])
     } finally {
       await close()
     }

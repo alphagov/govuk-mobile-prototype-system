@@ -110,6 +110,8 @@ export function bedrock({ model, credentials, url = ADDRESS, timeout = TIMEOUT }
     if (!response.ok) return refused(response, answer)
     if (!Array.isArray(answer?.content) || typeof answer.stop_reason !== 'string') return { failed: 'unavailable', detail: 'an answer that isn\'t a message' }
     const { content, stop_reason, usage } = answer
+    // Not used, as it couldn't be counted towards what it costs.
+    if (!Number.isFinite(usage?.input_tokens) || !Number.isFinite(usage.output_tokens)) return { failed: 'unavailable', detail: 'an answer that doesn\'t say what it used' }
     return { content, stop_reason, usage }
   }
 }

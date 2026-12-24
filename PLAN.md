@@ -222,8 +222,9 @@ Each step is one pull request, reviewed before the next.
     runs each change as it's made. A prototype is started only in the
     designer's account.
 11. An agent built in to the Build page: Claude, on Amazon Bedrock, in
-    London, for the few designers on a list. Built, switched on, and
-    answering, as David reported on 23 December 2026. What it costs is
+    London. Built, and every designer's since David decided so on 24 December
+    2026, with limits on what it may cost: $5 a day for each designer, and
+    $500 a month for everyone. What it costs is
     estimated in a designer's list of their prototypes, on the Build page as
     it works, and for admins.
 

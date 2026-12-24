@@ -2,27 +2,44 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
-import { INTRODUCTION, MAX_RETOLD, REFERENCES, WHY, counts, dayOf, hasAgent, introductionFor, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { INTRODUCTION, MAX_DOLLARS_A_DAY, MAX_DOLLARS_A_MONTH, MAX_RETOLD, REFERENCES, WHY, counts, dayOf, introductionFor, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
 import { KEPT, MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
-
-test('only a prototype whose designer is on the list has it, and with no list, none does', () => {
-  const ada = { email: 'ada@dsit.gov.uk' }
-  assert.equal(hasAgent(ada, ['bob@dsit.gov.uk', 'ada@dsit.gov.uk']), true)
-  // An address is matched whole, and a list that names no one gives it to no one.
-  for (const emails of [[], ['nobody'], ['da@dsit.gov.uk'], ['ada@dsit.gov.uk.example'], ['dsit.gov.uk']]) assert.equal(hasAgent(ada, emails), false)
-  assert.equal(hasAgent(undefined, ['ada@dsit.gov.uk']), false)
-})
 
 test('what a request used is added up, and logged as numbers alone', () => {
   const used = counts({ input_tokens: 1_000_000, cache_creation_input_tokens: 2_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 4_000_000 })
   assert.equal(tokensIn(used), 10_000_000)
-  assert.equal(usageLine(used, 12, 34), 'Built-in agent: 1000000 tokens in, 2000000 written to the cache, 3000000 read from it, 4000000 out. 12 tokens in this conversation, 34 today')
-  // If it couldn't be counted.
-  assert.match(usageLine(used, 12, undefined), / 12 tokens in this conversation$/)
+  assert.equal(usageLine(used, 12), 'Built-in agent: 1000000 tokens in, 2000000 written to the cache, 3000000 read from it, 4000000 out. 12 tokens in this conversation')
   // An answer that doesn't say.
   assert.equal(tokensIn(counts(undefined)), 0)
   assert.equal(tokensIn(counts({ input_tokens: 'lots', output_tokens: 5 })), 5)
+})
+
+test('the model is asked until a limit on what it costs is reached, exactly or past it', () => {
+  const model = 'anthropic.claude-sonnet-5-5'
+  const cost = (dollars, unpriced = 0) => ({ dollars, priced: 1, unpriced })
+  assert.deepEqual([MAX_DOLLARS_A_DAY, MAX_DOLLARS_A_MONTH], [5, 500])
+  for (const [today, month, why] of [
+    [cost(0), cost(0), undefined],
+    [cost(4.99), cost(499.99), undefined],
+    [cost(5), cost(5), 'today'],
+    [cost(0), cost(500), 'month'],
+    [cost(5), cost(500), 'month'],
+    [cost(0), cost(0, 1), 'noPrice'],
+  ]) {
+    assert.equal(limitReached(model, today, month), why)
+    assert.ok(why === undefined || Object.hasOwn(WHY, why), why)
+  }
+  // Known before the first request, not after it.
+  assert.equal(limitReached('anthropic.claude-not-real', cost(0), cost(0)), 'noPrice')
+})
+
+test('an admin is warned from 80% of the month\'s limit', () => {
+  assert.equal(monthWarning({ dollars: 399.99, unpriced: 0 }), undefined)
+  assert.match(monthWarning({ dollars: 400, unpriced: 0 }), /80%/)
+  assert.match(monthWarning({ dollars: 499.99, unpriced: 0 }), /80%/)
+  assert.match(monthWarning({ dollars: 500, unpriced: 0 }), /has stopped for everyone/)
+  assert.match(monthWarning({ dollars: 0, unpriced: 1 }), /no price/)
 })
 
 test('a day is by UTC', () => {

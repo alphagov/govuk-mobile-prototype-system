@@ -40,8 +40,9 @@
  * the same conversation. They can always send one. Until an agent reads
  * it, it says it's not read yet; then that it's been read.
  *
- * A designer can have an agent built in to this page: Claude. Then the panel
- * names it, so it's plain who gets what they type, unless an agent of
+ * An agent, Claude, is built in to this page, unless the server has no model
+ * for it, when the panel says so, and what to do instead. The panel names it,
+ * so it's plain who gets what they type, unless an agent of
  * theirs is connected, which is who answers instead: `answers`, in the
  * `agent` event, says which. While Claude works, a button stops it. Where
  * nothing's been said yet, the server sends what Claude says first,
@@ -189,15 +190,21 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
   const toClaude = make('p', 'govuk-body-s viewer-build__to-claude', 'Your messages and this prototype are sent to Claude, on Amazon Bedrock, in London.')
   toClaude.hidden = true
-  // The one place it says how to use an agent of their own instead.
-  const ownAgent = make('p', 'govuk-body-s viewer-build__own-agent', 'To use an agent of your own instead, ')
-  const agentLinks = make('a', 'govuk-link', 'make a link for it')
-  agentLinks.href = '/account/agents'
-  agentLinks.target = '_blank'
-  agentLinks.rel = 'noopener noreferrer'
-  agentLinks.append(' (opens in new tab)')
-  ownAgent.append(agentLinks, ', and tell it this prototype’s title.')
+  /** How to use an agent of their own, after `before`. */
+  const toOwnAgent = (tag, className, before) => {
+    const how = make(tag, className, before)
+    const agentLinks = make('a', 'govuk-link', 'make a link for it')
+    agentLinks.href = '/account/agents'
+    agentLinks.target = '_blank'
+    agentLinks.rel = 'noopener noreferrer'
+    agentLinks.append(' (opens in new tab)')
+    how.append(agentLinks, ', and tell it this prototype’s title.')
+    return how
+  }
+  const ownAgent = toOwnAgent('p', 'govuk-body-s viewer-build__own-agent', 'To use an agent of your own instead, ')
   ownAgent.hidden = true
+  // First in the conversation, while nothing will answer there.
+  const noClaude = toOwnAgent('li', 'viewer-build__notice viewer-build__no-claude', 'Claude is not set up on this site, so nothing will answer you here until you connect an agent of your own: ')
   // For the designer alone, as only they can clear it.
   const chat = make('div', 'viewer-build__chat')
   const clear = make('button', 'govuk-button govuk-button--secondary viewer-build__clear', 'Clear this chat')
@@ -541,7 +548,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
      */
     cleared({ upTo }) {
       if (said.size > 0 && Math.min(...said) > upTo) return
-      log.replaceChildren(...(working.isConnected ? [working] : []))
+      log.replaceChildren(...[noClaude, working].filter(({ isConnected }) => isConnected))
       said.clear()
       theirs.clear()
       introduction = undefined
@@ -562,6 +569,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       introduce()
       stop.hidden = !(claude && busy) || form.hidden
       const on = now || busy || claude
+      if (answers !== undefined || on || form.hidden) noClaude.remove()
+      else if (!noClaude.isConnected) log.prepend(noClaude)
       status.dataset.agent = on ? 'connected' : 'not-connected'
       connected.textContent = on ? `${answering} is connected` : `${answering} is not connected`
       doing.textContent = `${answering} is working`

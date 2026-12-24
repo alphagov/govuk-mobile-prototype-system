@@ -117,7 +117,7 @@ export function say(designer, id, asked, ports) {
  * The designer clears the conversation on their prototype `id`'s Build page:
  * what's been said is deleted, for good, the agent built in to the page
  * stops, and forgets it, and every page open on it is told. What it's cost,
- * and the day's limit, stay as they are. Returns `{ cleared: true }`, or
+ * and the limits on that, stay as they are. Returns `{ cleared: true }`, or
  * `{ notFound }`, as `say` does. Throws, having done nothing, if it can't.
  */
 export function clearChat(designer, id, { store, watching, conversations }) {

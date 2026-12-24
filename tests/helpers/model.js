@@ -18,9 +18,9 @@ const ID = 'not-a-real-id'
 const CREDENTIALS_PATH = '/v2/credentials/for-tests-only'
 export const MODEL = 'anthropic.claude-sonnet-5-5'
 
-/** The settings that have the server ask this fake, `model`, for these designers. */
-export const agentSettings = (model, designers) => ({
-  AGENT_MODEL: MODEL, AGENT_DESIGNERS: designers, AGENT_TEST_URL: model.url, AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: CREDENTIALS_PATH,
+/** The settings that have the server ask this fake, `model`. */
+export const agentSettings = model => ({
+  AGENT_MODEL: MODEL, AGENT_TEST_URL: model.url, AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: CREDENTIALS_PATH,
 })
 
 /** An answer that's text: the agent's reply. */
@@ -74,7 +74,9 @@ export async function startModel() {
     asked.answered = answer.content
     if (answer.raw !== undefined) return send(200, answer.raw)
     if (answer.status) return send(answer.status, { message: `Quoting: ${JSON.stringify(body.messages.at(-1))}` }, { 'x-amzn-errortype': answer.error, ...answer.headers })
-    send(200, { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', usage: usageOf(body, before.at(-1)?.body), ...answer })
+    // It always says how many tokens went in and out, unless a test has it say nothing, with null.
+    const usage = answer.usage === undefined ? usageOf(body, before.at(-1)?.body) : answer.usage && { input_tokens: 0, output_tokens: 0, ...answer.usage }
+    send(200, { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', ...answer, usage })
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')

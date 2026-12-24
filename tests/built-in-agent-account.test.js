@@ -1,8 +1,8 @@
-// Starting a prototype, for a designer who has the agent built in to the
-// Build page: straight to that page, with no token made, as they need no
-// agent of their own. They can still use one, with a link that names no
-// prototype. For everyone else, starting one is as it was. Against the
-// server as it's really run, with a fake of Amazon Bedrock.
+// Starting a prototype goes straight to its Build page, where Claude is
+// built in, with no token made, as the designer needs no agent of their own.
+// They can still use one, with a link that names no prototype. Without a
+// model, starting one is as it was before. Against the server as it's really
+// run, with a fake of Amazon Bedrock.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -16,12 +16,11 @@ const FOR_AN_AGENT = 'We will save it as yours, and give you a link for your age
 let model
 let running
 const ada = { email: 'ada@dsit.gov.uk' }
-// Not on the list of those who have it.
 const cat = { email: 'cat@dsit.gov.uk' }
 
 before(async () => {
   model = await startModel()
-  running = await startServer({ STORE: store, ...agentSettings(model, ada.email), ...NO_NOTIFY })
+  running = await startServer({ STORE: store, ...agentSettings(model), ...NO_NOTIFY })
   for (const who of [ada, cat]) who.cookie = await signIn(running, who.email)
 })
 
@@ -46,7 +45,7 @@ function tokensOf({ email }) {
   }
 }
 
-test('a designer who has it starts one, and goes straight to its Build page, with no token made', async () => {
+test('a designer starts one, and goes straight to its Build page, with no token made', async () => {
   const form = await (await get('/account/prototypes/new', ada)).text()
   assert.ok(form.includes('We will save it as yours, and open it with Claude, who will work on it with you.'), 'the form doesn\'t say what happens')
   assert.doesNotMatch(form, /link for your agent|your agent to work/)
@@ -67,25 +66,19 @@ test('a designer who has it starts one, and goes straight to its Build page, wit
   assert.doesNotMatch(await wrong.text(), /link for your agent/)
 })
 
-test('a designer who hasn\'t is given a link for their agent, as before, and hears nothing of Claude', async () => {
-  const form = await (await get('/account/prototypes/new', cat)).text()
-  assert.ok(form.includes(FOR_AN_AGENT))
-  const started = await start(cat)
-  assert.equal(started.status, 200)
-  const page = await started.text()
-  assert.match(page, /<h1 class="govuk-heading-l">Give your agent this link<\/h1>/)
-  assert.match(page, /\/agents\.md#token=[A-Za-z0-9_-]+&amp;prototype=p[a-z2-7]{20}/)
-  assert.match(page, /id="agent-waiting"/)
-  assert.equal(tokensOf(cat), 1)
-  for (const words of [form, page]) assert.doesNotMatch(words, /with Claude|Bedrock/)
-})
-
-test('without a model, being on the list changes nothing', async () => {
-  const without = await startServer({ STORE: store, ...agentSettings(model, ada.email), AGENT_MODEL: '', ...NO_NOTIFY })
+test('without a model, a designer is given a link for an agent of their own, and hears nothing of Claude', async () => {
+  const without = await startServer({ STORE: store, ...agentSettings(model), AGENT_MODEL: '', ...NO_NOTIFY })
   try {
-    const form = await fetch(`${without.base}/account/prototypes/new`, { headers: { Cookie: ada.cookie } })
-    assert.ok((await form.text()).includes(FOR_AN_AGENT))
-    assert.equal((await start(ada, undefined, without.base)).status, 200)
+    const form = await (await fetch(`${without.base}/account/prototypes/new`, { headers: { Cookie: cat.cookie } })).text()
+    assert.ok(form.includes(FOR_AN_AGENT))
+    const started = await start(cat, undefined, without.base)
+    assert.equal(started.status, 200)
+    const page = await started.text()
+    assert.match(page, /<h1 class="govuk-heading-l">Give your agent this link<\/h1>/)
+    assert.match(page, /\/agents\.md#token=[A-Za-z0-9_-]+&amp;prototype=p[a-z2-7]{20}/)
+    assert.match(page, /id="agent-waiting"/)
+    assert.equal(tokensOf(cat), 1)
+    for (const words of [form, page]) assert.doesNotMatch(words, /with Claude|Bedrock/)
   } finally {
     without.stop()
     await without.exited

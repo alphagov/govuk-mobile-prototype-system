@@ -6,7 +6,7 @@
 import { test, before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY } from '../src/domain/built-in-agent.js'
+import { MAX_STEPS, MAX_TOKENS, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY } from '../src/domain/built-in-agent.js'
 import { SECRET, TOKEN, agentSettings, says, startModel, using } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
 import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
@@ -33,14 +33,13 @@ let model
 let running
 const ada = { email: 'ada@dsit.gov.uk' }
 const bob = { email: 'bob@dsit.gov.uk' }
-// Not on the list of those who have it.
 const cat = { email: 'cat@dsit.gov.uk' }
 const admin = { email: 'admin@dsit.gov.uk' }
 
 before(async () => {
   model = await startModel()
   ada.token = (await runToken({ STORE: store }, ada.email)).token
-  running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model, ` Ada@dsit.gov.uk,${bob.email},${admin.email}`), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   for (const who of [ada, bob, cat, admin]) who.cookie = await signIn(running, who.email)
 })
 
@@ -487,22 +486,20 @@ test('it uses no more than its tokens on one prototype\'s conversation, and othe
   })
 }))
 
-test('someone who isn\'t on the list has a Build page with no such agent, even once an admin who is opens it', async () => {
-  const id = fresh(cat)
-  script(says(`Mine, ${SAID}`))
-  await onPage(async (_, page) => {
-    assert.equal((await say(id, `Anyone there, ${SAID}?`, cat)).status, 201)
-    assert.equal((await stop(id, cat)).status, 404)
-    await onPage(async (_, watching) => {
+test('everyone who can sign in has it, without being named anywhere, and an admin watching them does not talk to it', async () => {
+  // Signed in for the first time, as any designer once is.
+  const dee = { email: 'dee@dsit.gov.uk' }
+  dee.cookie = await signIn(running, dee.email)
+  for (const who of [cat, dee]) {
+    script(says(`Here, ${SAID}`))
+    await onPage((id, page) => onPage(async (_, watching) => {
       assert.equal((await say(id, `Hello, ${SAID}`, admin)).status, 404)
-      await page.until(() => page.agent() && watching.agent(), 'the pages knowing')
-      // Just what the page is told without the agent: nothing says there's one.
-      for (const each of [page, watching]) assert.deepEqual(each.agent(), { listening: false, working: false, delivered: 0 })
-    }, id, admin)
-    await new Promise(resolve => setTimeout(resolve, 200))
-    assert.equal(model.requests.length, 0)
-    assert.deepEqual(page.replies(), [])
-  }, id, cat)
+      assert.equal((await say(id, `Anyone there, ${SAID}?`, who)).status, 201)
+      assert.equal(await page.reply(), `Here, ${SAID}`)
+      for (const each of [page, watching]) assert.equal(each.agent().answers, 'built-in')
+      assert.deepEqual(await (await stop(id, who)).json(), { stopped: false })
+    }, id, admin), fresh(who), who)
+  }
 })
 
 test('a reply longer than a message may be comes in several', () => onPage(async (id, page) => {
@@ -514,27 +511,10 @@ test('a reply longer than a message may be comes in several', () => onPage(async
   assert.equal(page.replies().join(' '), long)
 }))
 
-// After everything above but the log, as nobody can use it after this.
-test('it uses no more than its tokens in a day, for everyone, and says so', () => onPage(async (id, page) => {
-  // On conversations of their own, as each may use only so many.
-  for (let used = 0; used < MAX_TOKENS_A_DAY; used += MAX_TOKENS) {
-    script({ ...says(`Here, ${SAID}`), usage: { input_tokens: MAX_TOKENS } })
-    await onPage(async (another, anothersPage) => {
-      await say(another, `Go, ${SAID}`)
-      const told = await anothersPage.reply()
-      assert.ok([`Here, ${SAID}`, WHY.today].includes(told), told)
-    })
-  }
-  const before = model.requests.length
-  await say(id, `Go, ${SAID}`)
-  assert.equal(await page.reply(), WHY.today)
-  assert.equal(model.requests.length, before)
-}))
-
 // Last, so it sees what everything above logged.
 test('it logs what it used, and never its credentials, or what was said', async () => {
   const lines = running.output().split('\n').filter(line => line.toLowerCase().includes('built-in agent'))
-  const used = lines.filter(line => /^Built-in agent: \d+ tokens in, \d+ written to the cache, \d+ read from it, \d+ out\. \d+ tokens in this conversation, \d+ today$/.test(line))
+  const used = lines.filter(line => /^Built-in agent: \d+ tokens in, \d+ written to the cache, \d+ read from it, \d+ out\. \d+ tokens in this conversation$/.test(line))
   const waiting = lines.filter(line => line === 'The built-in agent was stopped while it waited for the model, whose answer is counted if it comes')
   const errors = lines.filter(line => /^The built-in agent couldn't ask the model: ([\w -]+|an answer that isn't a message)$/.test(line))
   assert.ok(used.length > 50)

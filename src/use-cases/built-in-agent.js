@@ -18,10 +18,8 @@
  *   model's side of each conversation, which is only in memory
  * - `system`: what the model is told first, the same every time
  * - `references`: the skill's references, by name
- * - `store`: where what it's used is kept, so it outlasts the server
- * - `model`: the model's name, which that's kept by
- * - `uncounted`: the prototypes with tokens the store couldn't keep the
- *   count of, a set, in memory
+ * - `store`, `model`, `uncounted` and `underWay`: what counting what it costs
+ *   needs, and holding it to its limits (spending.js)
  * - `watching`: the Build pages open on each prototype, told what it's cost
  * - `now()`: the time, as an ISO 8601 string
  * - `log` and `logError`: given only numbers, and the names of errors,
@@ -35,8 +33,9 @@
 import { MAX_MESSAGE } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
 import { pieces } from '../domain/reply.js'
-import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, MAX_TOKENS_A_DAY, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, dayOf, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
 import { costSoFar } from './prototypes.js'
+import { count, whyNotAsk } from './spending.js'
 import { TOOLS, said } from './tools.js'
 
 const OWN_TOOLS = TOOLS.filter(({ name }) => TOOL_NAMES.includes(name))
@@ -102,11 +101,11 @@ export async function answer(designer, id, mayGoOn, ports) {
  * Says it stopped, on each prototype it was part-way through its work on
  * when the server last stopped, so no one is left waiting for an answer. It
  * doesn't go on by itself, as that costs money: the designer asks it to.
- * `agentOn(id)` is whether it's still there.
+ * `hasBuiltIn` is whether it's still there.
  */
-export function sayInterrupted(agentOn, { conversations, now }) {
+export function sayInterrupted({ conversations, now, hasBuiltIn }) {
   for (const id of conversations.interrupted()) {
-    if (agentOn(id)) conversations.add(id, { from: 'agent', text: WHY.restarted, at: now() })
+    if (hasBuiltIn) conversations.add(id, { from: 'agent', text: WHY.restarted, at: now() })
   }
 }
 
@@ -120,18 +119,20 @@ export function stopAnswering(designer, id, { store, conversations }) {
 
 /** Takes steps until the model replies, `{ reply }`, or something stops it, `{ why }`, a name in WHY. */
 async function work({ history, signal }, designer, id, mayGoOn, ports) {
-  const { system, store, now, log } = ports
+  const { system, log } = ports
   const stopped = () => signal.aborted ? 'asked' : mayGoOn() ? undefined : 'signedOut'
   const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({ failed: 'asked' }), { once: true }))
   for (let step = 0; step < MAX_STEPS; step++) {
     if (stopped()) return { why: stopped() }
+    // Before the conversation's own limit, as clearing the chat wouldn't help.
+    const why = whyNotAsk(designer, ports)
+    if (why !== undefined) return { why }
     if (history.tokens >= MAX_TOKENS) return { why: 'tokens' }
-    if (store.tokensOn(dayOf(now())) >= MAX_TOKENS_A_DAY) return { why: 'today' }
 
     // Told to stop, it stops at once, and the answer is still counted when
     // it comes.
     const request = { system, tools: TOOL_DEFINITIONS, messages: history.messages }
-    const { content, stop_reason, failed } = await Promise.race([ask(request, history, signal, id, ports), aborted])
+    const { content, stop_reason, failed } = await Promise.race([ask(request, history, signal, designer, id, ports), aborted])
     if (failed === 'asked') log('The built-in agent was stopped while it waited for the model, whose answer is counted if it comes')
     if (failed) return { why: failed }
     // Stopped while it was thinking: what it answered isn't used.
@@ -164,35 +165,27 @@ async function work({ history, signal }, designer, id, mayGoOn, ports) {
 }
 
 /** Asks the model, about the prototype `id`, and counts what its answer used as it comes: it's paid for, whatever's done with it. */
-async function ask(request, history, signal, id, ports) {
+async function ask(request, history, signal, designer, id, ports) {
+  const asked = { designer: designer.id }
+  ports.underWay.add(asked)
   const answer = await ports.askModel(request, signal)
-  if (!answer.failed) count(counts(answer.usage), history, id, ports)
+  ports.underWay.delete(asked)
+  if (!answer.failed) used(counts(answer.usage), history, id, ports)
   else if (answer.detail) ports.logError(`The built-in agent couldn't ask the model: ${answer.detail}`)
   return answer
 }
 
 /**
  * Counts the tokens an answer used: towards its conversation's limit, in
- * memory; and in the store, towards what the prototype has cost and the
- * day's limit. If the store can't keep them, the designer still gets the
- * answer, the log says so, the line after it saying how many, and so do the
- * Build pages open on it, which are told what it's cost so far either way.
+ * memory; and in the store, towards what the prototype has cost, and the
+ * limits on that. If the store can't keep them, the designer still gets the
+ * answer. The Build pages open on it are told what it's cost so far.
  */
-function count(used, history, prototype, ports) {
-  const { store, watching, uncounted, model, now, log, logError } = ports
-  history.tokens += tokensIn(used)
-  const day = dayOf(now())
-  let today
-  try {
-    store.addUsage({ prototype, day, model, ...used })
-    today = store.tokensOn(day)
-  } catch (error) {
-    uncounted.add(prototype)
-    // SQLite's own words for the kind of error, such as "database is locked".
-    logError(`The built-in agent couldn't keep the count of these tokens, so they're missing from costs and the daily limit: ${error.errstr ?? error.name}`)
-  }
-  log(usageLine(used, history.tokens, today))
-  watching.tell(prototype, 'cost', costSoFar(prototype, ports))
+function used(tokens, history, prototype, ports) {
+  history.tokens += tokensIn(tokens)
+  count(prototype, tokens, ports)
+  ports.log(usageLine(tokens, history.tokens))
+  ports.watching.tell(prototype, 'cost', costSoFar(prototype, ports))
 }
 
 /** Uses a tool on the prototype `id`, with what the model asked, `input`. Returns `{ text, isError }`. */

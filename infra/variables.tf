@@ -72,13 +72,7 @@ variable "notify_api_key_parameter" {
 }
 
 variable "built_in_agent" {
-  description = "Whether the designers listed in Parameter Store, at agent_designers_parameter, have an agent built in to the Build page: Claude, on Amazon Bedrock. Switch it on only once bootstrap/ has been applied and the parameter is there, as the server can't start without it: see AGENTS.md."
+  description = "Whether every designer has an agent built in to the Build page: Claude, on Amazon Bedrock. Switch it on only once bootstrap/ has been applied, as it allows the server's role to ask the model: see AGENTS.md."
   type        = bool
   default     = true
-}
-
-variable "agent_designers_parameter" {
-  description = "The name of the SecureString in SSM Parameter Store that holds the addresses of the designers who have the built-in agent, comma separated. It's made by hand, and Terraform never reads its value. bootstrap/ allows the server's roles to read this one parameter."
-  type        = string
-  default     = "/govuk-mobile-prototype-system/agent-designers"
 }

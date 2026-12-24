@@ -39,8 +39,7 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
-# Used by ECS to pull the image, write logs, and read the Notify API key, and
-# who has the built-in agent.
+# Used by ECS to pull the image, write logs, and read the Notify API key.
 resource "aws_iam_role" "execution" {
   name                 = "${var.project_name}-execution"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -63,17 +62,14 @@ locals {
 }
 
 # The agent built in to the Build page, Claude on Amazon Bedrock, if it's
-# switched on, for the designers whose addresses are in Parameter Store.
-# They're given to the server as the Notify API key is, so they're never in
-# Terraform, its state, or this repository, which is public.
+# switched on, for every designer.
 #
 # With it switched off, nothing here changes the task, or either role.
 locals {
   # The model's own name, not an inference profile's, so Bedrock answers in
   # this Region or not at all. bootstrap/ allows only this one.
-  agent_model         = "anthropic.claude-sonnet-5-5"
-  agent_model_arn     = "arn:aws:bedrock:${var.region}::foundation-model/${local.agent_model}"
-  agent_designers_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${var.agent_designers_parameter}"
+  agent_model     = "anthropic.claude-sonnet-5-5"
+  agent_model_arn = "arn:aws:bedrock:${var.region}::foundation-model/${local.agent_model}"
 }
 
 data "aws_iam_policy_document" "execution" {
@@ -82,13 +78,13 @@ data "aws_iam_policy_document" "execution" {
     resources = [local.notify_api_key_arn]
   }
 
-  dynamic "statement" {
-    for_each = var.built_in_agent ? [local.agent_designers_arn] : []
-
-    content {
-      actions   = ["ssm:GetParameters"]
-      resources = [statement.value]
-    }
+  # The list of who had the built-in agent, while not everyone did. Nothing
+  # here uses it now. But if the first deploy without it fails, ECS goes back
+  # to the task before, which can't start unless it can read it. So this goes
+  # in the change after.
+  statement {
+    actions   = ["ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/agent-designers"]
   }
 }
 
@@ -198,12 +194,8 @@ resource "aws_ecs_task_definition" "app" {
     )
 
     # Until there's a template, there's no key to give it: signing in says
-    # it isn't available yet. ECS can't start the server if a parameter named
-    # here isn't there, so the agent's is named only with it switched on.
-    secrets = concat(
-      local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : [],
-      var.built_in_agent ? [{ name = "AGENT_DESIGNERS", valueFrom = local.agent_designers_arn }] : [],
-    )
+    # it isn't available yet.
+    secrets = local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : []
 
     mountPoints = [{
       sourceVolume  = "data"
