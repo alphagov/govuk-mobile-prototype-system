@@ -552,9 +552,9 @@ No one has yet checked in the log that the cache works.
   kept. It's told how many Build pages are open, so it knows whether anyone
   saw it.
 - **Its guidance is in `src/guidance/`**, read when the server starts, and
-  never published. `systemPrompt` sends `building.md`, about 10,600
-  characters, with every request, so keep it short: what's only sometimes
-  needed goes in a reference. It teaches the schema's language, as the pinned
+  never published. `building.md` is most of what `systemPrompt` sends with
+  every request, about 10,600 characters, so keep it short: what's only
+  sometimes needed goes in a reference. It teaches the schema's language, as the pinned
   release has it. `tests/guidance.test.js` checks every example in it with the
   pinned checker, so moving the pin to a release that changes the language
   fails until the guidance follows. `tests/guidance-journeys.test.js` runs its
