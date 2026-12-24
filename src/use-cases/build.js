@@ -7,6 +7,8 @@
  * - `store`: where prototypes and their versions are kept
  * - `watching`: the Build pages open on each prototype
  * - `conversations`: what the designer and Claude have said about each
+ * - `images`, `uploads` and `logError`: what images in the chat need
+ *   (images.js)
  * - `now()`: the time, as an ISO 8601 string
  * - `hasBuiltIn`: whether Claude is here, which it isn't without a model
  * - `uncounted`: what `costSoFar` needs (prototypes.js)
@@ -22,6 +24,7 @@ import { personFrom } from '../domain/people.js'
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
 import { draftOnShow, draftState } from './drafts.js'
+import { checkSent, deleteImages, imagesOf } from './images.js'
 import { costSoFar, mayOpenPrototype } from './prototypes.js'
 
 /**
@@ -29,18 +32,19 @@ import { costSoFar, mayOpenPrototype } from './prototypes.js'
  * end }`, is told of each version saved, each change to its draft or its
  * look, each thing shown, each message, the chat being cleared, and what
  * Claude is doing, until `stop()`. Returns `{ latest, draft, look,
- * clearedTo, messages, agent, talk, claude, introduction, stop }`: the
+ * clearedTo, messages, agent, talk, claude, images, introduction, stop }`: the
  * latest version's number and when it was saved, whether the draft is that
  * version and passes the checks, how rough it looks, the last message
  * cleared, by its id, or 0, what's been said since, what Claude is doing now,
  * `{ working, delivered }`, whether they may talk to it: an admin only
- * watches; whether it's here; and what it says first, to who may talk to it,
+ * watches; whether it's here; whether they may add images to what they say;
+ * and what it says first, to who may talk to it,
  * if it's here and nothing's been said, which it says again when the chat's
  * cleared: its introduction, or that it's off for them. And `cost`, what Claude has cost on it so far, if they're to be
  * told: the watcher is told of each change to that, too. Or `{ notFound }`.
  */
 export function watch(designer, id, watcher, ports) {
-  const { store, watching, conversations, hasBuiltIn, rootAdmin } = ports
+  const { store, watching, conversations, hasBuiltIn, rootAdmin, images } = ports
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
   const { version, savedAt } = store.latestVersion(id)
   const messages = conversations.messages(id)
@@ -66,6 +70,7 @@ export function watch(designer, id, watcher, ports) {
     agent: conversations.agent(id),
     talk,
     claude: hasBuiltIn,
+    images: talk && hasBuiltIn && images !== undefined,
     introduction: messages.length === 0 ? introduction() : undefined,
     stop: watching.add(id, { designer: designer.id, tell, end: watcher.end }),
   }
@@ -104,7 +109,10 @@ export function chooseLook(designer, id, asked, { store, watching }) {
 }
 
 /**
- * The designer says something to Claude, from the Build page. Returns
+ * The designer says something to Claude, from the Build page, with any images
+ * they've uploaded to go with it, which are checked first. That takes a
+ * moment, so `who()` finds the designer afresh, and is asked again after:
+ * they may have signed out. Returns
  * `{ sent: { id } }`, or `{ errors }`, or `{ tooMany }` or
  * `{ unavailable }`, a sentence saying so, or `{ notFound }`. An admin may
  * watch someone else's prototype, but not talk to Claude there: to them it's
@@ -112,28 +120,38 @@ export function chooseLook(designer, id, asked, { store, watching }) {
  * `{ unavailable }`. Throws, having said nothing, if it can't be kept, so the
  * page can say it wasn't sent.
  */
-export function say(designer, id, asked, { store, watching, conversations, now, hasBuiltIn }) {
-  if (!mayTalk(store.prototype(id), designer)) return { notFound: true }
+export async function say(who, id, asked, ports) {
+  const { store, watching, conversations, now, hasBuiltIn } = ports
+  const may = () => mayTalk(store.prototype(id), who())
+  if (!may()) return { notFound: true }
   if (!hasBuiltIn) return { unavailable: 'The agent is not set up on this site, so nothing would answer' }
   const read = readMessage(asked)
   if (read.errors) return read
-  const at = now()
-  if (tooMany(conversations.sent(id), at)) return { tooMany: SLOW_DOWN }
-  const message = conversations.add(id, { from: 'designer', text: read.text, at })
+  if (tooMany(conversations.sent(id), now())) return { tooMany: SLOW_DOWN }
+  if (read.images.length > 0) {
+    const checked = await checkSent(id, read.images, ports)
+    if (checked.errors || checked.unavailable) return checked
+    if (!may()) return { notFound: true }
+    if (tooMany(conversations.sent(id), now())) return { tooMany: SLOW_DOWN }
+  }
+  const message = conversations.add(id, { from: 'designer', text: read.text, images: read.images, at: now() })
   watching.tell(id, 'message', message)
   return { sent: { id: message.id } }
 }
 
 /**
  * The designer clears the conversation on their prototype `id`'s Build page:
- * what's been said is deleted, for good, Claude stops, and forgets it, and
- * every page open on it is told. What it's cost, and the limits on that, stay
- * as they are. Returns `{ cleared: true }`, or `{ notFound }`, as `say` does.
- * Throws, having done nothing, if it can't.
+ * what's been said is deleted, for good, and its images, Claude stops, and
+ * forgets it, and every page open on it is told. What it's cost, and the limits
+ * on that, stay as they are. Returns `{ cleared: true }`, or `{ notFound }`, as
+ * `say` does. Throws, having done nothing, if it can't.
  */
-export function clearChat(designer, id, { store, watching, conversations }) {
+export function clearChat(designer, id, ports) {
+  const { store, watching, conversations } = ports
   if (!mayTalk(store.prototype(id), designer)) return { notFound: true }
+  const images = imagesOf(id, ports)
   watching.tell(id, 'cleared', { upTo: conversations.clear(id) })
+  deleteImages(id, images, ports)
   return { cleared: true }
 }
 

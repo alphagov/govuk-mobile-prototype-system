@@ -19,6 +19,7 @@
  * - `store`, `rootAdmin`, `model`, `uncounted` and `underWay`: what counting
  *   what it costs needs, and holding it to its limits (spending.js)
  * - `watching`: the Build pages open on each prototype, told what it's cost
+ * - `images`: the bucket images are in, or undefined (images.js)
  * - and what the tools' use cases need (drafts.js and build.js)
  * - `now()`: the time, as an ISO 8601 string
  * - `log` and `logError`: given only numbers, and the names of errors,
@@ -27,13 +28,17 @@
  * The conversation is only ever added to. The API refuses one whose earlier
  * messages have changed, and the cache is only of use to one that hasn't.
  * Once the server has restarted, the model's side is gone, so it starts a new
- * one, from what was said.
+ * one, from what was said. So it does once there's no room for another image,
+ * or one has been kept as long as it may be.
  */
 import { MAX_MESSAGE } from '../domain/conversation.js'
+import { isKept } from '../domain/image.js'
 import { mayTalk } from '../domain/prototype.js'
 import { pieces } from '../domain/reply.js'
-import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, READ_REFERENCE, REFERENCES, WAS_STOPPED, WHILE_WORKING, WHY, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { CARRYING_ON, FORGETS, IMAGE_GONE, MAX_CONVERSATION_BYTES, MAX_STEPS, MAX_TOKENS, NOT_READ, NO_ROOM, READ_REFERENCE, REFERENCES, WAS_STOPPED, WHILE_WORKING, WHY, bytesIn, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { visualTokens } from '../../viewer/image.js'
 import { reply as say } from './build.js'
+import { openImage } from './images.js'
 import { costSoFar } from './prototypes.js'
 import { count, whyNotAsk } from './spending.js'
 import { TOOLS, said } from './tools.js'
@@ -62,12 +67,16 @@ export async function answer(designer, id, mayGoOn, ports) {
   try {
     for (;;) {
       // Before what it's now asked is read, and so counts as said.
-      const earlier = turn.history.resumed ? retold(conversations.earlier(id)) : []
+      const before = conversations.earlier(id)
       const messages = conversations.read(id)
       if (messages.length === 0) return
-      turn.history.resumed = false
-      const asked = earlier.length > 0 ? [CARRYING_ON, ...messages] : messages
-      turn.history.messages.push(...earlier, { role: 'user', content: asked.map(text) })
+      const { history } = turn
+      const { content, images } = await heard(messages, MAX_CONVERSATION_BYTES, id, ports)
+      if (bytesIn([...history.images, ...images]) > MAX_CONVERSATION_BYTES || !history.images.every(({ at }) => isKept(at, ports.now()))) turn.startAgain()
+      const earlier = history.resumed ? retold(before) : []
+      history.resumed = false
+      history.messages.push(...earlier, { role: 'user', content: earlier.length > 0 ? [text(CARRYING_ON), ...content] : content })
+      addTo(history, images)
       const { reply, why, limit } = await work(turn, designer, id, mayGoOn, ports)
       if (why === undefined) {
         tell(reply)
@@ -78,7 +87,7 @@ export async function answer(designer, id, mayGoOn, ports) {
       // been cleared: there's no one to tell, or nothing to say it about.
       if (turn.signal.aborted && !Object.hasOwn(WHY, turn.signal.reason)) return
       if (FORGETS.includes(why)) {
-        turn.history.messages = []
+        Object.assign(turn.history, { messages: [], images: [], unsent: 0 })
         conversations.forget(id)
       }
       tell(typeof WHY[why] === 'function' ? WHY[why](limit) : WHY[why])
@@ -91,6 +100,42 @@ export async function answer(designer, id, mayGoOn, ports) {
   } finally {
     turn.finish()
   }
+}
+
+/**
+ * What the designer said, `messages`, as the Messages API takes it: each one's
+ * images, then its words, after `before`, if there's something to say of them.
+ * Returns `{ content, images }`, the blocks, and what's kept of the images
+ * there were. Each is read from the bucket, and checked, only now. One that's
+ * gone, or that there's no `room` for, in bytes, is said to be, in its place.
+ */
+async function heard(messages, room, id, ports, before = '') {
+  const content = []
+  const images = []
+  for (const { text: words, images: named = [] } of messages) {
+    for (const each of named) {
+      const { image, failed } = ports.images ? await openImage(id, each, ports) : {}
+      if (!image) {
+        content.push(text(failed ? NOT_READ : IMAGE_GONE))
+        continue
+      }
+      const { type, width, height, bytes, at } = image
+      if (bytesIn(images) + bytes.length > room) {
+        content.push(text(NO_ROOM))
+        continue
+      }
+      images.push({ at, size: bytes.length, tokens: visualTokens(width, height) })
+      content.push({ type: 'image', source: { type: 'base64', media_type: type, data: bytes.toString('base64') } })
+    }
+    content.push(text(`${before}${words}`))
+  }
+  return { content, images }
+}
+
+/** Keeps, with the model's side of a conversation, what images have been added to it, and that it hasn't been sent them yet. */
+function addTo(history, images) {
+  history.images.push(...images)
+  history.unsent += images.reduce((total, { tokens }) => total + tokens, 0)
 }
 
 /**
@@ -121,7 +166,7 @@ async function work({ history, signal }, designer, id, mayGoOn, ports) {
   for (let step = 0; step < MAX_STEPS; step++) {
     if (stopped()) return { why: stopped() }
     // Before the conversation's own limit, as clearing the chat wouldn't help.
-    const reached = whyNotAsk(designer, ports)
+    const reached = whyNotAsk(designer, ports, history.unsent)
     if (reached !== undefined) return reached
     if (history.tokens >= MAX_TOKENS) return { why: 'tokens' }
 
@@ -155,7 +200,9 @@ async function work({ history, signal }, designer, id, mayGoOn, ports) {
       results.push({ type: 'tool_result', tool_use_id: use, content: result.text, is_error: result.isError })
     }
     const meanwhile = stopped() ? [] : conversations.read(id)
-    history.messages.push({ role: 'assistant', content }, { role: 'user', content: [...results, ...meanwhile.map(words => text(`${WHILE_WORKING}\n\n${words}`))] })
+    const { content: more, images } = await heard(meanwhile, MAX_CONVERSATION_BYTES - bytesIn(history.images), id, ports, `${WHILE_WORKING}\n\n`)
+    history.messages.push({ role: 'assistant', content }, { role: 'user', content: [...results, ...more] })
+    addTo(history, images)
   }
   return { why: 'steps' }
 }
@@ -164,8 +211,11 @@ async function work({ history, signal }, designer, id, mayGoOn, ports) {
 async function ask(request, history, signal, designer, id, ports) {
   const asked = { designer: designer.id }
   ports.underWay.add(asked)
+  const sent = history.unsent
   const answer = await ports.askModel(request, signal)
   ports.underWay.delete(asked)
+  // What its images cost is in what it used, from now on.
+  if (!answer.failed) history.unsent = Math.max(0, history.unsent - sent)
   if (!answer.failed) used(counts(answer.usage), history, id, ports)
   else if (answer.detail) ports.logError(`The built-in agent couldn't ask the model: ${answer.detail}`)
   return answer

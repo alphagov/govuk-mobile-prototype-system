@@ -70,6 +70,9 @@ test('with settings that can\'t be right, the server won\'t start, and says why'
     // Anywhere but this machine, in place of AWS.
     ...['https://bedrock.example', 'http://127.0.0.1@bedrock.example:80', 'http://127.0.0.1:80@bedrock.example', 'http://127.0.0.1.example:80'].map(url =>
       refuses({ ...right, AGENT_TEST_URL: url }, /AGENT_TEST_URL is only for tests/)),
+    // Nor for the bucket images in the chat are in, whose name must be one.
+    refuses({ ...right, IMAGE_BUCKET: 'example', IMAGE_TEST_URL: 'https://bucket.example' }, /IMAGE_TEST_URL is only for tests/),
+    refuses({ ...right, IMAGE_BUCKET: 'example; script-src *' }, /IMAGE_BUCKET must be a bucket's name/),
   ])
 })
 

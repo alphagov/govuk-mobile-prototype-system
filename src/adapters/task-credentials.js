@@ -4,13 +4,15 @@
  * hours at a time, at an address only the task can reach:
  * https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html
  *
- * They're held here, in memory, and never logged.
+ * They're held here, in memory, and never logged. One holder is shared by all
+ * that uses them: Amazon Bedrock (bedrock.js), and the bucket images are kept
+ * in (image-bucket.js).
  */
 
 /** Where ECS gives them. AWS_CONTAINER_CREDENTIALS_RELATIVE_URI is the path. */
 const ECS = 'http://169.254.170.2'
 
-/** New ones are asked for once these have this long left, in milliseconds: longer than a request to the model can take. */
+/** New ones are asked for once these have this long left, in milliseconds: longer than a request to the model can take, or a page has to upload an image. */
 const RENEW = 10 * 60_000
 
 /** How long to wait for ECS, in milliseconds. */

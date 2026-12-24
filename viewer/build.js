@@ -28,14 +28,16 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `draft`, `look`, `cost`, `show`, `message`, `cleared`, `agent`
- * and `introduction`. Any other is ignored, so more can be added. They're
+ * `images`, `version`, `draft`, `look`, `cost`, `show`, `message`, `cleared`,
+ * `agent` and `introduction`. Any other is ignored, so more can be added. They're
  * handled one at a time, in the order they came, so a screen shown in a new
  * draft is shown once that draft is.
  *
  * The box to talk to Claude shows only once `talk` says they may: an admin,
  * on someone else's prototype, only watches, and reads what's said. Nor does
  * it on a server with no model, where Claude isn't, and the panel says so.
+ * Under it, once `images` says they may, is where they add images to it
+ * (add-images.js).
  *
  * What the designer says is sent to /build/<id>/messages, and appears once
  * the server sends it back, as every message does, so each page open shows
@@ -49,6 +51,7 @@
  * Everything here is the viewer's own, outside <govuk-app>, so nothing
  * styles the library's components.
  */
+import { createImages, drawImages } from './add-images.js'
 import { blocksOf, paragraphsOf } from './message.js'
 
 /**
@@ -169,7 +172,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const stop = make('button', 'govuk-button govuk-button--secondary viewer-build__stop', 'Stop')
   stop.type = 'button'
   stop.hidden = true
-  form.append(label, hint, problem, box)
+  const images = createImages(document, { id, make })
+  form.append(label, hint, problem, box, images.element)
   // In the box's place, why there isn't one: for an admin, or without Claude.
   const watching = make('p', 'govuk-body-s viewer-build__watching')
   watching.hidden = true
@@ -191,7 +195,9 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   clear.type = 'button'
   chat.append(make('p', 'govuk-body-s', 'This chat is kept, so it’s here when you come back. Do not put real personal details in it.'), clear)
   chat.hidden = true
-  aboutText.prepend(toClaude, chat)
+  const aboutImages = make('p', 'govuk-body-s viewer-build__about-images', 'Images you add are sent there too. They are shown for a day, then deleted.')
+  aboutImages.hidden = true
+  aboutText.prepend(toClaude, aboutImages, chat)
   about.append(aboutSummary, aboutText)
 
   // Asks if they're sure: the browser's own dialog, so Escape closes it, and
@@ -201,6 +207,8 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const sureTitle = make('h2', 'govuk-heading-m', 'Are you sure you want to clear this chat?')
   sureTitle.id = 'viewer-build-sure'
   const sureClaude = make('p', 'govuk-body', 'The agent will forget the chat, and stop if it is working.')
+  const sureImages = make('p', 'govuk-body', 'Every image will be deleted too. They are never in the backups.')
+  sureImages.hidden = true
   const sureProblem = make('p', 'govuk-error-message')
   sureProblem.setAttribute('role', 'alert')
   const sureButtons = make('div', 'viewer-build__sure-buttons')
@@ -212,6 +220,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   sureButtons.append(yes, no)
   sure.append(sureTitle,
     make('p', 'govuk-body', 'Every message will be deleted. This site’s backups will still have them for about 5 weeks.'),
+    sureImages,
     sureClaude,
     make('p', 'govuk-body', 'Your prototype will stay as it is.'),
     sureProblem, sureButtons)
@@ -360,17 +369,22 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (box.value.trim() === '') return wrong('Write a message')
     send.disabled = true
     try {
+      const uploaded = await images.upload()
+      if (uploaded === undefined) return
       const response = await fetch(`/build/${id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: box.value }),
+        body: JSON.stringify({ text: box.value, ...(uploaded.length > 0 ? { images: uploaded } : {}) }),
       })
       if (response.ok) {
         box.value = ''
+        images.clear()
         fit()
         wrong(undefined)
       } else {
         const { errors } = await response.json().catch(() => ({}))
+        // One of them may be what's wrong, or gone.
+        if (response.status === 422) images.again()
         wrong(errors?.join('. ') ?? 'Your message could not be sent. Try again.')
       }
     } catch {
@@ -450,6 +464,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       back.href = talk ? '/account/prototypes/' : '/admin/prototypes/'
     },
 
+    /** They may add images to what they say, as there's somewhere to keep them. */
+    images({ add: may }) {
+      images.element.hidden = !may
+      aboutImages.hidden = !may
+      sureImages.hidden = !may
+    },
+
     /**
      * A version has been saved, or the stream has just opened. Saving one
      * starts the draft again from it, so a draft event follows, which runs
@@ -495,12 +516,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
      * The designer or Claude said something. Who said it is for
      * screen readers: where it is, and its colour, say it for sight.
      */
-    message({ id: number, from, text, kept }) {
+    message({ id: number, from, text, images: added = [], kept }) {
       if (said.has(number)) return
       said.add(number)
       const item = from === 'designer'
         ? drawMessage('designer', designer, paragraphsOf(text).map(paragraph => ({ paragraph })))
         : drawMessage('agent', 'The agent', blocksOf(text))
+      if (added.length > 0) item.append(drawImages(id, added, { make, whose: designer === 'You' ? 'you added' : 'the designer added' }))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)

@@ -36,6 +36,22 @@ export const MAX_STEPS = 40
  */
 export const MAX_TOKENS = 10_000_000
 
+/**
+ * The most the images in one conversation may be, in bytes. Every request has
+ * all of them in it, a third bigger, written in base 64, and Bedrock takes
+ * 20MB at most. Past this, the model starts a new conversation, from what was
+ * said, without the ones before.
+ */
+export const MAX_CONVERSATION_BYTES = 5_000_000
+
+/** The most the images in every conversation that's waiting for its designer may be together, in bytes, as they're held in the server's memory. */
+export const MAX_HELD_BYTES = 40_000_000
+
+/** How many bytes some images are, each `{ size }`. */
+export function bytesIn(images) {
+  return images.reduce((total, { size }) => total + size, 0)
+}
+
 /** How much of the month's limit has been used when those who see costs are first warned. */
 const WARN_AT = 0.8
 
@@ -54,7 +70,9 @@ export const MAX_AT_ONCE = 3
  * gives it. `budget` is the designer's for a day, and `monthLimit` everyone's
  * for a month, in US dollars, each undefined if it can't be read, which stops
  * it. Tokens with no price, or a `model` without one, stop it too: they'd
- * count as nothing, and the limits would never be reached.
+ * count as nothing, and the limits would never be reached. `coming` is what
+ * the images it's about to be sent will cost, in US dollars, which is known
+ * before it's asked, so they're never sent if that would reach a limit.
  *
  * What's been used is counted in the store, so neither starts again when the
  * server restarts, or a chat is cleared. It's asked before each request to
@@ -62,13 +80,13 @@ export const MAX_AT_ONCE = 3
  * few cents, and at the very most about $3, if a conversation filled all the
  * model can read.
  */
-export function limitReached(model, { today, budget, month, monthLimit }) {
+export function limitReached(model, { today, budget, month, monthLimit, coming = 0 }) {
   if (!hasPrice(model) || month.unpriced > 0) return { why: 'noPrice' }
   if (budget === undefined || monthLimit === undefined) return { why: 'noLimit' }
   // First, as coming back tomorrow wouldn't help. Each is asked this way
   // round so that a cost that isn't a number stops it.
-  if (!(month.dollars < monthLimit)) return { why: 'month', limit: monthLimit }
-  if (!(today.dollars < budget)) return { why: 'today', limit: budget }
+  if (!(month.dollars + coming < monthLimit)) return { why: 'month', limit: monthLimit }
+  if (!(today.dollars + coming < budget)) return { why: 'today', limit: budget }
   return undefined
 }
 
@@ -119,6 +137,15 @@ ${INTRODUCTION}
 /** What comes before something the designer sent while it was working, so it knows whose words they are. */
 export const WHILE_WORKING = 'The designer sent the following message while you were working:'
 
+/** What it's told in place of an image that's gone, or that it had before its conversation was started again. */
+export const IMAGE_GONE = 'The designer added an image here, but it isn\'t kept any more, so you can\'t see it. Go on without it. If you need it, ask them to add it again.'
+
+/** What it's told in place of an image there's no room for until its next turn. */
+export const NO_ROOM = 'The designer added an image here, but there\'s no room for it until you\'ve finished what you\'re doing. Ask them to add it again.'
+
+/** What it's told in place of an image that couldn't be read. */
+export const NOT_READ = 'The designer added an image here, but the site couldn\'t read it, so you can\'t see it. Ask them to add it again.'
+
 /** What it's told, when it's next asked for something, if the designer stopped it. */
 export const WAS_STOPPED = 'The designer stopped you here, before you finished.'
 
@@ -131,10 +158,11 @@ export const WAS_STOPPED = 'The designer stopped you here, before you finished.'
 export const MAX_RETOLD = 24_000
 
 /**
- * What was said, `messages`, each `{ from, text }`, oldest first, as turns of
- * the Messages API, which starts with one of the user's: the latest, whole,
- * of up to MAX_RETOLD characters, from one of the designer's on. Several from
- * one side together are one turn.
+ * What was said, `messages`, each `{ from, text, images }`, oldest first, as
+ * turns of the Messages API, which starts with one of the user's: the latest,
+ * whole, of up to MAX_RETOLD characters, from one of the designer's on. Several
+ * from one side together are one turn. Images aren't given again, as each costs
+ * as much as thousands of words: it's told where they were.
  */
 export function retold(messages) {
   let room = MAX_RETOLD
@@ -142,16 +170,16 @@ export function retold(messages) {
   const recent = messages.slice(tooOld + 1)
   const first = recent.findIndex(({ from }) => from === 'designer')
   const turns = []
-  for (const { from, text } of first < 0 ? [] : recent.slice(first)) {
+  for (const { from, text, images = [] } of first < 0 ? [] : recent.slice(first)) {
     const role = from === 'designer' ? 'user' : 'assistant'
     if (turns.at(-1)?.role !== role) turns.push({ role, content: [] })
-    turns.at(-1).content.push({ type: 'text', text })
+    turns.at(-1).content.push(...images.map(() => ({ type: 'text', text: IMAGE_GONE })), { type: 'text', text })
   }
   return turns
 }
 
 /** What it's told after those turns, before what the designer now says. */
-export const CARRYING_ON = `You're carrying on after a break: the site restarted after the messages above. You have only what was said, not what your tools showed you, or what you did with them. Older messages may be missing, and some replies may be the site's own words, or another agent's.
+export const CARRYING_ON = `You're carrying on after a break: the conversation was started again after the messages above, as it is when the site restarts. You have only what was said, not what your tools showed you, or what you did with them. Older messages may be missing, and some replies may be the site's own words, or another agent's.
 
 The draft may not be as you remember. Look at it again, with view_draft, before you change it. The designer now says:`
 
