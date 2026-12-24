@@ -56,7 +56,7 @@ variable "allowed_email_domains" {
 variable "root_admin" {
   description = "Whether there's a root admin, whose address is in Parameter Store, at root_admin_parameter. Without one, nobody can see or change people, their budgets, or what Claude costs. Switch it on only once the parameter's been made, and bootstrap/ has been applied, or the server can't start: see AGENTS.md."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "root_admin_parameter" {
