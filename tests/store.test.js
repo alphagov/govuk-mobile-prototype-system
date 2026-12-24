@@ -349,3 +349,33 @@ test('the record of changes can\'t be changed or deleted, by any SQL the server 
     removeStore(its)
   }
 })
+
+test('a message keeps the ids of its images, and one from before there were any has none', () => {
+  const old = testStore()
+  try {
+    // A file as the store made it before messages had images, with one said.
+    const before = MIGRATIONS.findIndex(step => step.includes('ADD COLUMN images'))
+    const id = 'pabcdefghijklmnopqrst'
+    const db = new DatabaseSync(storePath(old))
+    db.exec(MIGRATIONS.slice(0, before).join('\n'))
+    db.exec(`
+      INSERT INTO designers (id, email, created_at) VALUES (1, 'old@example.gov.uk', '2026-11-30T00:00:00.000Z');
+      INSERT INTO prototypes (id, designer, created_at) VALUES ('${id}', 1, '2026-11-30T00:00:00.000Z');
+      INSERT INTO messages VALUES ('${id}', 1, 'designer', 'Before', '2026-12-23T12:00:00.000Z');
+      PRAGMA user_version = ${before};
+    `)
+    db.close()
+    const store = openStore(storePath(old))
+    const said = { from: 'designer', at: '2026-12-24T12:00:00.000Z' }
+    store.addMessage({ prototype: id, id: 2, text: 'With two', images: ['one', 'two'], ...said, keep: 200 })
+    store.addMessage({ prototype: id, id: 3, text: 'With none', ...said, keep: 200 })
+    assert.deepEqual(store.messagesOf(id), [
+      { id: 1, text: 'Before', from: 'designer', at: '2026-12-23T12:00:00.000Z' },
+      { id: 2, text: 'With two', images: ['one', 'two'], ...said },
+      { id: 3, text: 'With none', ...said },
+    ])
+    store.close()
+  } finally {
+    removeStore(old)
+  }
+})

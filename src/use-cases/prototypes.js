@@ -20,6 +20,7 @@
 import { costLine, costOf } from '../domain/cost.js'
 import { mayManagePrototypes, maySeePeople } from '../domain/people.js'
 import { mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
+import { deleteImages, imagesOf } from './images.js'
 
 /**
  * What's wrong with a prototype, exactly as saving it would say, without
@@ -90,14 +91,18 @@ export function findPrototype(designer, id, { store }) {
  * leaves every list, its invitations stop working at once, and it's answered
  * everywhere as one that doesn't exist. A Build page open on it stops
  * hearing anything at once, and Claude stops. Every version and invitation of it is kept, so it
- * can be restored, but not its conversation: that's deleted for good.
+ * can be restored, but not its conversation, or the images in it: they're
+ * deleted for good.
  * Returns `{ deleted }`, its id.
  */
-export function deletePrototype(designer, id, { store, now, watching, conversations }) {
+export function deletePrototype(designer, id, ports) {
+  const { store, now, watching, conversations } = ports
   if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
+  const images = imagesOf(id, ports)
   store.deletePrototype(id, now())
   watching.end(id)
   conversations.end(id)
+  deleteImages(id, images, ports)
   return { deleted: id }
 }
 

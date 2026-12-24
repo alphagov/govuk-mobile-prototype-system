@@ -34,6 +34,8 @@ const FILES = [
   'look.js',
   'build.js',
   'message.js',
+  'add-images.js',
+  'image.js',
   'share.js',
   'viewer.css',
   'looks.css',

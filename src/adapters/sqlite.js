@@ -185,6 +185,10 @@ export const MIGRATIONS = [
   BEGIN SELECT RAISE(ABORT, 'the record of changes is never changed'); END;
   CREATE TRIGGER changes_never_deleted BEFORE DELETE ON changes
   BEGIN SELECT RAISE(ABORT, 'the record of changes is never deleted'); END;`,
+  // The images in a message: only their ids, with a space between, or
+  // nothing if it has none. The images themselves are never here: they're in
+  // a bucket, for a day (src/adapters/image-bucket.js).
+  'ALTER TABLE messages ADD COLUMN images TEXT;',
 ]
 
 /**
@@ -308,11 +312,11 @@ export function openStore(path) {
       WHERE day BETWEEN ? AND ? GROUP BY prototypes.designer, model`),
     usageByDay: db.prepare(`SELECT day, ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day, model ORDER BY day DESC`),
     usageByMonth: db.prepare(`SELECT substr(day, 1, 7) AS month, ${USED} FROM model_usage GROUP BY month, model ORDER BY month DESC`),
-    addMessage: db.prepare('INSERT INTO messages (prototype, id, sender, body, said_at) VALUES (?, ?, ?, ?, ?)'),
+    addMessage: db.prepare('INSERT INTO messages (prototype, id, sender, body, said_at, images) VALUES (?, ?, ?, ?, ?, ?)'),
     // All but the latest so many.
     dropOldMessages: db.prepare(`
       DELETE FROM messages WHERE prototype = ? AND id <= (SELECT id FROM messages WHERE prototype = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`),
-    messagesOf: db.prepare('SELECT id, sender AS "from", body AS text, said_at AS at FROM messages WHERE prototype = ? ORDER BY id'),
+    messagesOf: db.prepare('SELECT id, sender AS "from", body AS text, said_at AS at, images FROM messages WHERE prototype = ? ORDER BY id'),
     conversation: db.prepare('SELECT read_to AS readTo, cleared_to AS clearedTo, forgotten_to AS forgottenTo FROM conversations WHERE prototype = ?'),
     setConversation: db.prepare(`
       INSERT INTO conversations (prototype, read_to, cleared_to, forgotten_to, working) VALUES (?, ?, ?, ?, ?)
@@ -451,16 +455,16 @@ export function openStore(path) {
     usageByDay: (from, to) => statements.usageByDay.all(from, to).map(row),
     /** The same in each month there's been, `month`, such as 2026-12, newest first. */
     usageByMonth: () => statements.usageByMonth.all().map(row),
-    /** Keeps a message said on a prototype's Build page, `from` the designer or the agent, and deletes all but the latest `keep`. */
-    addMessage: ({ prototype, id, from, text, at, keep }) => {
+    /** Keeps a message said on a prototype's Build page, `from` the designer or the agent, with the ids of its `images`, if it has any, and deletes all but the latest `keep`. */
+    addMessage: ({ prototype, id, from, text, images = [], at, keep }) => {
       const dropped = together(() => {
-        statements.addMessage.run(prototype, id, from, text, at)
+        statements.addMessage.run(prototype, id, from, text, at, images.length > 0 ? images.join(' ') : null)
         return statements.dropOldMessages.run(prototype, prototype, keep).changes
       })
       if (dropped > 0) emptyLog()
     },
-    /** What's been said on a prototype's Build page, oldest first, each `{ id, from, text, at }`. */
-    messagesOf: id => statements.messagesOf.all(id).map(row),
+    /** What's been said on a prototype's Build page, oldest first, each `{ id, from, text, at }`, with the ids of its `images`, if it has any. */
+    messagesOf: id => statements.messagesOf.all(id).map(({ images, ...message }) => images ? { ...message, images: images.split(' ') } : message),
     /** How a prototype's conversation stands: `{ readTo, clearedTo, forgottenTo }`, each a message's id, or 0. */
     conversation: id => row(statements.conversation.get(id)) ?? { readTo: 0, clearedTo: 0, forgottenTo: 0 },
     /** Keeps that, and whether the built-in agent is part-way through its work, `working`. */
@@ -503,7 +507,7 @@ export function openStore(path) {
 export const SLICED = {
   versions: 'SELECT length(body) + length(saved_at) FROM versions NOT INDEXED',
   drafts: 'SELECT length(body) + length(changed_at) FROM drafts NOT INDEXED',
-  messages: 'SELECT length(body) + length(said_at) FROM messages NOT INDEXED',
+  messages: 'SELECT length(body) + length(said_at) + ifnull(length(images), 0) FROM messages NOT INDEXED',
 }
 
 /** The longest the check of a copy holds up the server at once, but for one row, in milliseconds. */

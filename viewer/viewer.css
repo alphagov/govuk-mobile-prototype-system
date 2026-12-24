@@ -529,6 +529,106 @@
     resize: none;
   }
 
+  /* Under the box, where images are added: GOV.UK's file upload, and a list
+     of those chosen, each with a small picture of it. */
+  .viewer-build__images {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 10px 0 0;
+  }
+
+  .viewer-build__images-label,
+  .viewer-build__images-hint {
+    margin-bottom: 5px;
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .viewer-build__choose {
+    width: 100%;
+    font-size: 1rem;
+  }
+
+  /* The field is emptied once files are chosen, so more can be, and would say
+     "No file chosen" above the list of them. */
+  .viewer-build__images:has(.viewer-build__file) .viewer-build__choose {
+    color: transparent;
+  }
+
+  .viewer-build__choose::file-selector-button {
+    color: var(--govuk-text-colour);
+  }
+
+  .viewer-build__chosen {
+    margin: 5px 0 0;
+    font-size: 1rem;
+  }
+
+  .viewer-build__picked {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 5px 0;
+  }
+
+  .viewer-build__preview {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--govuk-border-colour);
+    object-fit: contain;
+  }
+
+  .viewer-build__file {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A button, as it does something here, that looks like a link, so it isn't
+     taken for Send. */
+  .viewer-build__remove {
+    flex: none;
+    min-height: 44px;
+    margin-left: auto;
+    padding: 0 5px;
+    border: 0;
+    background: none;
+    color: var(--govuk-link-colour);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  /* The images in a message, all as high, so the conversation doesn't move
+     as they come. */
+  .viewer-build__pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .viewer-build__picture {
+    display: block;
+    height: 120px;
+    min-width: 60px;
+  }
+
+  .viewer-build__picture > img {
+    max-width: 100%;
+    height: 100%;
+    border: 1px solid var(--govuk-border-colour);
+    box-sizing: border-box;
+    object-fit: contain;
+  }
+
+  .viewer-build__gone {
+    margin: 0;
+    color: var(--govuk-secondary-text-colour);
+  }
+
   .viewer-build__footer {
     display: flex;
     flex-wrap: wrap;

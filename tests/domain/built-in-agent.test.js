@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { INTRODUCTION, MAX_RETOLD, WHY, counts, dayOf, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { IMAGE_GONE, INTRODUCTION, MAX_RETOLD, WHY, counts, dayOf, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
 import { KEPT, MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
 
@@ -41,6 +41,25 @@ test('the model is asked until a limit on what it costs is reached, exactly or p
   }
   // Known before the first request, not after it.
   assert.deepEqual(limitReached('anthropic.claude-not-real', { today: cost(0), month: cost(0), budget: 5, monthLimit: 500 }), { why: 'noPrice' })
+})
+
+test('what images are about to cost counts towards both limits before they\'re sent', () => {
+  const model = 'anthropic.claude-sonnet-5-5'
+  const cost = dollars => ({ dollars, priced: 1, unpriced: 0 })
+  const reached = (today, month, coming) => limitReached(model, { today: cost(today), month: cost(month), budget: 5, monthLimit: 500, coming })
+  assert.equal(reached(4.98, 4.98, 0), undefined)
+  assert.equal(reached(4.98, 4.98, 0.01), undefined)
+  assert.deepEqual(reached(4.98, 4.98, 0.02), { why: 'today', limit: 5 })
+  assert.deepEqual(reached(0, 499.99, 0.02), { why: 'month', limit: 500 })
+  // A cost that can't be worked out stops it.
+  assert.deepEqual(reached(0, 0, NaN), { why: 'month', limit: 500 })
+})
+
+test('told again what was said, it hears where images were, before the words with them', () => {
+  assert.deepEqual(retold([{ from: 'designer', text: 'Like this', images: ['one', 'two'] }, { from: 'agent', text: 'Done' }]), [
+    { role: 'user', content: [IMAGE_GONE, IMAGE_GONE, 'Like this'].map(text => ({ type: 'text', text })) },
+    { role: 'assistant', content: [{ type: 'text', text: 'Done' }] },
+  ])
 })
 
 test('a designer is told their own budget, and that coming back won\'t help if it\'s nothing', () => {

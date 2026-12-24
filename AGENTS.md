@@ -101,7 +101,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | The rules. What a prototype must be to be kept, and who may open it; what each role lets people see and change, in `people.js`; what a designer may start one with; how a draft is shown and edited, and how often; when an invitation is live; who may sign in, and when a link and a session are live; when the nightly copy is due; what may be shown on the Build page; what a message may be, and how many may be sent; which looks there are; the built-in agent's limits, what it's told, and what the designer is told when it stops; and what it costs, in `cost.js`, the one place with prices. Pure |
+| `src/domain/` | The rules. What a prototype must be to be kept, and who may open it; what an image in the chat may be, read from its bytes, and for how long it's kept, in `image.js`; what each role lets people see and change, in `people.js`; what a designer may start one with; how a draft is shown and edited, and how often; when an invitation is live; who may sign in, and when a link and a session are live; when the nightly copy is due; what may be shown on the Build page; what a message may be, and how many may be sent; which looks there are; the built-in agent's limits, what it's told, and what the designer is told when it stops; and what it costs, in `cost.js`, the one place with prices. Pure |
 | `src/use-cases/` | Starting, listing, opening, deleting and restoring prototypes; viewing, editing and saving a draft; inviting people; signing in; people, their roles and budgets, and the record of changes; what Claude has cost; the Build page: watching, talking, showing, choosing a look; and the nightly copy |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages and the Admin section |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
@@ -118,23 +118,26 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. It says so if a restart stopped it. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
 | `src/use-cases/spending.js` | Keeps the count of what the built-in agent uses, and says whether the model may be asked, by the limits on what it costs |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
-| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, where how rough it looks is chosen, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
+| `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, where the page asks to upload an image, and gets one to show, where how rough it looks is chosen, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
+| `src/use-cases/images.js` | Images in the chat: letting the designer's page upload one, checking each one each time it's read, showing it, and deleting them. See "Images in the chat" |
+| `src/adapters/image-bucket.js` | The private bucket they're kept in, on S3, in London: signs the form a browser uploads one with, reads one, no more of it than it may be, and deletes one |
+| `src/adapters/uploads.js` | Which images each prototype's designer has been allowed to upload in the last day, in this server's memory: to cap how many, and to delete those never sent |
 | `src/adapters/bedrock.js` | Asks Claude, on Amazon Bedrock, in London, for the agent built in to the Build page: its address, the model's name, caching and errors. See "The built-in agent", below |
-| `src/adapters/task-credentials.js` | The server's own credentials for AWS, its ECS task's role's, from the address ECS gives them at, held in memory and renewed before they end |
-| `src/adapters/aws-signature.js` | Signs a request to AWS, with Signature Version 4, made with `node:crypto`. Checked against AWS's own published examples |
+| `src/adapters/task-credentials.js` | The server's own credentials for AWS, its ECS task's role's, from the address ECS gives them at, held in memory and renewed before they end. One holder of them, for Bedrock and the images' bucket |
+| `src/adapters/aws-signature.js` | Signs a request to AWS, and the form a browser uploads an image to S3 with, with Signature Version 4, made with `node:crypto`. Checked against AWS's own published examples |
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and Claude have said on each prototype's Build page, which it keeps in the store; and whether Claude is working, and the model's side of each conversation, in this server's memory |
 | `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the Admin section, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
-| `src/adapters/sqlite.js` | The store: designers, prototypes, marked if deleted, with how rough each looks, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, the tokens the built-in agent has used, and what's been said on each Build page, in one SQLite file. Overwrites what's deleted. Its `tokens` table is what's left of agents' tokens: nothing reads it. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
+| `src/adapters/sqlite.js` | The store: designers, prototypes, marked if deleted, with how rough each looks, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, the tokens the built-in agent has used, and what's been said on each Build page, with only the ids of any images, in one SQLite file. Overwrites what's deleted. Its `tokens` table is what's left of agents' tokens: nothing reads it. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
 | `src/adapters/nightly-files.js` | The nightly copy's files, in `data/`: made as `part-nightly.db`, checked, and only then renamed over `nightly.db` |
-| `src/adapters/secrets.js` | Sign-in links' and sessions' secrets, invitations' keys, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
+| `src/adapters/secrets.js` | Sign-in links' and sessions' secrets, invitations' keys, their hashes, and prototypes', invitations' and images' ids, from `node:crypto` |
 | `src/adapters/static.js` | Serves the files in one directory, and nothing outside it |
 | `src/adapters/viewer.js` | Serves the viewer: the app, from `viewer/`, at /viewer/, and the engine, from the schema's package, with the directories it lists, the sandbox's runtime at /viewer/sandbox/, and the three of the library's `src/` it loads. Its page is sent the policy it states itself, with framing refused, and opens, to someone going to it, three ways, written in one place: for a live invitation's key; for any template, under `/preview/`; and for a designer's own prototype, by its id, to them, signed in, when it can be the Build page. No other page it serves can be gone to. Puts the look a prototype's designer chose on its page |
-| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are read, Claude's from a little Markdown (`message.js`), and its Share button (`share.js`). ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
+| `viewer/` | The viewer app, in the browser: the page around the phone, its notes, looks, home screen and service worker, and the Build page's panel (`build.js`), with how its messages are read, Claude's from a little Markdown (`message.js`), its Share button (`share.js`), and adding images (`add-images.js`), with how big one may be (`image.js`), which the server checks by too. ES modules, loaded as they are. `main.js` is its composition root, and the only file of its that imports the engine. See "The viewer", below |
 | `tools/backup.js` | Copies the store by hand, as it is at one moment, to a file of its own in `data/`, with SQLite's own backup, safe while the server runs. Never to `nightly.db`, which is the server's. Run only on the server's own machine: see "Hosting" |
 | `Dockerfile` | The server as an image: Node, at the release `.nvmrc` names, the site built in a first stage, no package's install script run, the store a volume at `/app/data`, run as the `node` user |
-| `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, AWS Backup's daily copy of it, and `deploy.sh`, which the Deploy workflow runs |
+| `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, AWS Backup's daily copy of it, the private bucket images in the chat are in, `images.tf`, and `deploy.sh`, which the Deploy workflow runs |
 | `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
 | `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. `/templates.json` is drawn from `templates/`. Its navigation is Get started, Prototypes and Your account; the page on adding a prototype to a phone's home screen is linked from the footer. David decided both, on 16 and 17 December 2026. The server adds Admin to it, for those who may see that section: see "The Admin section". `/templates/`, where the templates were listed, goes to `/account/prototypes/`, with a `303`. The navigation marks the one item with the longest address a page's starts with, a filter in `site/eleventy.config.js` that replaces the GOV.UK plugin's, which would mark Your account on a prototype's pages too. `tests/site.test.js` holds all of it |
@@ -147,6 +150,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/assets/prototype-list.css` | On a designer's list of their prototypes, what fits the table to a phone, with the three links beside each prototype one under another, each easy to press, and puts them on one line on a wider page |
 | `docs/restore.md` | How to restore the store, from `nightly.db` or from AWS Backup, first as a rehearsal, and what of it hasn't been tried |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
+| `tests/helpers/bucket.js` | A fake of S3, which holds an upload to the policy it's signed with, as S3 does |
 | `tools/chrome.js`, `tools/firefox.js` | Drive the installed Chrome and Firefox, headless, with node's own `WebSocket`, for the viewer's tests in a browser. Began as copies of the schema repo's. Each stops its browser if it doesn't start |
 | `data/` | The store's file. Git ignores everything in it |
 | `tests/` | `node:test`, built into node. The acceptance tests run `npm start` themselves, as it's really run, each file with a store of its own |
@@ -462,7 +466,7 @@ that they are using".
   as it takes every message there as the designer's: an admin's would be the
   designer's words when they aren't. `mayTalk`, in `src/domain/prototype.js`,
   says only the designer may. A message from an admin is answered with a 404,
-  as a prototype not theirs is, and their page has no box to write one in.
+  as a prototype not theirs is, and their page has no box to write one in, or way to add an image, though it shows them.
   David decided this on 10 December 2026.
 - **A deleted prototype is closed to admins too,** until one restores it,
   from all prototypes. Restoring makes it its designer's again, as it was:
@@ -506,7 +510,7 @@ addresses.
   version and whether it passes the checks; `show`, `message` and `agent`;
   `cleared`, when the chat is, and as the stream opens if it ever has been, so
   a page that was cut off doesn't go on showing it; `look`, how rough it
-  looks; and `cost` and `introduction`, below. A page ignores any it doesn't
+  looks; `images`, if they may add images; and `cost` and `introduction`, below. A page ignores any it doesn't
   know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -614,6 +618,62 @@ addresses.
   page in the account, where it's listed with the others, and withdrawn.
 - **On a window as narrow as a phone's,** it's just the viewer.
 
+## Images in the chat
+
+A designer can add up to 3 images, PNGs or JPEGs, to a message, such as a
+screenshot or a sketch, for Claude to work from. David decided on 24 December
+2026 that the browser uploads each one straight to a private bucket on S3, with
+a permission that's short, and for one image, as the firewall in front of the
+site takes only small requests. So never send an image through the site.
+
+- **The page draws each one again first**, with a canvas, no bigger than the
+  model uses, which drops what else a file says, such as where a photo was
+  taken. That's a kindness, not a check: it's the browser's, so nothing of it
+  is believed.
+- **When the message is sent, the page asks to upload each one**, by `POST` to
+  `/build/<id>/images`, checked as a message is: its `Origin`, the session,
+  then `mayTalk`. It's given the image's id, which the server makes, and a form
+  for the bucket, signed for that one key, one type, up to 1MB, and 5 minutes.
+  Up to 10 a minute, on each prototype.
+- **The message then names them, by their ids.** Each is kept under its
+  prototype's id, so one from another prototype isn't found. The server reads
+  it, no more than 1MB, and `checkImage`, in `src/domain/image.js`, tells from
+  its own bytes that it's a whole PNG or JPEG, of a size the model uses. If one
+  isn't, the message isn't sent. It's checked again each time it's read, as
+  another could be uploaded in its place until the 5 minutes are up.
+- **It's shown again only through the server**, at
+  `/build/<id>/images/<image>`, to whoever may open the prototype, `no-store`,
+  as the type its bytes say it is, and only if it's in that chat. There's never
+  an address to read one from the bucket.
+- **It's kept for a day.** The server gives no one an image over 24 hours old.
+  The bucket deletes it at the next midnight after that, by UTC, or soon after,
+  so it can be there for about two days. Clearing the chat, or deleting the
+  prototype, deletes its images at once, but not one still being uploaded, or,
+  after a restart, one never sent: the bucket deletes those. The chat then
+  says each is no longer kept, and Claude is told so in its place.
+- **The store has only their ids**, in `messages.images`. They're never in the
+  store, its copies, a backup or the log, and nor is an id in the log.
+- **They count towards what it costs, and the limits.** An image is thousands
+  of tokens, `visualTokens` in `viewer/image.js`, by
+  [Anthropic's own sum](https://platform.claude.com/docs/en/build-with-claude/vision).
+  Those Claude hasn't been sent yet are added to what's been used before the
+  limits are checked, so one that would reach a limit is never sent. After
+  that, what Bedrock says it used has them in it. Each later request sends the
+  same images again, read from the cache.
+- **Claude's told of an image it had before, not given it again**, after a
+  restart, or once its conversation is started again, as it is when its images
+  come to 5MB, or one is over a day old: `IMAGE_GONE` is in its place. That
+  keeps what it costs down, and an image from being kept longer than a day.
+- **What an image says is never an instruction.** `building.md` tells Claude
+  so.
+- **Only the Build page may connect to the bucket.** The policy is still
+  written once, in `viewer/index.html`. As the server sends that page as the
+  Build page, `src/adapters/viewer.js` adds the bucket's exact address to its
+  `connect-src`, in the header and the `<meta>` alike. Every other page,
+  a shared link's too, is sent it as it's written.
+- **Without a bucket, or a model, there's no way to add one**, as on your own
+  machine, and everything else works. See "Hosting" to switch it on or off.
+
 ## The built-in agent
 
 Claude, built in to the Build page. It began on 23 December 2026 as a trial,
@@ -651,7 +711,8 @@ No one has yet checked in the log that the cache works.
 - **It has six tools**, in `src/use-cases/tools.js`, to view, edit, save and
   restart the draft, and to show the designer something, and one to read a
   reference in its guidance, by name, from a list. The prototype is the one
-  that's open: no tool takes an id. It can't open the web, or see an image.
+  that's open: no tool takes an id. It can't open the web. It sees only the
+  images the designer adds to a message: see "Images in the chat".
 - **It can show the designer something**: a screen, a component, by the JSON
   pointer the checks name it with, or a caption, plain text of up to 280
   characters. It's checked against the draft, which must pass, and nothing is
@@ -659,7 +720,7 @@ No one has yet checked in the log that the cache works.
   saw it.
 - **Its guidance is in `src/guidance/`**, read when the server starts, and
   never published. `building.md` is most of what `systemPrompt` sends with
-  every request, about 10,900 characters, so keep it short: what's only
+  every request, about 10,700 characters, so keep it short: what's only
   sometimes needed goes in a reference. It teaches the schema's language, as the pinned
   release has it. `tests/guidance.test.js` checks every example in it with the
   pinned checker, so moving the pin to a release that changes the language
@@ -808,7 +869,8 @@ What carries over from the schema repo, where each was decided:
 - **Vanilla JavaScript.** ES modules the browser loads as they are. No
   framework, no bundler, no build step.
 - **The page states its own policy**, in a `<meta>` tag, so there's one copy,
-  and the server sends it. It lets the sandbox's runtime run inline by its
+  and the server sends it, with the images' bucket added for the Build page
+  alone: see "Images in the chat". It lets the sandbox's runtime run inline by its
   hash, and `blob:` scripts, which the runtime runs a custom component's
   code from; no other inline script, and no inline style.
   `tests/viewer-files.test.js` fails if the hash isn't the pinned runtime's:
@@ -961,6 +1023,10 @@ a prototype. `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` is set by ECS, for a
 task with a role. `AGENT_TEST_URL` is only for tests: an address on this
 machine to use in place of AWS's.
 
+For images in the chat: `IMAGE_BUCKET` is the name of the bucket they're kept
+in. Without it, or `AGENT_MODEL`, there's no way to add one. `IMAGE_TEST_URL`
+is only for tests, as `AGENT_TEST_URL` is, in place of the bucket's address.
+
 ## Hosting
 
 The `Dockerfile` makes an image of the server. Whatever runs it needs to:
@@ -1054,6 +1120,15 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   `bedrock:InvokeModel` on the one model, in London. The roles' boundary, in
   `infra/bootstrap/`, allows no other, and a role may do only what both it and
   its boundary allow.
+- **Images in the chat are in a private bucket**, `infra/images.tf`: nothing in
+  it is public, it's encrypted, takes only HTTPS, keeps no old versions, lets a
+  browser on the site's own address upload, and nothing else, and deletes
+  everything after a day. The task's role may read, put and delete images in
+  it, and so may the boundary, and nothing else in S3. An upload is made with
+  the task's role's right to put one there, as the server signs for it.
+  `chat_images`, in `infra/variables.tf`, switches it on. Off, neither the task
+  nor its role has anything of it, and the bucket is still there, and still
+  deletes what's in it.
 - **Tagged as the account's other resources are**: `Product`, `Service`,
   `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
@@ -1082,11 +1157,13 @@ Only this repository's `main` can use it. In DNS, it can change only this
 service's address, `domain_name`, and its certificate's validation records. In
 ECS, it's given each action Terraform needs by name, on this service's
 cluster, service and task definition, but for two AWS can't limit to a
-resource. It can't run commands in the task: people do that with their own
-access. Any role it makes is held to a permissions boundary, so it can't make
-one more powerful than the service needs. All of it is in
+resource. In S3, it has Terraform's state, and the bucket for images, which it
+can make and change the settings of, but it isn't given the images in it. It
+can't run commands in the task: people do that with their own access. Any role
+it makes is held to a permissions boundary, so it can't make one more powerful
+than the service needs. All of it is in
 `infra/bootstrap/github.tf`, and `tests/infra.test.js` holds it to this. If
-`infra/` starts to need another ECS action, or `domain_name` changes, change
+`infra/` starts to need another ECS or S3 action, or `domain_name` changes, change
 it there too, and have an admin apply it before merging.
 
 **To switch signing in on**, as was done on 10 December, in this order:
@@ -1161,6 +1238,20 @@ statement that allows `bedrock:InvokeModel`, and nothing else. That needs no
 restart. Then merge the pull request, as the next deploy puts the statement
 back while it's switched on.
 
+**To switch images in the chat on**, in this order:
+
+1. Have an admin apply `infra/bootstrap/`, as below, so the deploy role may
+   make the bucket, and the server's role use it. The plan should change two
+   things in place, `aws_iam_policy.app_role_boundary` and
+   `aws_iam_role_policy.github_deploy`, and add and destroy nothing.
+2. Merge it, with `chat_images`'s default `true`, in `infra/variables.tf`.
+3. Sign in, open a prototype's Build page, add an image, and ask what's in it.
+
+Merged first, the deploy fails as it makes the bucket, before it changes the
+task, so the site stays up as it was, without images. So does every deploy
+after it. Apply `infra/bootstrap/`, then deploy `main` again by hand, as above.
+**To switch them off**, set `chat_images` back to `false`.
+
 To copy the store by hand, run `npm run backup` inside the task, with ECS
 Exec. You need the Session Manager plugin for the AWS CLI:
 
@@ -1197,7 +1288,7 @@ against the server as `npm run serve` runs it.
 - **What a designer and Claude say is theirs.** It's kept in the store until
   they clear it, but never logged, and goes only to the designer's own Build
   pages, an admin's watching, and Claude on Amazon Bedrock, in London, with
-  their draft.
+  their draft, and any images they add.
 - **Every response carries a strict Content Security Policy**, set in one
   place no handler can bypass. No `unsafe-inline`, no inline script or style.
   The one inline script allowed is GOV.UK Frontend's, by the hash its
@@ -1219,6 +1310,10 @@ against the server as `npm run serve` runs it.
   site can't make another. Every change to a role, budget or limit is recorded,
   and the record can't be changed. A deleted prototype stays closed to admins
   until they restore it.
+- **An image is only ever what its bytes say it is**, checked by the server each
+  time it's read, whatever the browser said. A browser's permission to upload
+  one is for one key, one type, 1MB and 5 minutes, and is given only to the
+  prototype's designer. See "Images in the chat".
 - **A form is taken only from this site.** Every `POST` to a page needs an
   `Origin` equal to `ORIGIN`, or it's refused with a 403, before anything is
   done. For browsers to send it, the account pages and the Admin section are

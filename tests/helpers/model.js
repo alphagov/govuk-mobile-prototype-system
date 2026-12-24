@@ -5,16 +5,18 @@
 // real ones: it's written from their documentation,
 // https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InvokeModel.html
 // https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
+// https://platform.claude.com/docs/en/build-with-claude/vision
 // https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { signedHeaders } from '../../src/adapters/aws-signature.js'
+import { checkImage } from '../../src/domain/image.js'
 
 // Synthetic, and not in the form of real ones.
 export const SECRET = 'not-a-real-secret-for-tests-only'
 export const TOKEN = 'not-a-real-token-for-tests-only'
-const ID = 'not-a-real-id'
+export const ID = 'not-a-real-id'
 const CREDENTIALS_PATH = '/v2/credentials/for-tests-only'
 export const MODEL = 'anthropic.claude-sonnet-5-5'
 
@@ -103,6 +105,9 @@ function isSigned({ method, url, headers }, body) {
 function whatsWrong(request, text, body, before) {
   if (request.method !== 'POST' || request.url !== `/model/${MODEL}/invoke`) return `${request.method} ${request.url}`
   if (!isSigned(request, text)) return 'the wrong signature'
+  if (text.length > 20_000_000) return 'the request is over 20 MB'
+  const image = body.messages.flatMap(({ content }) => content).filter(({ type }) => type === 'image').map(whatsWrongWithImage).find(problem => problem !== undefined)
+  if (image) return image
   if (body.anthropic_version !== 'bedrock-2023-05-31') return 'the wrong version'
   const known = ['anthropic_version', 'max_tokens', 'output_config', 'system', 'tools', 'messages']
   const unknown = Object.keys(body).find(key => !known.includes(key))
@@ -130,13 +135,39 @@ function whatsWrong(request, text, body, before) {
   return undefined
 }
 
+/** What the real API would refuse in an image, or undefined. */
+function whatsWrongWithImage({ type, source, ...rest }) {
+  if (Object.keys(rest).length > 0 || source?.type !== 'base64' || Object.keys(source).length !== 3) return 'image: Extra inputs are not permitted'
+  if (source.data.length > 5 * 1024 * 1024) return 'image exceeds 5 MB maximum'
+  const bytes = Buffer.from(source.data, 'base64')
+  if (bytes.toString('base64') !== source.data) return 'image: invalid base64'
+  const { image, error } = checkImage(bytes)
+  if (error) return `Could not process image: ${error}`
+  return image.type === source.media_type ? undefined : `The image was specified using the ${source.media_type} media type, but appears to be ${image.type}`
+}
+
+/** The tokens an image uses, as Anthropic works them out: one for each 28 pixels square, or part of one. */
+const imageTokens = ({ source }) => {
+  const { image: { width, height } } = checkImage(Buffer.from(source.data, 'base64'))
+  return Math.ceil(width / 28) * Math.ceil(height / 28)
+}
+
 /**
- * What a request uses, counting four characters as a token. It writes to the
+ * What a request uses, counting four characters as a token, and each image
+ * as Anthropic does. It writes to the
  * cache up to its last mark. It reads up to the last of its marks where the
  * last request had one too: the real one looks a little further back.
  */
 function usageOf(body, last) {
-  const size = blocks => Math.ceil(JSON.stringify(blocks).length / 4)
+  const size = blocks => {
+    let images = 0
+    const words = JSON.stringify(blocks, (key, value) => {
+      if (value?.type !== 'image') return value
+      images += imageTokens(value)
+      return undefined
+    })
+    return Math.ceil(words.length / 4) + images
+  }
   // Each place marked, by how many messages are before it, and what's up to there.
   const marked = ({ system, tools, messages }) => messages.flatMap(({ content }, index) => marksIn(content).length > 0 ? [index] : [])
     .map(index => size([tools, system, ...messages.slice(0, index + 1).map(unmarked)]))

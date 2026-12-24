@@ -81,6 +81,14 @@ locals {
   agent_model_arn = "arn:aws:bedrock:${var.region}::foundation-model/${local.agent_model}"
 }
 
+# Images designers add to the chat, in the bucket images.tf makes, if they're
+# switched on. The bucket is there either way, and still deletes what's in it.
+#
+# With them switched off, nothing here changes the task, or its role.
+locals {
+  images_arn = "${aws_s3_bucket.images.arn}/images/*"
+}
+
 data "aws_iam_policy_document" "execution" {
   statement {
     actions   = ["ssm:GetParameters"]
@@ -96,8 +104,8 @@ resource "aws_iam_role_policy" "execution" {
   policy = data.aws_iam_policy_document.execution.json
 }
 
-# Used by the running server: its EFS volume, ECS Exec, and the built-in
-# agent's model.
+# Used by the running server: its EFS volume, ECS Exec, the built-in agent's
+# model, and the images in the chat.
 resource "aws_iam_role" "task" {
   name                 = "${var.project_name}-task"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -134,6 +142,17 @@ data "aws_iam_policy_document" "task" {
 
     content {
       actions   = ["bedrock:InvokeModel"]
+      resources = [statement.value]
+    }
+  }
+
+  # A browser's upload is allowed by the server, so it's made with this role's
+  # right to put an object there, and nobody else's.
+  dynamic "statement" {
+    for_each = var.chat_images ? [local.images_arn] : []
+
+    content {
+      actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
       resources = [statement.value]
     }
   }
@@ -192,6 +211,7 @@ resource "aws_ecs_task_definition" "app" {
       ],
       local.notify ? [{ name = "NOTIFY_TEMPLATE_ID", value = var.notify_template_id }] : [],
       var.built_in_agent ? [{ name = "AGENT_MODEL", value = local.agent_model }] : [],
+      var.chat_images ? [{ name = "IMAGE_BUCKET", value = aws_s3_bucket.images.bucket }] : [],
     )
 
     # Until there's a template, there's no key to give it: signing in says
@@ -267,11 +287,18 @@ resource "aws_ecs_service" "app" {
   }
 
   # The roles' policies too, so a task never starts before it may read what
-  # it's given.
+  # it's given. And all of the images' bucket, so nothing's put in it before
+  # it's private, encrypted and set to delete, and if it can't be made, the
+  # task that's running is left as it is.
   depends_on = [
     aws_lb_listener_rule.app,
     aws_efs_mount_target.data,
     aws_iam_role_policy.execution,
     aws_iam_role_policy.task,
+    aws_s3_bucket_cors_configuration.images,
+    aws_s3_bucket_lifecycle_configuration.images,
+    aws_s3_bucket_policy.images,
+    aws_s3_bucket_public_access_block.images,
+    aws_s3_bucket_server_side_encryption_configuration.images,
   ]
 }

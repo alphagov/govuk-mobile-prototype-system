@@ -26,6 +26,12 @@
  * so there's only one copy, with `frame-ancestors 'none'`, which a <meta>
  * tag can't say.
  *
+ * One page may do one thing more: the Build page may connect to the bucket
+ * its designer's images are uploaded to, by its exact address. Its policy is
+ * the same one, with that address added to its `connect-src`, in its header
+ * and its <meta> tag alike, as a browser holds it to both. Every other page is
+ * sent it as it's written.
+ *
  * Added to a phone's home screen, the viewer must open the prototype it was
  * showing, not the viewer's default: its own manifest starts at `./`, so
  * every icon would open the same thing, called "Prototypes". So the page for
@@ -88,6 +94,9 @@ const SANDBOX = 'viewer/sandbox'
 /** What the Build page's page says, for the app to see. */
 const BUILD_MARK = '<meta name="viewer-build" content="on">'
 
+/** What the viewer's page may connect to, as its policy says it. */
+const CONNECTS = "connect-src 'self';"
+
 const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Not found\n' }
 
 /**
@@ -99,6 +108,7 @@ const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset
  * session, if any, may open the prototype with that id as their own.
  * `lookOf(session, name)` is how rough the prototype of that name looks, if
  * it's a designer's, and they may see it, or undefined for the app's own.
+ * `uploadsTo` is the bucket's address, or undefined if there isn't one.
  *
  * The viewer looks like the GOV.UK app, with fields to fill in, on an
  * address that isn't gov.uk, which is what phishing looks like. So its page
@@ -109,7 +119,7 @@ const NOT_FOUND = { status: 404, headers: { 'Content-Type': 'text/plain; charset
  * doesn't, counts as going to it. Under /preview/, it opens for any name:
  * `handle(request, { preview })`.
  */
-export async function viewer({ app, schema, library, titleOf, invitationIsLive, ownsPrototype, lookOf }) {
+export async function viewer({ app, schema, library, titleOf, invitationIsLive, ownsPrototype, lookOf, uploadsTo }) {
   /**
    * How the viewer's page opens for the prototype called `name`, to the
    * person who sent `request`, or undefined if it doesn't. There are three
@@ -138,6 +148,9 @@ export async function viewer({ app, schema, library, titleOf, invitationIsLive, 
   mounts.push(['viewer', await staticFiles(app)])
 
   const policy = await viewerPolicy(join(app, 'index.html'))
+  if (!policy.includes(CONNECTS)) throw new Error(`The viewer's page doesn't say ${CONNECTS}`)
+  /** `text`, the policy or the page it's stated in, letting the Build page upload images. */
+  const forBuilding = text => uploadsTo ? text.replace(CONNECTS, `connect-src 'self' ${uploadsTo};`) : text
   const manifest = JSON.parse(await readFile(join(app, 'manifest.webmanifest'), 'utf8'))
   const index = await readFile(join(app, 'index.html'), 'utf8')
   for (const [part, what] of [[MANIFEST_LINK, 'link its manifest as'], [ROOT_TAG, 'start with']]) {
@@ -175,10 +188,11 @@ export async function viewer({ app, schema, library, titleOf, invitationIsLive, 
           // Whichever way it opens, even under /preview/, a designer's
           // prototype has the look they chose.
           const look = lookOf(sessionOf(request), name)
-          const html = answer.body.toString('utf8')
+          const stated = answer.body.toString('utf8')
+          const html = (building ? forBuilding(stated) : stated)
             .replace(MANIFEST_LINK, building ? `${BUILD_MARK}\n  ${link}` : link)
             .replace(ROOT_TAG, look ? `<html lang="en" class="${lookClass(look)}">` : ROOT_TAG)
-          return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': policy, 'Cache-Control': 'no-store' }, body: html }
+          return { ...answer, headers: { ...answer.headers, 'Content-Security-Policy': building ? forBuilding(policy) : policy, 'Cache-Control': 'no-store' }, body: html }
         }
         if (pathname === '/viewer/manifest.webmanifest') {
           const title = await titleOf(name)

@@ -8,8 +8,15 @@
  *   GET  /build/<id>/draft      its draft, as Claude has edited it, for
  *                               the page to run: JSON, if it passes the checks
  *   POST /build/<id>/messages   the designer says something to Claude:
- *                               { text }, answered 201 { id }, or 503 if
+ *                               { text }, and up to three { images }, by
+ *                               their ids, answered 201 { id }, or 503 if
  *                               Claude isn't set up here
+ *   POST /build/<id>/images     the page asks to add an image to a message:
+ *                               { type }, answered 201 { id, url, fields },
+ *                               its id, and the form that uploads it,
+ *                               straight to the bucket (images.js)
+ *   GET  /build/<id>/images/<image>   an image in the chat, read from the
+ *                               bucket, and checked, each time
  *   POST /build/<id>/clear      the designer clears the chat: what's been
  *                               said is deleted, for good: 200 { cleared }
  *   POST /build/<id>/invitations   the prototype's link, for the page's Share
@@ -39,6 +46,7 @@
  * - `talk`, `{ talk, claude }`: first, whether they may talk to Claude, as an
  *   admin watching may not, and whether Claude is here, which it isn't on a
  *   server with no model
+ * - `images`, `{ add: true }`: next, if they may add images to what they say
  * - `version`, `{ version, savedAt }`: the latest version, as soon as the
  *   stream opens, and each new one as it's saved, which starts the draft
  *   again from it
@@ -58,10 +66,11 @@
  * - `cleared`, `{ upTo }`: the designer has cleared the chat, up to the
  *   message with that id. As the stream opens too, before the messages, if
  *   they ever have, as a page that opens it again may have missed it
- * - `message`, `{ id, from, text, at }`: something the designer or
- *   Claude said, `from` being `designer` or `agent`. As soon as the stream opens, what's been said so far,
- *   which a page that opens it again has already, by their ids. With `kept:
- *   false`, the store couldn't keep it
+ * - `message`, `{ id, from, text, at }`: something the designer or Claude said,
+ *   `from` being `designer` or `agent`, with the ids of its `images`, if it has
+ *   any. As soon as the stream opens, what's been said so far, which a page
+ *   that opens it again has already, by their ids. With `kept: false`, the
+ *   store couldn't keep it
  * - `agent`, `{ working, delivered }`: what Claude is doing: whether it's
  *   working on the prototype, and the id of the designer's last message it
  *   has read. As soon as the stream opens, and whenever it changes
@@ -78,6 +87,7 @@
  * for 60. Each time, the session is checked again, so a designer who signs
  * out, or whose session ends, hears nothing more.
  */
+import { IMAGE_ID } from '../domain/image.js'
 import { PROTOTYPE_ID } from '../domain/prototype.js'
 import { sessionOf } from './cookies.js'
 
@@ -87,8 +97,8 @@ export const KEEP_ALIVE_SECONDS = 25
 /** The most a message may be, in bytes: 2,000 characters, as JSON, of up to four bytes each, with room to spare. */
 export const MAX_MESSAGE_BYTES = 10_000
 
-/** The most a look may be, in bytes: its name, as JSON, with plenty to spare. */
-const MAX_LOOK_BYTES = 1000
+/** The most a look, or what kind an image is, may be, in bytes: a name, as JSON, with plenty to spare. */
+const MAX_NAME_BYTES = 1000
 
 const EVENTS = {
   'Content-Type': 'text/event-stream; charset=utf-8',
@@ -110,23 +120,25 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
 /**
  * The handler. `owns(session, id)` is whether the designer signed in with
  * that session may open the prototype with that id as their own.
- * `watch(session, id, watcher)` starts them watching it, `say(session,
- * id, asked)` sends their message, and `linkToShare(session, id)` gives its
- * link to share, making an invitation, with no label, only if it has none,
- * as the use cases do. `chooseLook(session, id, asked)` keeps how rough it
- * looks. `stop(session, id)` stops Claude, as they asked. `clear(session,
- * id)` clears the chat. `draft(session, id)` is the prototype's draft's
- * text, if they may open it. `origin()` is the
- * site's address, which a message's Origin must be. Returns undefined for a
- * page that doesn't exist.
+ * `watch(session, id, watcher)` starts them watching it, `say(session, id,
+ * asked)` sends their message, and `linkToShare(session, id)` gives its link to
+ * share, making an invitation, with no label, only if it has none, as the use
+ * cases do. `chooseLook(session, id, asked)` keeps how rough it looks.
+ * `allowUpload(session, id, asked)` lets the page add an image, and
+ * `showImage(session, id, image)` gives one in the chat. `stop(session, id)`
+ * stops Claude, as they asked. `clear(session, id)` clears the chat.
+ * `draft(session, id)` is the prototype's draft's text, if they may open it.
+ * `origin()` is the site's address, which a message's Origin must be. Returns
+ * undefined for a page that doesn't exist.
  */
-export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, draft, origin, repeat = every }) {
-  const posts = ['messages', 'invitations', 'look', 'clear', 'stop']
+export function build({ owns, watch, say, allowUpload, showImage, linkToShare, chooseLook, stop, clear, draft, origin, repeat = every }) {
+  const posts = ['messages', 'images', 'invitations', 'look', 'clear', 'stop']
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
-    if (!PROTOTYPE_ID.test(id ?? '') || more.length > 0 || ![undefined, 'events', 'draft', ...posts].includes(rest)) return undefined
-    const posted = posts.includes(rest)
+    const image = rest === 'images' && more.length === 1 && IMAGE_ID.test(more[0]) ? more[0] : undefined
+    if (!PROTOTYPE_ID.test(id ?? '') || (more.length > 0 && !image) || ![undefined, 'events', 'draft', ...posts].includes(rest)) return undefined
+    const posted = posts.includes(rest) && !image
     const methods = posted ? ['POST'] : ['GET', 'HEAD']
     if (!methods.includes(request.method)) {
       request.resume()
@@ -145,6 +157,14 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
       return posted ? NO_SUCH : undefined
     }
     if (rest === undefined) return { status: 303, headers: { Location: `/viewer/?prototype=${id}&build=on`, 'Cache-Control': 'no-store' } }
+
+    if (image) {
+      const { image: shown, notFound, failed } = await showImage(session, id, image)
+      // Signed out, or deleted, while it was read.
+      if (notFound || !owns(session, id)) return undefined
+      if (!shown) return { status: failed ? 503 : 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: failed ? 'This image can\'t be shown at the moment\n' : 'This image is no longer kept\n' }
+      return { status: 200, headers: { 'Content-Type': shown.type, 'Cache-Control': 'no-store' }, body: shown.bytes }
+    }
 
     if (rest === 'draft') {
       const body = draft(session, id)
@@ -168,16 +188,16 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
       return result.notFound ? NO_SUCH : json(200, result)
     }
 
-    if (rest === 'look' || rest === 'messages') {
-      const isLook = rest === 'look'
-      const body = await readJson(request, isLook ? MAX_LOOK_BYTES : MAX_MESSAGE_BYTES, isLook ? 'A look' : 'A message')
+    if (rest === 'look' || rest === 'messages' || rest === 'images') {
+      const [act, most, what] = { look: [chooseLook, MAX_NAME_BYTES, 'A look'], messages: [say, MAX_MESSAGE_BYTES, 'A message'], images: [allowUpload, MAX_NAME_BYTES, 'An image'] }[rest]
+      const body = await readJson(request, most, what)
       if (body.error) return json(body.status, { errors: [body.error] })
-      const result = isLook ? chooseLook(session, id, body.asked) : say(session, id, body.asked)
+      const result = await act(session, id, body.asked)
       if (result.notFound) return NO_SUCH
       if (result.errors) return json(422, { errors: result.errors })
       if (result.tooMany) return json(429, { errors: [result.tooMany] })
       if (result.unavailable) return json(503, { errors: [result.unavailable] })
-      return isLook ? json(200, { look: result.look }) : json(201, result.sent)
+      return rest === 'look' ? json(200, { look: result.look }) : json(201, result.sent ?? result.upload)
     }
 
     return {
@@ -192,6 +212,7 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
           return () => {}
         }
         message('talk', { talk: watched.talk, claude: watched.claude })
+        if (watched.images) message('images', { add: true })
         message('version', watched.latest)
         message('draft', watched.draft)
         message('look', { look: watched.look })

@@ -32,6 +32,9 @@ variable "domain_name" {
 locals {
   account_id    = data.aws_caller_identity.current.account_id
   app_roles_arn = "arn:aws:iam::${local.account_id}:role/${var.project_name}-*"
+  # The bucket images in the chat are kept in, which infra/images.tf makes, by
+  # this name: tests/infra.test.js checks.
+  images_bucket_arn = "arn:aws:s3:::${var.project_name}-images-${local.account_id}"
   region_scoped = {
     test     = "StringEquals"
     variable = "aws:RequestedRegion"
@@ -145,6 +148,14 @@ data "aws_iam_policy_document" "app_role_boundary" {
     resources = ["arn:aws:bedrock:${var.region}::foundation-model/anthropic.claude-sonnet-5-5"]
   }
 
+  # Images in the chat, in their own bucket, and nothing else in S3. Not to
+  # list them: the server knows the name of each it wants.
+  statement {
+    sid       = "ChatImages"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${local.images_bucket_arn}/images/*"]
+  }
+
   statement {
     sid = "MountEfs"
     actions = [
@@ -175,6 +186,53 @@ data "aws_iam_policy_document" "github_deploy" {
     sid       = "StateReadWrite"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.state.arn}/app/*"]
+  }
+
+  # The bucket for images in the chat, in infra/images.tf: what Terraform's
+  # AWS provider calls to make, read, change, tag and delete it, and its
+  # settings. Not the images in it: only the server may read, put or delete
+  # one. ListBucket is how the provider asks whether the bucket is there, and
+  # the reads of settings infra/ doesn't have, such as a website, are ones it
+  # makes of every bucket.
+  statement {
+    sid = "ChatImagesBucket"
+    actions = [
+      "s3:CreateBucket",
+      "s3:DeleteBucket",
+      "s3:ListBucket",
+      "s3:GetAccelerateConfiguration",
+      "s3:GetBucketAcl",
+      "s3:GetBucketCORS",
+      "s3:GetBucketLocation",
+      "s3:GetBucketLogging",
+      "s3:GetBucketObjectLockConfiguration",
+      "s3:GetBucketPolicy",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketRequestPayment",
+      "s3:GetBucketTagging",
+      "s3:GetBucketVersioning",
+      "s3:GetBucketWebsite",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:PutBucketCORS",
+      "s3:PutBucketPolicy",
+      "s3:DeleteBucketPolicy",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutBucketTagging",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutLifecycleConfiguration",
+      "s3:ListTagsForResource",
+      "s3:TagResource",
+      "s3:UntagResource",
+    ]
+    resources = [local.images_bucket_arn]
+
+    condition {
+      test     = local.region_scoped.test
+      variable = local.region_scoped.variable
+      values   = local.region_scoped.values
+    }
   }
 
   # Networking. Explicit actions so the role cannot launch instances.

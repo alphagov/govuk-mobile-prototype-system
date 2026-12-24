@@ -240,8 +240,11 @@ Each step is one pull request, reviewed before the next.
       decision of 10 December that it's forgotten.
 - [x] **Can designers use an agent of their own?** No. Everyone works with
       Claude, on the Build page. Decided by David, 24 December 2026.
-- [ ] **Can Claude be sent an image, or a Figma design?** Not yet. A designer
-      describes it instead.
+- [x] **Can Claude be sent an image?** Yes. A designer can add up to 3 to a
+      message, such as a screenshot or a sketch. Each is kept for a day.
+      Decided by David, 24 December 2026.
+- [ ] **Can Claude be sent a Figma design?** Not yet. A designer adds a
+      screenshot of it, or describes it.
 - [ ] **Where is it hosted, and at what address?** It now needs a server, so
       GitHub Pages won't do. Because of the phishing flag, it should be on a
       gov.uk address. Who can give us one, and a place to run it?

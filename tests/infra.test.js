@@ -239,3 +239,75 @@ test('nothing is left of the old backup\'s schedule: neither the server\'s roles
   const passes = statements.filter(statement => allows(statement, 'iam:PassRole'))
   assert.deepEqual(passes.map(({ conditions }) => conditions), [['test = "StringEquals" variable = "iam:PassedToService" values = ["ecs-tasks.amazonaws.com"]']])
 })
+
+// Images in the chat, in a private bucket of their own.
+const images = read('infra/images.tf')
+const imagesBucket = /resource "aws_s3_bucket" "images" {[^}]*?bucket = "([^\n]*)"\n}/.exec(images.replace(/^\s*#.*$/gm, ''))?.[1]
+// What infra/images.tf says of the bucket, of one kind.
+const setting = kind => new RegExp(`^resource "aws_s3_bucket_${kind}" "images" {\\n([\\s\\S]*?)^}$`, 'm').exec(images)?.[1].replace(/^\s*#.*$/gm, '').trim().replace(/\s+/g, ' ')
+
+test('the images\' bucket is private, encrypted, TLS only, and keeps no old versions', () => {
+  const own = 'bucket = aws_s3_bucket.images.id '
+  assert.equal(setting('public_access_block'), `${own}block_public_acls = true block_public_policy = true ignore_public_acls = true restrict_public_buckets = true`)
+  assert.equal(setting('server_side_encryption_configuration'), `${own}rule { apply_server_side_encryption_by_default { sse_algorithm = "AES256" } }`)
+  assert.equal(setting('policy'), `${own}policy = data.aws_iam_policy_document.images.json`)
+  // Its policy only ever refuses: nothing in it lets anyone in.
+  const policy = /^data "aws_iam_policy_document" "images" {\n([\s\S]*?)^}$/m.exec(images)[1]
+  assert.deepEqual([...policy.matchAll(/^\s*effect\s*= "(\w+)"$/gm)].map(([, effect]) => effect), ['Deny'])
+  assert.equal(policy.match(/^ {2}statement {$/gm).length, 1)
+  assert.match(policy, /actions = \["s3:\*"\]\s*resources = \[\s*aws_s3_bucket\.images\.arn,\s*"\$\{aws_s3_bucket\.images\.arn\}\/\*",\s*\]/)
+  assert.match(policy, /test\s*= "Bool"\s*variable = "aws:SecureTransport"\s*values\s*= \["false"\]/)
+  // So what's deleted is gone.
+  assert.doesNotMatch(images, /aws_s3_bucket_(versioning|replication_configuration|object_lock_configuration|acl|website_configuration)|force_destroy/)
+  assert.equal(/provider "aws" {\s*region = var\.region/.test(read('infra/versions.tf')) && defaultOf('region'), 'eu-west-2')
+})
+
+test('S3 deletes every image after a day, and any upload left unfinished', () => {
+  assert.equal(setting('lifecycle_configuration'), 'bucket = aws_s3_bucket.images.id rule { id = "delete-after-a-day" status = "Enabled" filter {} expiration { days = 1 } abort_incomplete_multipart_upload { days_after_initiation = 1 } }')
+})
+
+test('only a page on the site may send an image, and none may read one', () => {
+  assert.equal(setting('cors_configuration'), 'bucket = aws_s3_bucket.images.id cors_rule { allowed_methods = ["POST"] allowed_origins = ["https://${var.domain_name}"] }')
+})
+
+test('images are off unless they\'re switched on, and then all they need is given, and nothing else', () => {
+  assert.match(variables, /variable "chat_images" {[^}]*type\s*= bool\s*default\s*= (true|false)\s*}/)
+  assert.deepEqual([...ecs.matchAll(/var\.chat_images \? (\[.*\]) : \[\]/g)].map(([, given]) => given), [
+    '[local.images_arn]',
+    '[{ name = "IMAGE_BUCKET", value = aws_s3_bucket.images.bucket }]',
+  ])
+  assert.ok(main.includes('process.env.IMAGE_BUCKET'))
+  assert.ok(!ecs.includes('IMAGE_TEST_URL'))
+})
+
+test('the server may read, put and delete images in that one bucket, where it keeps them, and the boundary allows the same and no more of S3', () => {
+  assert.equal(imagesBucket, '${var.project_name}-images-${data.aws_caller_identity.current.account_id}')
+  assert.match(bootstrap, /images_bucket_arn = "arn:aws:s3:::\$\{var\.project_name\}-images-\$\{local\.account_id\}"/)
+  assert.match(ecs, /images_arn = "\$\{aws_s3_bucket\.images\.arn\}\/images\/\*"/)
+  assert.match(read('src/adapters/image-bucket.js'), /`images\/\$\{prototype\}\/\$\{image\}`/)
+
+  const actions = ['s3:GetObject', 's3:PutObject', 's3:DeleteObject']
+  const task = /^data "aws_iam_policy_document" "task" {\n([\s\S]*?)^}$/m.exec(ecs)[1]
+  assert.match(task, /for_each = var\.chat_images \? \[local\.images_arn\] : \[\]\s*content {\s*actions\s*= \["s3:GetObject", "s3:PutObject", "s3:DeleteObject"\]\s*resources = \[statement\.value\]\s*}/)
+  assert.equal(task.match(/"s3:/g).length, actions.length)
+  const s3 = boundary.filter(statement => statement.actions.some(action => /^(s3|\*)/i.test(action)))
+  assert.deepEqual(s3.map(({ actions, resources }) => ({ actions, resources })), [{ actions, resources: ['"${local.images_bucket_arn}/images/*"'] }])
+})
+
+test('the deploy role manages that one bucket, by named actions, in this Region, and can\'t read, put or delete an image in it', () => {
+  const s3 = statements.filter(statement => statement.actions.some(action => /^(s3|\*)/i.test(action)))
+  assert.deepEqual(s3.map(({ resources }) => resources), [['aws_s3_bucket.state.arn'], ['"${aws_s3_bucket.state.arn}/app/*"'], ['local.images_bucket_arn']])
+  const [,, bucket] = s3
+  for (const action of bucket.actions) {
+    assert.match(action, /^s3:[A-Za-z]+$/, `${action} is one S3 action, named`)
+    assert.doesNotMatch(action, /^s3:(Get|Put|Delete)Object|^s3:PutBucket(Versioning|Acl|Website)$/, action)
+  }
+  assert.deepEqual(bucket.conditions, ['test = local.region_scoped.test variable = local.region_scoped.variable values = local.region_scoped.values'])
+})
+
+test('a task is given the bucket only once it\'s private, encrypted, and set to delete what\'s in it', () => {
+  const waits = /depends_on = \[([^\]]*)\]/.exec(ecs)[1]
+  const kinds = [...images.matchAll(/^resource "(aws_s3_bucket_\w+)" "images"/gm)].map(([, kind]) => kind)
+  assert.equal(kinds.length, 5)
+  for (const kind of kinds) assert.ok(waits.includes(`${kind}.images,`), kind)
+})

@@ -43,6 +43,11 @@ export function newInvitationId() {
   return 'i' + base32(16)
 }
 
+/** A new image's id: `g` and 26 characters of base 32, 130 random bits. */
+export function newImageId() {
+  return 'g' + base32(26)
+}
+
 /** Random characters of base 32. 256 is a multiple of 32, so each is as likely. */
 function base32(length) {
   return [...randomBytes(length)].map(byte => BASE32[byte % 32]).join('')

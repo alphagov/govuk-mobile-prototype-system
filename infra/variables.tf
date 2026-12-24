@@ -82,3 +82,9 @@ variable "built_in_agent" {
   type        = bool
   default     = true
 }
+
+variable "chat_images" {
+  description = "Whether designers can add images to the chat on the Build page, kept for a day in the bucket images.tf makes. It needs built_in_agent too, as only the agent looks at them. bootstrap/ must be applied first, switched on or off, as it allows the deploy role to make the bucket: see AGENTS.md."
+  type        = bool
+  default     = true
+}

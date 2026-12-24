@@ -5,6 +5,8 @@
  *
  * Pure: the time is given, never read.
  */
+import { MAX_IMAGES } from '../../viewer/image.js'
+import { IMAGE_ID } from './image.js'
 
 /** The longest a message may be, in characters: a few paragraphs. */
 export const MAX_MESSAGE = 2000
@@ -16,18 +18,22 @@ export const MESSAGES_A_MINUTE = 10
 export const KEPT = 200
 
 /**
- * Reads a message a designer sent: `{ text }`. Returns `{ text }`, trimmed, or
- * `{ errors }`, each a sentence saying what to do.
+ * Reads a message a designer sent: `{ text, images }`, `images` being the ids
+ * of those they've uploaded to go with it, if any. Returns the same, the text
+ * trimmed, or `{ errors }`, each a sentence saying what to do.
  */
 export function readMessage(asked) {
   if (asked === null || typeof asked !== 'object' || Array.isArray(asked)) return { errors: ['Send a JSON object, such as { "text": "Make the button green" }'] }
   const errors = []
   for (const key of Object.keys(asked)) {
-    if (key !== 'text') errors.push(`A message has a text, not ${JSON.stringify(key)}`)
+    if (!['text', 'images'].includes(key)) errors.push(`A message has a text, not ${JSON.stringify(key)}`)
   }
-  const { text } = asked
+  const { text, images = [] } = asked
   if (typeof text !== 'string' || text.trim() === '' || [...text].length > MAX_MESSAGE) errors.push(`text must be text, of 1 to ${MAX_MESSAGE} characters`)
-  return errors.length > 0 ? { errors } : { text: text.trim() }
+  if (!Array.isArray(images) || !images.every(image => typeof image === 'string' && IMAGE_ID.test(image)) || new Set(images).size < images.length) {
+    errors.push('images must be a list of the ids of images you have added, each once')
+  } else if (images.length > MAX_IMAGES) errors.push(`A message may have up to ${MAX_IMAGES} images`)
+  return errors.length > 0 ? { errors } : { text: text.trim(), images }
 }
 
 /**

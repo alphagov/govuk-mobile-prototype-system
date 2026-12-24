@@ -40,6 +40,12 @@
  * has no key.
  * AGENT_TEST_URL is only for tests: an address on this machine to use in
  * place of both ECS's, for credentials, and Bedrock's.
+ *
+ * IMAGE_BUCKET is the name of the private S3 bucket that images a designer
+ * adds to the chat are kept in, for a day. Without it, or without a model to
+ * look at them, nobody's asked for any, and everything else works. The server
+ * signs in to it as the same role. IMAGE_TEST_URL is only for tests, too: an
+ * address on this machine to use in place of the bucket's.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -57,7 +63,8 @@ import { guests, isDesigners } from './adapters/guests.js'
 import { server } from './adapters/http.js'
 import { nightlyFiles } from './adapters/nightly-files.js'
 import { notify } from './adapters/notify.js'
-import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret } from './adapters/secrets.js'
+import { imageBucket } from './adapters/image-bucket.js'
+import { hash, newImageId, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
@@ -65,11 +72,13 @@ import { conversations } from './adapters/conversations.js'
 import { taskCredentials } from './adapters/task-credentials.js'
 import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
+import { uploads } from './adapters/uploads.js'
 import { draftFor } from './use-cases/drafts.js'
 import { answer, sayInterrupted, stopAnswering } from './use-cases/built-in-agent.js'
 import { changeMonthLimit, costsIn, findMonthLimit } from './use-cases/costs.js'
 import { changePerson, findPerson, listChanges, listPeople } from './use-cases/people.js'
 import { chooseLook, clearChat, say, watch } from './use-cases/build.js'
+import { allowUpload, showImage } from './use-cases/images.js'
 import { invite, linkToShare, listInvitations, lookForKey, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
 import { allPrototypes, deletePrototype, deletedTitle, findPrototype, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
@@ -89,7 +98,9 @@ const { email: rootAdmin } = readEmail(process.env.ROOT_ADMIN, allowedDomains)
 if (process.env.ROOT_ADMIN && !rootAdmin) console.error('ROOT_ADMIN isn\'t one email address people may sign in with, so there\'s no root admin')
 const sendLink = linkSender()
 const agentModel = process.env.AGENT_MODEL
+const credentials = agentModel && roleCredentials()
 const askModel = modelAsker(agentModel)
+const images = imageKeeper()
 // Whether Claude is on every designer's Build pages: not without a model.
 const hasBuiltIn = askModel !== undefined
 
@@ -115,6 +126,9 @@ const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, hash, now,
+  // The bucket images for the chat are in, if there is one, and those asked
+  // to be added to each chat in the last day, in memory.
+  images, uploads: uploads(), newImageId, logError: line => console.error(line),
   newLinkSecret, newSessionSecret, allowedDomains, rootAdmin, sendLink, hasBuiltIn, linkFor: secret => `${origin()}/sign-in/${secret}`,
   // The Build pages open on each prototype, in memory: so one server task.
   watching: watching(),
@@ -145,20 +159,18 @@ const builtIn = askModel && {
   system: systemPrompt(guidance('building')),
   references: Object.fromEntries(REFERENCES.map(name => [name, guidance(`references/${name}`)])),
   log: line => console.log(line),
-  logError: line => console.error(line),
 }
 
 // Before any page opens, or anything's asked of Claude.
 sayInterrupted(ports)
 
 /** The designer says something on the Build page. Claude starts on it, and carries on after this has answered. */
-function sayFrom(session, id, asked) {
-  const designer = designerFor(session)
-  const result = say(designer, id, asked, ports)
+async function sayFrom(session, id, asked) {
+  const result = await say(() => designerFor(session), id, asked, ports)
   if (result.sent) {
     // Asked again at each step, so signing out stops it.
     const mayGoOn = () => mayTalk(store.prototype(id), designerFor(session))
-    answer(designer, id, mayGoOn, builtIn).catch(error => console.error(`The built-in agent couldn't say it had stopped: ${error.name}`))
+    answer(designerFor(session), id, mayGoOn, builtIn).catch(error => console.error(`The built-in agent couldn't say it had stopped: ${error.name}`))
   }
   return result
 }
@@ -232,6 +244,8 @@ const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: sayFrom,
+  allowUpload: (session, id, asked) => allowUpload(designerFor(session), id, asked, ports),
+  showImage: (session, id, image) => showImage(designerFor(session), id, image, ports),
   stop: (session, id) => stopAnswering(designerFor(session), id, ports),
   clear: (session, id) => clearChat(designerFor(session), id, ports),
   linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
@@ -270,6 +284,7 @@ const theViewer = await viewer({
   app: fileURLToPath(new URL('../viewer', import.meta.url)),
   invitationIsLive: key => prototypeForKey(key, ports) !== undefined,
   ownsPrototype: owns,
+  uploadsTo: images?.address,
   schema: fileURLToPath(schema),
   library: fileURLToPath(new URL('../node_modules/govuk-mobile-prototype-components', import.meta.url)),
 })
@@ -352,11 +367,30 @@ function linkSender() {
  */
 function modelAsker(model) {
   if (!model) return undefined
-  const url = process.env.AGENT_TEST_URL || undefined
-  // Never anywhere else, so neither credentials nor what designers say can
-  // go to another address by accident.
-  if (url && !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) throw new Error('AGENT_TEST_URL is only for tests, so it must be an address on this machine, http://127.0.0.1: and a port')
-  return bedrock({ model, url, credentials: taskCredentials({ path: process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, url }) })
+  return bedrock({ model, url: testUrl('AGENT_TEST_URL'), credentials })
+}
+
+/** The ECS task's role's credentials: one holder of them, for the model and the images. */
+function roleCredentials() {
+  return taskCredentials({ path: process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, url: testUrl('AGENT_TEST_URL') })
+}
+
+/** Where images in the chat are kept, if there's a bucket for them, and a model to look at them. */
+function imageKeeper() {
+  const bucket = process.env.IMAGE_BUCKET
+  return bucket && askModel ? imageBucket({ bucket, credentials, url: testUrl('IMAGE_TEST_URL') }) : undefined
+}
+
+/**
+ * An address on this machine a test has the server use in place of one of
+ * AWS's, from the setting called `name`, or undefined. Never anywhere else,
+ * so neither credentials nor what designers say, or add, can go to another
+ * address by accident.
+ */
+function testUrl(name) {
+  const url = process.env[name] || undefined
+  if (url && !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) throw new Error(`${name} is only for tests, so it must be an address on this machine, http://127.0.0.1: and a port`)
+  return url
 }
 
 const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')
@@ -371,6 +405,8 @@ const listening = server(handleWithAdmin).listen(port, host, () => {
   // missed while no server was running.
   nightly.check()
   setInterval(nightly.check, 60_000)
+  // Images in memory are let go of a day after they're added, too.
+  setInterval(() => ports.conversations.letGo(now()), 60_000).unref()
 })
 
 // Asked to stop, as a host does before replacing it: stop taking requests,

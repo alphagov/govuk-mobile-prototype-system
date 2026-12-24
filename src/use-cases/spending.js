@@ -32,9 +32,10 @@ export function costThisMonth({ store, now }) {
  * Why the model mustn't be asked for this designer, `{ why, limit }`: a name
  * in WHY (src/domain/built-in-agent.js), and the limit it's about, if it is
  * one. Or undefined if it may be. What they may do is read each time, so a
- * change to it counts from the next request.
+ * change to it counts from the next request. `unsent` is how many tokens the
+ * images it hasn't been sent yet are, which count as if they'd been used.
  */
-export function whyNotAsk(designer, ports) {
+export function whyNotAsk(designer, ports, unsent = 0) {
   const { store, model, rootAdmin, underWay, now, logError } = ports
   try {
     const person = personFrom(store.person(designer.id), rootAdmin)
@@ -46,6 +47,8 @@ export function whyNotAsk(designer, ports) {
       budget: person?.budget,
       month: costThisMonth(ports),
       monthLimit: monthLimitFrom(store.monthLimit()),
+      // They're written to the cache, for the next request to read.
+      coming: costOf([{ model, input: 0, cacheWrite: unsent, cacheRead: 0, output: 0 }]).dollars,
     })
     if (reached?.why === 'noLimit') logError('The built-in agent has stopped, as a daily budget, or the monthly limit, can\'t be read')
     if (reached?.why === 'noPrice') logError(hasPrice(model) ? 'The built-in agent has stopped, as a model used this month has no price in src/domain/cost.js' : `The built-in agent has stopped, as ${model} has no price in src/domain/cost.js`)

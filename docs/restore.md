@@ -38,6 +38,9 @@ don't download them.
 the copies made before that**: in `nightly.db` until the next night, and in
 AWS Backup's until each expires, after 35 days. Nothing takes it out sooner.
 
+**Images added to a chat are never in a copy**, only their ids. They're kept for
+a day, in a bucket of their own, so a chat that's restored says they've gone.
+
 ## Check a copy
 
 You'll need this in each part below. Run it in the task, in `/app`, with the
