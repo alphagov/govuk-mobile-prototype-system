@@ -15,10 +15,10 @@ import { MODEL, agentSettings, says, startModel, using } from './helpers/model.j
 import { startPrototype } from './helpers/prototypes.js'
 import { askForLink, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
-// $0.20 in, $0.50 written to the cache, $0.10 read from it, $0.60 out: $1.40.
-const DOLLAR_FORTY = { input_tokens: 100_000, cache_creation_input_tokens: 200_000, cache_read_input_tokens: 1_000_000, output_tokens: 60_000 }
-// $1.00, and nothing else.
-const DOLLAR = { output_tokens: 100_000 }
+// $0.22 in, $0.55 written to the cache, $0.11 read from it, $0.66 out: $1.54.
+const EACH_KIND = { input_tokens: 100_000, cache_creation_input_tokens: 200_000, cache_read_input_tokens: 1_000_000, output_tokens: 60_000 }
+// $1.10, and nothing else.
+const OUTPUT_ONLY = { output_tokens: 100_000 }
 
 const store = testStore()
 const ada = { email: 'ada@dsit.gov.uk' }
@@ -127,26 +127,26 @@ test('each page open is sent the total as it opens, and after each step of Claud
   const each = () => pages.map(page => page.costs().map(({ text }) => text))
   try {
     assert.deepEqual(each(), Array(3).fill(['No cost recorded yet']))
-    const [first, second] = held({ ...using(['view_draft', {}]), usage: DOLLAR_FORTY }, { ...says('Done'), usage: DOLLAR })
+    const [first, second] = held({ ...using(['view_draft', {}]), usage: EACH_KIND }, { ...says('Done'), usage: OUTPUT_ONLY })
     await say(id, ada)
     first()
     // It's working still: the model hasn't answered again.
     await eventually(() => pages.every(page => page.costs().length === 2), 'the total after a step')
-    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $1.40']))
+    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $1.54']))
     assert.ok(!pages[0].heard('Done'))
-    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$1.40', '$1.40'])
+    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$1.54', '$1.54'])
 
     second()
     await eventually(() => pages.every(page => page.heard('Done')), 'the reply')
-    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $1.40', 'Estimated cost: $2.40']))
-    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$2.40', '$2.40'])
+    assert.deepEqual(each(), Array(3).fill(['No cost recorded yet', 'Estimated cost: $1.54', 'Estimated cost: $2.64']))
+    assert.deepEqual([await listed(id, ada), await listed(id, admin)], ['$2.64', '$2.64'])
     // Only the words: nothing else of what's used.
-    assert.deepEqual(pages[0].costs().at(-1), { text: 'Estimated cost: $2.40' })
+    assert.deepEqual(pages[0].costs().at(-1), { text: 'Estimated cost: $2.64' })
 
     // A stream opened again starts with the total as it is now.
     const again = await watch(id, ada)
     pages.push(again)
-    assert.deepEqual(again.costs(), [{ text: 'Estimated cost: $2.40' }])
+    assert.deepEqual(again.costs(), [{ text: 'Estimated cost: $2.64' }])
   } finally {
     pages.forEach(page => page.close())
   }
@@ -157,10 +157,10 @@ test('it\'s the prototype\'s whole total, not this conversation\'s, and no other
   usedBefore(id, 300_000)
   const [page, others] = [await watch(id, ada), await watch(other, ada)]
   try {
-    model.answer = () => ({ ...says('Done'), usage: DOLLAR })
+    model.answer = () => ({ ...says('Done'), usage: OUTPUT_ONLY })
     await say(id, ada)
     await eventually(() => page.heard('Done'), 'the reply')
-    assert.deepEqual(page.costs().map(({ text }) => text), ['Estimated cost: $3.00', 'Estimated cost: $4.00'])
+    assert.deepEqual(page.costs().map(({ text }) => text), ['Estimated cost: $3.30', 'Estimated cost: $4.40'])
     assert.deepEqual(others.costs().map(({ text }) => text), ['No cost recorded yet'])
   } finally {
     page.close()
@@ -172,7 +172,7 @@ test('an answer that comes after the designer presses Stop is in the total', asy
   const id = fresh(ada)
   const page = await watch(id, ada)
   try {
-    const [release] = held({ ...says('Too late'), usage: DOLLAR })
+    const [release] = held({ ...says('Too late'), usage: OUTPUT_ONLY })
     await say(id, ada)
     await eventually(() => model.requests.length === 1, 'the model being asked')
     assert.deepEqual(await (await post(`/build/${id}/stop`, ada)).json(), { stopped: true })
@@ -180,8 +180,8 @@ test('an answer that comes after the designer presses Stop is in the total', asy
     assert.equal(page.costs().length, 1)
     release()
     await eventually(() => page.costs().length === 2, 'the total after Stop')
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.00' })
-    assert.equal(await listed(id, ada), '$1.00')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.10' })
+    assert.equal(await listed(id, ada), '$1.10')
   } finally {
     page.close()
   }
@@ -191,7 +191,7 @@ test('clearing the chat leaves the total as it was, and an answer that comes aft
   const id = fresh(ada)
   const page = await watch(id, ada)
   try {
-    const [first, second] = held({ ...using(['view_draft', {}]), usage: DOLLAR_FORTY }, { ...says('Too late'), usage: DOLLAR })
+    const [first, second] = held({ ...using(['view_draft', {}]), usage: EACH_KIND }, { ...says('Too late'), usage: OUTPUT_ONLY })
     await say(id, ada)
     first()
     await eventually(() => model.requests.length === 2, 'the model being asked again')
@@ -201,13 +201,13 @@ test('clearing the chat leaves the total as it was, and an answer that comes aft
     const later = await watch(id, ada)
     later.close()
     assert.ok(!later.events.some(([event]) => event === 'message'))
-    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.40' }])
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.40' })
-    assert.equal(await listed(id, ada), '$1.40')
+    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.54' }])
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.54' })
+    assert.equal(await listed(id, ada), '$1.54')
 
     second()
-    await eventually(() => page.costs().at(-1).text !== 'Estimated cost: $1.40', 'the total changing')
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $2.40' })
+    await eventually(() => page.costs().at(-1).text !== 'Estimated cost: $1.54', 'the total changing')
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $2.64' })
     assert.ok(!page.heard('Too late'))
   } finally {
     page.close()
@@ -220,7 +220,7 @@ test('if a count can\'t be stored, it says some is missing, on pages opened late
   const writing = new DatabaseSync(storePath(store))
   /** Claude answers, while something else is writing to the store. */
   const loseOne = async words => {
-    model.answer = () => { writing.exec('BEGIN IMMEDIATE'); return { ...says(words), usage: DOLLAR } }
+    model.answer = () => { writing.exec('BEGIN IMMEDIATE'); return { ...says(words), usage: OUTPUT_ONLY } }
     try {
       await say(id, ada)
       await eventually(() => page.heard(words), words)
@@ -231,13 +231,13 @@ test('if a count can\'t be stored, it says some is missing, on pages opened late
   try {
     await loseOne('One')
     assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: not known' })
-    model.answer = () => ({ ...says('Two'), usage: DOLLAR })
+    model.answer = () => ({ ...says('Two'), usage: OUTPUT_ONLY })
     await say(id, ada)
     await eventually(() => page.heard('Two'), 'the next answer')
-    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.00, with some missing' })
+    assert.deepEqual(page.costs().at(-1), { text: 'Estimated cost: $1.10, with some missing' })
     const later = await watch(id, admin)
     later.close()
-    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.00, with some missing' }])
+    assert.deepEqual(later.costs(), [{ text: 'Estimated cost: $1.10, with some missing' }])
   } finally {
     writing.close()
     page.close()
@@ -255,7 +255,7 @@ test('a designer without the agent is sent nothing of it, nor is an admin on the
     withIt.close()
     assert.ok(!without.events.some(([event]) => event === 'cost'), who.email)
     assert.doesNotMatch(JSON.stringify(without.events), /cost|Claude|\$/i)
-    assert.deepEqual(withIt.costs(), [{ text: 'Estimated cost: $3.00' }], who.email)
+    assert.deepEqual(withIt.costs(), [{ text: 'Estimated cost: $3.30' }], who.email)
   }
 })
 
@@ -298,14 +298,14 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await page.evaluate('(() => { window.stillHere = true })()')
       const was = await place(page)
 
-      const [first, second] = held({ ...using(['view_draft', {}]), usage: { output_tokens: 1 } }, { ...says('Done'), usage: DOLLAR_FORTY })
+      const [first, second] = held({ ...using(['view_draft', {}]), usage: { output_tokens: 1 } }, { ...says('Done'), usage: EACH_KIND })
       await say(id, ada)
       first()
       await until(page, costIs('Estimated cost: Less than $0.01'), 'the total after a step')
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__working')?.textContent`), 'Claude is working')
       assert.deepEqual(await place(page), was)
       second()
-      await until(page, costIs('Estimated cost: $1.40'), 'the total at the end')
+      await until(page, costIs('Estimated cost: $1.54'), 'the total at the end')
       await until(page, `!document.querySelector('.viewer-build__working')`, 'Claude finishing')
       assert.deepEqual(await place(page), was)
 
@@ -321,7 +321,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.equal((await post(`/build/${id}/clear`, ada)).status, 200)
       await until(page, `!document.querySelector('.viewer-build__messages').textContent.includes('Done')`, 'the chat being cleared')
       await page.settle()
-      assert.equal(await page.evaluate(costIs('Estimated cost: $1.40')), true)
+      assert.equal(await page.evaluate(costIs('Estimated cost: $1.54')), true)
       assert.equal(await page.evaluate(`${COST}.checkVisibility()`), true)
       assert.deepEqual(await place(page), was)
 
@@ -331,7 +331,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await running.exited
       usedBefore(id, 100_000)
       running = await start(port)
-      await until(page, costIs('Estimated cost: $2.40'), 'the total once the stream is back')
+      await until(page, costIs('Estimated cost: $2.64'), 'the total once the stream is back')
       assert.equal(await page.evaluate('window.stillHere'), true)
     } finally {
       await close()

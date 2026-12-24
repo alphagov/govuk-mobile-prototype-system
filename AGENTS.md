@@ -765,9 +765,11 @@ has yet checked in the log that the cache works.
   "some missing", or is "not known" if there's no other. The lists don't.
 - **What it costs is worked out only when it's shown**, by
   `src/domain/cost.js`, so correcting a price there corrects what came before
-  too. The prices are Anthropic's own, as AWS's for London weren't found, so
-  it's an estimate, and always called one. The bill may be higher:
-  Anthropic says Bedrock charges 10% more to keep requests in a Region.
+  too. The prices are AWS's own for London, from its public price list,
+  whose address is there. It's still an estimate, and always called one: they
+  leave out VAT and any discount, and not every token paid for is counted.
+  AWS's prices can change, and nothing here notices, so check them now and
+  then, and whenever the model changes.
   Tokens of a model with no price are shown as how many there are, "with no
   price", never as nothing, and a test fails if the model that's hosted has
   none. Under a cent is "Less than $0.01". With no tokens kept, it's "None

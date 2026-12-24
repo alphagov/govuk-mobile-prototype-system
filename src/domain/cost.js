@@ -11,15 +11,16 @@
  * million tokens of each kind. `cacheWrite` is for a cache kept five
  * minutes, the only kind asked for (src/adapters/bedrock.js).
  *
- * These are Anthropic's own prices, as of 23 December 2026:
- * https://platform.claude.com/docs/en/about-claude/pricing
- * AWS sends the bill, and its price for London wasn't found on its own
- * pages, so what's worked out from these is an estimate. The same page says
- * that Bedrock charges 10% more to keep requests in a Region, so the bill
- * may be higher.
+ * These are AWS's own prices for London, as of 24 December 2026, from its
+ * public price list, where each is "Standard", not "Standard, Global": those
+ * are 10% less, for requests that may be answered in any Region, and the
+ * server asks only London.
+ * https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/eu-west-2/index.json
+ * What's worked out from them is still an estimate: they leave out VAT and
+ * any discount, and not every token paid for can be counted (AGENTS.md).
  */
 export const PRICES = {
-  'anthropic.claude-sonnet-5-5': { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10 },
+  'anthropic.claude-sonnet-5-5': { input: 2.2, cacheWrite: 2.75, cacheRead: 0.11, output: 11 },
 }
 
 /**
