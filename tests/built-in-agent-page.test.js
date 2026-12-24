@@ -143,7 +143,7 @@ test('in Chrome, an admin watches Claude work, with no way to talk to it or stop
     await until(page, `document.querySelector('.viewer-build__status').textContent === 'The agent is connected'`, 'Claude being there')
     await say(page, 'Say it in Welsh')
     await until(watching, `document.querySelector('.viewer-build__working')?.textContent === 'The agent is working'`, 'the admin seeing Claude work')
-    assert.deepEqual(await watching.evaluate(`['say', 'send', 'stop'].map(name => getComputedStyle(document.querySelector('.viewer-build__' + name)).display)`), ['none', 'none', 'none'])
+    assert.deepEqual(await watching.evaluate(`['say', 'send', 'stop'].map(name => document.querySelector('.viewer-build__' + name).checkVisibility())`), [false, false, false])
   } finally {
     await close()
     await closeWatching()

@@ -17,6 +17,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { settle } from './chrome.js'
 
+/** The keys `press` can press, by name, each as WebDriver names it. */
+const KEYS = { Tab: '\uE004', Enter: '\uE006', ' ': ' ' }
+const SHIFT = '\uE008'
+
 export const FIREFOX = process.env.FIREFOX ?? '/Applications/Firefox.app/Contents/MacOS/firefox'
 
 /**
@@ -79,7 +83,9 @@ export async function launch({ width = 800, height = 1000, scale = 2, scheme = '
     })
 
     await send('session.new', { capabilities: {} })
-    const { contexts: [{ context }] } = await send('browsingContext.getTree', {})
+    // A tab of its own, in front. In the one it starts with, headless, nothing
+    // is ever :focus, and a key presses no button.
+    const { context } = await send('browsingContext.create', { type: 'tab' })
     await send('browsingContext.setViewport', { context, viewport: { width, height }, devicePixelRatio: scale })
 
     /** What `expression` comes to in the page, awaited: anything JSON can carry. */
@@ -100,6 +106,13 @@ export async function launch({ width = 800, height = 1000, scale = 2, scheme = '
       async open(url) {
         await send('browsingContext.navigate', { context, url, wait: 'complete' })
         await settle(evaluate)
+      },
+
+      /** Presses a key, such as Tab, as a person would, holding Shift or not. */
+      async press(key, { shift = false } = {}) {
+        const pressed = [{ type: 'keyDown', value: KEYS[key] }, { type: 'keyUp', value: KEYS[key] }]
+        const actions = shift ? [{ type: 'keyDown', value: SHIFT }, ...pressed, { type: 'keyUp', value: SHIFT }] : pressed
+        await send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] })
       },
 
       /** Waits until the page has nothing left to fetch or draw. */

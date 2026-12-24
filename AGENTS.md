@@ -537,6 +537,12 @@ addresses.
   box to write in. What's useful only now and then, such as when the latest
   version was saved, is behind "About this page". David asked for it lean on
   10 December 2026: don't add explanations to it.
+- **One box holds everything to send**: the text, any images above it, and,
+  along its bottom, the button to add images, Stop, while Claude works, and
+  Send. It looks as GOV.UK's textarea does, focus style too. It grows as it's
+  written in, but never so far that the conversation has less than its least
+  height, in sight, while the window has room for both: `fit`, in
+  `viewer/build.js`.
 - **The designer and Claude talk in the panel.** Its box to write in shows
   only once `talk` says they may, so an admin never sees it, nor anyone on a
   server without a model. The designer's messages are sent with `fetch`, to
@@ -626,6 +632,18 @@ screenshot or a sketch, for Claude to work from. David decided on 24 December
 a permission that's short, and for one image, as the firewall in front of the
 site takes only small requests. So never send an image through the site.
 
+- **They're added in the box itself**, as in other AI chats, which David asked
+  for on 24 December 2026: with a small button in its corner, whose name, "Add
+  images", is its tooltip, or by pasting or dropping them on it. All three go
+  through the same checks (`viewer/add-images.js`). Words copied with a picture
+  of them, as from a spreadsheet, are pasted as words. Those added are small
+  pictures along its top, each with a button to remove it. There's no hint: what
+  may be added is said only when something can't be. But while there's an image
+  in the box, it says "Do not add screenshots with real people's details." Keep
+  that: it's how we ask for no real personal data.
+- **The way to add them comes and goes with the `images` event**, while the page
+  is open. If it goes with images in the box, they're taken out, and the box
+  says so.
 - **The page draws each one again first**, with a canvas, no bigger than the
   model uses, which drops what else a file says, such as where a photo was
   taken. That's a kindness, not a check: it's the browser's, so nothing of it
