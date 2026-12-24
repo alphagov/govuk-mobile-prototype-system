@@ -42,7 +42,7 @@ const hrefOf = item => /href="([^"]+)"/.exec(item)[1]
 const isMarked = item => item.includes('aria-current="true"')
 const PLACES = ['/get-started/', '/account/prototypes/', '/account/']
 
-test('Admin comes after Your account, on every page, for a manager, an admin and the root admin, and none of those pages is ever cached', async () => {
+test('Admin comes before Your account, on every page, for a manager, an admin and the root admin, and none of those pages is ever cached', async () => {
   const link = await askForLink(running, 'new@dsit.gov.uk')
   for (const who of [manager, admin, ROOT]) {
     const theirs = who === manager ? [] : [`/account/prototypes/${adas}`, `/account/prototypes/${adas}/delete`]
@@ -51,8 +51,8 @@ test('Admin comes after Your account, on every page, for a manager, an admin and
       const what = `${path} for ${who.email}`
       assert.equal(response.headers.get('cache-control'), 'no-store', what)
       const items = itemsOf(await response.text())
-      assert.deepEqual(items.map(hrefOf), [...PLACES, '/admin/'], what)
-      assert.equal(isMarked(items.at(-1)), path.startsWith('/admin/'), what)
+      assert.deepEqual(items.map(hrefOf), ['/get-started/', '/account/prototypes/', '/admin/', '/account/'], what)
+      assert.equal(isMarked(items[2]), path.startsWith('/admin/'), what)
     }
   }
 })
@@ -71,9 +71,9 @@ test('in the section, every page marks Admin, and nothing else', async () => {
 })
 
 test('Admin is written as the site writes its other items, marked or not', async () => {
-  const [getStarted, , , plain] = itemsOf(await (await get('/', admin)).text())
+  const [getStarted, , plain] = itemsOf(await (await get('/', admin)).text())
   assert.equal(plain, getStarted.replace('/get-started/', '/admin/').replace('Get started', 'Admin'))
-  const marked = itemsOf(await (await get('/admin/', admin)).text()).at(-1)
+  const marked = itemsOf(await (await get('/admin/', admin)).text())[2]
   const itself = itemsOf(await (await get('/get-started/', admin)).text())[0]
   assert.equal(marked, itself.replace('/get-started/', '/admin/').replace('Get started', 'Admin'))
 })
@@ -96,7 +96,7 @@ test('a designer, and anyone not signed in, gets each built page exactly as it\'
 test('for those who may see it, a built page is the same but for the item, and what isn\'t a page is as it was', async () => {
   for (const [path, file] of Object.entries(BUILT)) {
     const html = await (await get(path, manager)).text()
-    const without = html.replace(/<li class="govuk-service-navigation__item">\s*<a class="govuk-service-navigation__link" href="\/admin\/">\s*Admin\s*<\/a>\s*<\/li>\s*(?=<\/ul>)/, '')
+    const without = html.replace(/<li class="govuk-service-navigation__item">\s*<a class="govuk-service-navigation__link" href="\/admin\/">\s*Admin\s*<\/a>\s*<\/li>\s*(?=<li)/, '')
     assert.notEqual(without, html, path)
     assert.equal(without.replace(/\s+/g, ' '), readFileSync(`${REPO}_site/${file}`, 'utf8').replace(/\s+/g, ' '), path)
   }
@@ -110,17 +110,17 @@ test('for those who may see it, a built page is the same but for the item, and w
 })
 
 test('it comes and goes with their role, and with their session', async () => {
-  const last = async who => hrefOf(itemsOf(await (await get('/get-started/', who)).text()).at(-1))
-  assert.equal(await last(ada), '/account/')
+  const sees = async who => itemsOf(await (await get('/get-started/', who)).text()).map(hrefOf).includes('/admin/')
+  assert.equal(await sees(ada), false)
   await change(ROOT, ada, 'role', 'manager')
-  assert.equal(await last(ada), '/admin/')
+  assert.equal(await sees(ada), true)
   await change(ROOT, ada, 'role', 'designer')
-  assert.equal(await last(ada), '/account/')
+  assert.equal(await sees(ada), false)
   const leaving = { email: 'leaving@dsit.gov.uk' }
   await join(leaving, 'manager')
-  assert.equal(await last(leaving), '/admin/')
+  assert.equal(await sees(leaving), true)
   assert.equal((await post('/sign-out', {}, leaving)).status, 303)
-  assert.equal(await last(leaving), '/account/')
+  assert.equal(await sees(leaving), false)
 })
 
 test('nothing of managing is where it was, in the account, for anyone, by any method', async () => {

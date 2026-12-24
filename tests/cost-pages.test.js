@@ -63,7 +63,7 @@ test('this month\'s, each designer\'s, each day\'s with its tokens, and the mont
   const html = await page('/admin/costs/', manager)
   assert.equal(so(html), `${monthName(day())} so far: $6.38 of the $500 limit`)
   // The most first.
-  assert.deepEqual(rowsOf(html, 'By designer'), [[ada.email, '$6.27', '$6.27'], [bob.email, '$0.11', '$0.11']])
+  assert.deepEqual(rowsOf(html, 'By user'), [[ada.email, '$6.27', '$6.27'], [bob.email, '$0.11', '$0.11']])
   assert.deepEqual(rowsOf(html, 'By day'), [[dayName(day()), '$6.38', '1,000,000', '1,000,000', '2,000,000', '110,000']])
   assert.deepEqual(rowsOf(html, 'Earlier months'), [[monthName(lastDay(1)), '$13.72'], [monthName(lastDay(3)), 'Less than $0.01']])
   assert.doesNotMatch(html, /Change the monthly limit/)
@@ -71,7 +71,7 @@ test('this month\'s, each designer\'s, each day\'s with its tokens, and the mont
   const last = await page(`/admin/costs/${lastDay(1).slice(0, 7)}`, manager)
   assert.match(last, new RegExp(`<h1 class="govuk-heading-l">Costs in ${monthName(lastDay(1))}</h1>`))
   assert.equal(so(last), '$13.72')
-  assert.deepEqual(rowsOf(last, 'By designer'), [[bob.email, '$11.00'], [ada.email, '$2.72']])
+  assert.deepEqual(rowsOf(last, 'By user'), [[bob.email, '$11.00'], [ada.email, '$2.72']])
   assert.deepEqual(rowsOf(last, 'By day'), [[dayName(lastDay(1)), '$11.00', '0', '0', '0', '1,000,000'], [`2 ${monthName(lastDay(1)).split(' ')[0]}`, '$2.72', '1,234,567', '0', '0', '0']])
   assert.equal(rowsOf(last, 'Earlier months'), undefined)
 

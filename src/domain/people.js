@@ -98,7 +98,7 @@ export function readChange(what, given) {
   if (what === 'budget') return readDollars(text, 'Daily budget', MAX_BUDGET)
   if (what === 'monthLimit') return readDollars(text, 'Monthly limit', MAX_MONTH_LIMIT)
   if (['on', 'off'].includes(text)) return { value: text }
-  return { error: what === 'claude' ? 'Select whether they can use Claude' : 'Select whether they can sign in' }
+  return { error: what === 'claude' ? 'Select whether they can use Bedrock' : 'Select whether they can sign in' }
 }
 
 /** A whole number of dollars, from 0 to `most`, written in digits alone. */

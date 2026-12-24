@@ -36,7 +36,7 @@ const inWords = (what, value) => {
 }
 
 /** What a change was to, in words. */
-const CHANGED = { role: 'role', budget: 'daily budget', claude: 'Claude', signIn: 'signing in', monthLimit: 'monthly limit' }
+const CHANGED = { role: 'role', budget: 'daily budget', claude: 'Bedrock', signIn: 'signing in', monthLimit: 'monthly limit' }
 
 /**
  * The handler, for a request and `who()`, which finds the person signed in
@@ -50,7 +50,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
       ${breadcrumbs(ADMIN)}
       ${column(html`
         <h1 class="govuk-heading-l">People</h1>
-        <p class="govuk-body">Everyone who has signed in, with Claude's estimated cost for each.</p>
+        <p class="govuk-body">Everyone who has signed in, with Bedrock's estimated cost for each.</p>
         <p class="govuk-body"><a class="govuk-link" href="/admin/people/changes">See who changed what</a></p>`)}
       ${scrolls('People', html`
       <table class="govuk-table govuk-table--small-text-until-tablet app-managing">
@@ -67,7 +67,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
           <tr class="govuk-table__row" id="person-${id}">
             <th scope="row" class="govuk-table__header"><a class="govuk-link" href="/admin/people/${id}">${email}</a></th>
             <td class="govuk-table__cell">${ROLES[role].title}${claude === 'off' ? html`
-              <strong class="govuk-tag govuk-tag--red">Claude off</strong>` : ''}${signIn === 'off' ? html`
+              <strong class="govuk-tag govuk-tag--red">Bedrock off</strong>` : ''}${signIn === 'off' ? html`
               <strong class="govuk-tag govuk-tag--red">Signing in off</strong>` : ''}</td>
             <td class="govuk-table__cell">${costWords(today)} of ${dollars(budget)}</td>
             <td class="govuk-table__cell">${costWords(month)}</td>
@@ -82,7 +82,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
     const banner = {
       role: html`${email} is now a${role === 'admin' ? 'n' : ''} ${ROLES[role].title.toLowerCase()}.`,
       budget: html`The daily budget for ${email} is now ${dollars(budget)}.`,
-      claude: html`Claude is now ${claude} for ${email}.`,
+      claude: html`Bedrock is now ${claude} for ${email}.`,
       signIn: html`Signing in is now ${signIn} for ${email}.`,
     }[Object.hasOwn(WHAT, changed ?? '') ? WHAT[changed] : '']
     const row = (name, value, tail) => {
@@ -104,7 +104,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
           row('Daily budget', dollars(budget), 'budget'),
           row('Cost today', costWords(today)),
           row('Cost this month', costWords(month)),
-          row('Claude', claude === 'on' ? 'On' : isOff, 'claude'),
+          row('Bedrock', claude === 'on' ? 'On' : isOff, 'claude'),
           row('Signing in', signIn === 'on' ? 'On' : isOff, 'sign-in'),
         ]}
         </dl>
@@ -128,16 +128,16 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
       },
       budget: {
         title: `Daily budget for ${email}`,
-        field: dollarsInput({ hint: `The most Claude may cost for them in a day, in whole US dollars, up to ${dollars(MAX_BUDGET)}. With 0, Claude will not answer them. The monthly limit for everyone still counts.`, value: given ?? now ?? '' }),
+        field: dollarsInput({ hint: `The most Bedrock may cost for them in a day, in whole US dollars, up to ${dollars(MAX_BUDGET)}. With 0, Bedrock will not answer them. The monthly limit for everyone still counts.`, value: given ?? now ?? '' }),
       },
       claude: {
-        title: `Can ${email} use Claude?`,
+        title: `Can ${email} use Bedrock?`,
         field: radios({
           hint: kept,
           chosen: given ?? now,
           options: [
             { value: 'on', text: 'Yes', hint: 'Up to their daily budget' },
-            { value: 'off', text: 'No', hint: 'Claude stops at once, even part-way through its work, and tells them it has been turned off' },
+            { value: 'off', text: 'No', hint: 'Bedrock stops at once, even part-way through its work, and tells them it has been turned off' },
           ],
         }),
       },
@@ -148,7 +148,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
           chosen: given ?? now,
           options: [
             { value: 'on', text: 'Yes', hint: 'With a link sent to their email address' },
-            { value: 'off', text: 'No', hint: 'They are signed out everywhere at once, and Claude stops working for them' },
+            { value: 'off', text: 'No', hint: 'They are signed out everywhere at once, and Bedrock stops working for them' },
           ],
         }),
       },

@@ -74,11 +74,11 @@ export function limitReached(model, { today, budget, month, monthLimit }) {
 
 /** What those who see costs are warned of, from what everyone's prototypes have cost this month, as `costOf` gives it, and the month's limit, or undefined. */
 export function monthWarning({ dollars: used, unpriced }, limit) {
-  if (unpriced > 0) return 'Claude has used a model with no price on this site, so its cost is not known. It has stopped for everyone.'
-  if (limit === undefined) return 'This site cannot read the monthly limit, so Claude has stopped for everyone.'
-  if (limit === 0) return 'The monthly limit is $0, so Claude is off for everyone.'
-  if (used >= limit) return `Claude has reached this month’s limit of ${dollars(limit)}. It has stopped for everyone until the 1st of next month.`
-  if (used >= limit * WARN_AT) return `Claude has used at least ${WARN_AT * 100}% of this month’s limit of ${dollars(limit)}. When it reaches it, it stops for everyone.`
+  if (unpriced > 0) return 'Bedrock has used a model with no price on this site, so its cost is not known. It has stopped for everyone.'
+  if (limit === undefined) return 'This site cannot read the monthly limit, so Bedrock has stopped for everyone.'
+  if (limit === 0) return 'The monthly limit is $0, so Bedrock is off for everyone.'
+  if (used >= limit) return `Bedrock has reached this month’s limit of ${dollars(limit)}. It has stopped for everyone until the 1st of next month.`
+  if (used >= limit * WARN_AT) return `Bedrock has used at least ${WARN_AT * 100}% of this month’s limit of ${dollars(limit)}. When it reaches it, it stops for everyone.`
   return undefined
 }
 

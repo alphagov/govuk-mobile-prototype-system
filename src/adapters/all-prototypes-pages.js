@@ -33,7 +33,7 @@ export function allPrototypesPages({ shell, allPrototypes, restorePrototype }) {
             ? html`<p class="govuk-body">No one has saved any prototypes yet.</p>`
             : mayManage
               ? html`<p class="govuk-body">Every designer's prototypes. You are an admin, so you can open any of them, invite people to see it, and delete it. A deleted prototype cannot be opened by anyone until you restore it.</p>`
-              : html`<p class="govuk-body">Every designer's prototypes, with Claude's estimated cost on each. You are a manager, so you cannot open them.</p>`}
+              : html`<p class="govuk-body">Every designer's prototypes, with Bedrock's estimated cost on each. You are a manager, so you cannot open them.</p>`}
         </div>
       </div>
       ${all.length === 0 ? '' : scrolls('All prototypes', html`

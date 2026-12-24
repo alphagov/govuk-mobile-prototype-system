@@ -63,8 +63,8 @@ export function costPages({ shell, costsIn, findMonthLimit, changeMonthLimit }) 
         <p class="govuk-body-l">${isNow ? html`${monthName(month)} so far: ${costWords(cost)} of the ${dollars(limit)} limit` : costWords(cost)}</p>
         ${warned === undefined ? '' : warning(warned)}
         ${mayChangeLimit ? html`<p class="govuk-body"><a class="govuk-link" href="/admin/costs/limit">Change the monthly limit</a></p>` : ''}
-        <p class="govuk-body">What Claude has cost, for everyone. These are estimates, in US dollars, without VAT. Deleted prototypes count. Days and months are by UTC.</p>`)}
-      ${designers.length === 0 ? '' : table('By designer', ['Designer', ...(isNow ? ['Today', 'This month'] : ['Cost'])],
+        <p class="govuk-body">What Bedrock has cost, for everyone. These are estimates, in US dollars, without VAT. Deleted prototypes count. Days and months are by UTC.</p>`)}
+      ${designers.length === 0 ? '' : table('By user', ['User', ...(isNow ? ['Today', 'This month'] : ['Cost'])],
         designers.map(({ id, email, today, cost }) => [html`<a class="govuk-link" href="/admin/people/${id}">${email}</a>`, ...(isNow ? [costWords(today)] : []), costWords(cost)]))}
       ${days.length === 0 ? '' : table('By day', ['Day', 'Cost', 'Input tokens', 'Written to cache', 'Read from cache', 'Output tokens'],
         days.map(({ day, cost, tokens }) => [dayName(day), costWords(cost), ...[tokens.input, tokens.cacheWrite, tokens.cacheRead, tokens.output].map(count => NUMBER.format(count))]))}
@@ -79,7 +79,7 @@ export function costPages({ shell, costsIn, findMonthLimit, changeMonthLimit }) 
       title,
       error,
       back: '/admin/costs/',
-      field: dollarsInput({ hint: `The most Claude may cost for everyone together in a month, in whole US dollars, up to ${dollars(MAX_MONTH_LIMIT)}. When it is reached, Claude stops for everyone. With 0, it stops now.`, value: given ?? limit ?? '' }),
+      field: dollarsInput({ hint: `The most Bedrock may cost for everyone together in a month, in whole US dollars, up to ${dollars(MAX_MONTH_LIMIT)}. When it is reached, Bedrock stops for everyone. With 0, it stops now.`, value: given ?? limit ?? '' }),
     }))
   }
 
