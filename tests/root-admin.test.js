@@ -48,7 +48,7 @@ test('the root admin is whoever the server is given, whatever was changed about 
   await given(two.email, async ({ join, get, page }) => {
     await join(two)
     const summary = summaryOf(await page(`/admin/people/${two.id}`, two))
-    assert.deepEqual([summary.Claude, summary['Signing in']], ['On', 'On'])
+    assert.deepEqual([summary.Bedrock, summary['Signing in']], ['On', 'On'])
     assert.match(summary.Role, /^Root admin/)
     await join(one)
     assert.equal((await get('/admin/people/', one)).status, 404, 'the last root admin still has their rights')
