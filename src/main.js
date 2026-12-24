@@ -27,6 +27,11 @@
  * printed here, on this machine; hosted, over HTTPS, signing in isn't
  * available yet.
  *
+ * ROOT_ADMIN is the address of the one admin nobody can remove on the site,
+ * a secret, as it's someone's address. Without it, or if it isn't an address
+ * people may sign in with, there's no root admin, and the server still
+ * starts. They make the other admins and the managers, on the site.
+ *
  * Claude, on Amazon Bedrock, is built in to the Build page, and is what
  * changes prototypes. AGENT_MODEL is the model, such as
  * anthropic.claude-sonnet-5-5. Without one, nothing can change a prototype,
@@ -41,6 +46,8 @@ import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { account } from './adapters/account.js'
 import { bedrock } from './adapters/bedrock.js'
+import { costPages } from './adapters/cost-pages.js'
+import { peoplePages } from './adapters/people-pages.js'
 import { prototypePages } from './adapters/prototype-pages.js'
 import { build } from './adapters/build.js'
 import { guests, isDesigners } from './adapters/guests.js'
@@ -57,6 +64,8 @@ import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
 import { draftFor } from './use-cases/drafts.js'
 import { answer, sayInterrupted, stopAnswering } from './use-cases/built-in-agent.js'
+import { changeMonthLimit, costsIn, findMonthLimit } from './use-cases/costs.js'
+import { changePerson, findPerson, listChanges, listPeople } from './use-cases/people.js'
 import { chooseLook, clearChat, say, watch } from './use-cases/build.js'
 import { invite, linkToShare, listInvitations, lookForKey, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
@@ -65,14 +74,15 @@ import { askForLink, designerForSession, findLink, signIn, signOut } from './use
 import { REFERENCES, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 import { PROTOTYPE_ID, mayTalk } from './domain/prototype.js'
+import { readEmail } from './domain/sign-in.js'
 
 const port = Number(process.env.PORT ?? 8002)
 const host = process.env.HOST ?? '127.0.0.1'
 
 const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || 'dsit.gov.uk').split(',').map(domain => domain.trim().toLowerCase()).filter(domain => domain !== '')
-// The admins, by their addresses, who may see and change every designer's
-// prototypes, signed in. None unless ADMINS names some.
-const admins = (process.env.ADMINS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
+// The root admin's address, or undefined. What's wrong with it is logged, and never what it is.
+const { email: rootAdmin } = readEmail(process.env.ROOT_ADMIN, allowedDomains)
+if (process.env.ROOT_ADMIN && !rootAdmin) console.error('ROOT_ADMIN isn\'t one email address people may sign in with, so there\'s no root admin')
 const sendLink = linkSender()
 const agentModel = process.env.AGENT_MODEL
 const askModel = modelAsker(agentModel)
@@ -101,7 +111,7 @@ const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, hash, now,
-  newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, hasBuiltIn, linkFor: secret => `${origin()}/sign-in/${secret}`,
+  newLinkSecret, newSessionSecret, allowedDomains, rootAdmin, sendLink, hasBuiltIn, linkFor: secret => `${origin()}/sign-in/${secret}`,
   // The Build pages open on each prototype, in memory: so one server task.
   watching: watching(),
   // When each draft was last edited, to cap how often it may be, in memory.
@@ -186,6 +196,19 @@ const handleAccount = account({
     listInvitations: (designer, id) => listInvitations(designer, id, ports),
     invite: (designer, id, asked) => invite(designer, id, asked, ports),
     withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
+  }),
+  peoplePages: peoplePages({
+    shell,
+    listPeople: designer => listPeople(designer, ports),
+    findPerson: (designer, id) => findPerson(designer, id, ports),
+    changePerson: (designer, id, what, given) => changePerson(designer, id, what, given, ports),
+    listChanges: (designer, before) => listChanges(designer, before, ports),
+  }),
+  costPages: costPages({
+    shell,
+    costsIn: (designer, month) => costsIn(designer, month, ports),
+    findMonthLimit: designer => findMonthLimit(designer, ports),
+    changeMonthLimit: (designer, given) => changeMonthLimit(designer, given, ports),
   }),
 })
 const handleGuests = guests({

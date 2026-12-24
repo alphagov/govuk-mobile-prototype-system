@@ -22,7 +22,7 @@ let running
 
 before(async () => {
   model = await startModel()
-  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ROOT_ADMIN: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
 })
 
 after(async () => {
@@ -111,7 +111,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
 
 test('in Chrome, without a model, the page says Claude isn\'t set up, and has no box, so nobody waits for an answer', needs('Chrome', CHROME), async () => {
   const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
-  const without = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  const without = await startServer({ STORE: store, ROOT_ADMIN: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   const { page, close } = await chrome()
   try {
     for (const email of ['ada@dsit.gov.uk', 'admin@dsit.gov.uk']) {

@@ -6,6 +6,7 @@
  *
  * Pure: no I/O, so it runs anywhere and is tested directly.
  */
+import { mayManagePrototypes } from './people.js'
 
 /**
  * The most a prototype may be, in bytes of JSON. A custom component's images
@@ -98,11 +99,12 @@ function measure(value) {
  * it: it's theirs, or they're an admin, and it isn't deleted. A deleted
  * prototype is kept, marked, and answered everywhere as one that doesn't
  * exist, to admins too, until one restores it. No one signed in,
- * `undefined`, may open any. Only `admin: true` makes an admin.
+ * `undefined`, may open any. Who's an admin is src/domain/people.js's to
+ * say, by their role.
  */
 export function mayOpen(prototype, designer) {
   if (prototype === undefined || designer === undefined || prototype.deletedAt) return false
-  return prototype.designer === designer.id || isAdmin(designer)
+  return prototype.designer === designer.id || mayManagePrototypes(designer)
 }
 
 /**
@@ -112,11 +114,6 @@ export function mayOpen(prototype, designer) {
  */
 export function mayTalk(prototype, designer) {
   return mayOpen(prototype, designer) && prototype.designer === designer.id
-}
-
-/** Whether a designer, signed in, is an admin: only `admin: true` makes one. */
-export function isAdmin(designer) {
-  return designer?.admin === true
 }
 
 /** The longest a title may be, in characters, when a designer starts a prototype in their account. */

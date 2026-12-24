@@ -11,13 +11,18 @@
  * - `linkFor(secret)`: the link a secret is sent in
  * - `sendLink({ email, link })`: sends it, or throws, saying why without
  *   saying who or what
+ * - `rootAdmin`: the root admin's address, or undefined if there's none
  */
+import { personFrom } from '../domain/people.js'
 import { LINKS_AN_HOUR, LINK_SECRET, SESSION_SECRET, anHourBefore, linkEnds, linkIsLive, readEmail, sessionEnds, sessionIsLive, tooManyLinks } from '../domain/sign-in.js'
 
 /**
  * Sends a link to sign in to the address given, if it's one that may.
  * Returns `{ sent }`, the address, or `{ error }`, a sentence to show them,
  * or `{ failed }`, why it couldn't be sent, which says nothing of who or what.
+ *
+ * Someone signing in is off for is sent one too, and it's the link's page
+ * that tells them: said here, it would tell anyone who typed their address.
  */
 export async function askForLink(given, { store, hash, now, newLinkSecret, allowedDomains, linkFor, sendLink }) {
   const { email, error } = readEmail(given, allowedDomains)
@@ -38,13 +43,15 @@ export async function askForLink(given, { store, hash, now, newLinkSecret, allow
 
 /**
  * What a link's secret is: `{ live }`, with the address it's for, or
- * `{ used }`, `{ expired }` or `{ unknown }`. Changes nothing.
+ * `{ used }`, `{ expired }` or `{ unknown }`, or `{ off }` if signing in is
+ * off for them. Changes nothing.
  */
-export function findLink(secret, { store, hash, now }) {
+export function findLink(secret, { store, hash, now, rootAdmin }) {
   const link = LINK_SECRET.test(secret) ? store.link(hash(secret)) : undefined
   if (!link) return { unknown: true }
   if (link.usedAt) return { used: true }
   if (!linkIsLive(link, now())) return { expired: true }
+  if (personFrom(store.personByEmail(link.email), rootAdmin)?.signIn === 'off') return { off: true }
   return { live: { email: link.email } }
 }
 
@@ -67,15 +74,16 @@ export function signIn(secret, ports) {
 }
 
 /**
- * The designer a session's secret is for, `{ id, email, admin }`, if it's
- * live, or undefined. They're an admin if their address is one of
- * `admins`.
+ * The designer a session's secret is for, as `personFrom` gives them, if
+ * it's live, and signing in is on for them, or undefined. Asked on every
+ * request, so a change to their role counts from the next.
  */
-export function designerForSession(secret, { store, hash, now, admins }) {
+export function designerForSession(secret, { store, hash, now, rootAdmin }) {
   if (typeof secret !== 'string' || !SESSION_SECRET.test(secret)) return undefined
   const session = store.session(hash(secret))
   if (!session || !sessionIsLive(session, now())) return undefined
-  return { id: session.id, email: session.email, admin: admins.includes(session.email) }
+  const person = personFrom(session, rootAdmin)
+  return person.signIn === 'on' ? person : undefined
 }
 
 /** Ends a session at once. It's kept, marked, as a withdrawn invitation is. */

@@ -33,7 +33,7 @@ function newStore() {
   stores.push(testStore())
   return stores.at(-1)
 }
-const start = (name, more = {}) => startServer({ STORE: name, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
+const start = (name, more = {}) => startServer({ STORE: name, ROOT_ADMIN: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
 async function stopped(server) {
   server.stop()
   await server.exited
@@ -145,10 +145,10 @@ async function costBecomes(id, words) {
   assert.equal(await costOn(id), words)
 }
 
-/** All prototypes, as an admin sees it: what it says of this month, and each prototype's cost, by its id. */
+/** What an admin sees: what costs says of this month, and each prototype's cost, by its id, from all prototypes. */
 async function adminSees(server = running) {
-  const html = await page('/account/all-prototypes/', admin, server)
-  return { month: html.match(/<p class="govuk-body">(Claude's estimated cost [^<]*)<\/p>/)?.[1], costs: costsIn(html) }
+  const html = await page('/account/costs/', admin, server)
+  return { month: html.match(/<p class="govuk-body-l">\w+ \d{4} so far: ([^<]*)<\/p>/)?.[1], costs: costsIn(await page('/account/all-prototypes/', admin, server)) }
 }
 
 test('a designer\'s list says what Claude has cost on each prototype, of every kind of token, and that none\'s recorded until it has', async () => {
@@ -276,7 +276,7 @@ test('an admin sees what each prototype cost, deleted ones too, and what this mo
     try {
       for (const who of [ada, bob, admin]) who.cookie = await signIn(server, who.email)
       const [adas, bobs, unused, old] = [fresh('Ada\'s', ada, name), fresh('Bob\'s', bob, name), fresh('Unused', ada, name), fresh('Old', ada, name)]
-      assert.deepEqual(await adminSees(server), { month: 'Claude\'s estimated cost this month, for everyone: None recorded out of $500', costs: { [adas]: 'None recorded', [bobs]: 'None recorded', [unused]: 'None recorded', [old]: 'None recorded' } })
+      assert.deepEqual(await adminSees(server), { month: 'None recorded of the $500 limit', costs: { [adas]: 'None recorded', [bobs]: 'None recorded', [unused]: 'None recorded', [old]: 'None recorded' } })
 
       script({ ...says('Done'), usage: EACH_KIND }, { ...says('Done'), usage: OUTPUT_ONLY })
       await ask(adas, ada, server)
@@ -287,7 +287,7 @@ test('an admin sees what each prototype cost, deleted ones too, and what this mo
       file.close()
       assert.equal((await post(`/account/prototypes/${bobs}/delete`, bob, undefined, server)).status, 303)
 
-      const all = { month: 'Claude\'s estimated cost this month, for everyone: $0.33 out of $500', costs: { [adas]: '$0.22', [bobs]: '$0.11', [unused]: 'None recorded', [old]: '$5.50' } }
+      const all = { month: '$0.33 of the $500 limit', costs: { [adas]: '$0.22', [bobs]: '$0.11', [unused]: 'None recorded', [old]: '$5.50' } }
       assert.deepEqual(await adminSees(server), all)
     } finally {
       [ada.cookie, bob.cookie, admin.cookie] = cookies
@@ -361,7 +361,7 @@ test('each designer may use $5 in a day, on all their prototypes, deleted ones t
   script(says('Under it'), says('Bob\'s answer'))
   // Under it by a part of a cent, so it's asked, and that takes it past.
   assert.deepEqual(await told(one, ada, its), ['Under it', 1])
-  for (const id of [one, two, two]) assert.deepEqual(await told(id, ada, its), [WHY.today, 0])
+  for (const id of [one, two, two]) assert.deepEqual(await told(id, ada, its), [WHY.today(5), 0])
   assert.deepEqual(await told(bobs, bob, its), ['Bob\'s answer', 1])
 }))
 
@@ -372,42 +372,36 @@ test('everyone together may use $500 in a month, deleted prototypes too, and the
   assert.equal((await post(`/account/prototypes/${gone}/delete`, bob, undefined, its.server)).status, 303)
   script(says('Under it'))
   // Bob has had far more than his day's.
-  assert.deepEqual(await told(bobs, bob, its), [WHY.today, 0])
+  assert.deepEqual(await told(bobs, bob, its), [WHY.today(5), 0])
   assert.deepEqual(await told(adas, ada, its), ['Under it', 1])
   // And the month's is what he's told of, as tomorrow is too soon.
-  for (const [id, who] of [[adas, ada], [bobs, bob], [adas, ada]]) assert.deepEqual(await told(id, who, its), [WHY.month, 0])
+  for (const [id, who] of [[adas, ada], [bobs, bob], [adas, ada]]) assert.deepEqual(await told(id, who, its), [WHY.month(500), 0])
 }))
 
 test('clearing the chat, or restarting the server, starts neither limit again', () => onItsOwn(async its => {
   const [adas, bobs] = [fresh('Ada\'s', ada, its.name), fresh('Bob\'s', bob, its.name)]
   const clear = async (id, who) => assert.equal((await post(`/build/${id}/clear`, who, undefined, its.server)).status, 200)
   use(its.name, adas, OVER_5)
-  assert.deepEqual(await told(adas, ada, its), [WHY.today, 0])
+  assert.deepEqual(await told(adas, ada, its), [WHY.today(5), 0])
   await clear(adas, ada)
-  assert.deepEqual(await told(adas, ada, its), [WHY.today, 0])
+  assert.deepEqual(await told(adas, ada, its), [WHY.today(5), 0])
   await its.restart()
-  assert.deepEqual(await told(adas, ada, its), [WHY.today, 0])
+  assert.deepEqual(await told(adas, ada, its), [WHY.today(5), 0])
   use(its.name, adas, OVER_500)
-  assert.deepEqual(await told(bobs, bob, its), [WHY.month, 0])
+  assert.deepEqual(await told(bobs, bob, its), [WHY.month(500), 0])
   await clear(bobs, bob)
   await its.restart()
-  assert.deepEqual(await told(bobs, bob, its), [WHY.month, 0])
+  assert.deepEqual(await told(bobs, bob, its), [WHY.month(500), 0])
 }))
 
 test('a limit reached part-way through its work stops it there, and what it changed is in the draft', () => onItsOwn(async its => {
-  for (const [who, output, why] of [[ada, OVER_5, WHY.today], [bob, OVER_500, WHY.month]]) {
+  for (const [who, output, why] of [[ada, OVER_5, WHY.today(5)], [bob, OVER_500, WHY.month(500)]]) {
     const id = fresh('Part-way', who, its.name)
     script({ ...using(['replace_text', { old: '"Home"', new: '"Changed"' }]), usage: { output_tokens: output } })
     assert.deepEqual(await told(id, who, its), [why, 1])
     assert.match(await (await get(`/build/${id}/draft`, who, its.server)).text(), /"Changed"/)
   }
 }))
-
-test('what a designer is told says which limit, that their changes are kept, and when to come back, and never what anyone used', () => {
-  assert.match(WHY.today, /today.*\$5\b.*still in the draft.*tomorrow/)
-  assert.match(WHY.month, /this month.*everyone.*\$500\b.*still in the draft.*1st of next month/)
-  for (const why of [WHY.today, WHY.month]) assert.match(why, /estimate/)
-})
 
 test('a model with no price is never asked, as nobody could say what it costs', () => onItsOwn(async its => {
   const id = fresh('No price', ada, its.name)
@@ -487,13 +481,13 @@ test('no more than three requests for a designer are under way at once, stopped 
   assert.deepEqual(await told(id, ada, its), ['Room again', 1])
 }))
 
-test('an admin is warned, on all prototypes, at 80% of the month\'s limit and when it\'s reached, and nobody else is', () => onItsOwn(async its => {
+test('an admin is warned, on costs, at 80% of the month\'s limit and when it\'s reached, and nobody else is', () => onItsOwn(async its => {
   const id = fresh('Dear', ada, its.name)
-  const warned = async () => (await page('/account/all-prototypes/', admin, its.server)).match(/govuk-warning-text__text">\s*<span[^>]*>Warning<\/span>\s*([^<]*?)\s*</)?.[1]
+  const warned = async () => (await page('/account/costs/', admin, its.server)).match(/govuk-warning-text__text">\s*<span[^>]*>Warning<\/span>\s*([^<]*?)\s*</)?.[1]
   // $399.99, then $400.
   use(its.name, id, 36_363_636)
   assert.equal(await warned(), undefined)
-  assert.equal((await adminSees(its.server)).month, 'Claude\'s estimated cost this month, for everyone: $400.00 out of $500')
+  assert.equal((await adminSees(its.server)).month, '$400.00 of the $500 limit')
   use(its.name, id, 1)
   assert.match(await warned(), /80%.*\$500/)
   use(its.name, id, UNDER_500 - 36_363_637)
@@ -501,7 +495,7 @@ test('an admin is warned, on all prototypes, at 80% of the month\'s limit and wh
   use(its.name, id, 1)
   assert.match(await warned(), /\$500.*stopped.*everyone.*1st/)
   assert.doesNotMatch(await page('/account/prototypes/', ada, its.server), /\$500(?!\.)|80%|this month/)
-  assert.equal((await get('/account/all-prototypes/', ada, its.server)).status, 404)
+  assert.equal((await get('/account/costs/', ada, its.server)).status, 404)
   // It's stopped for everyone too, if what it's cost can't be known.
   use(its.name, id, 1, { model: 'anthropic.claude-not-real' })
   assert.match(await warned(), /no price.*stopped.*everyone/)
@@ -510,7 +504,7 @@ test('an admin is warned, on all prototypes, at 80% of the month\'s limit and wh
 test('a new day and a new month start at midnight, by UTC', () => {
   const store = openStore(storePath(newStore()))
   const today = { id: store.addDesigner({ email: ada.email, createdAt: '2026-12-01T00:00:00.000Z' }).id }
-  const why = now => whyNotAsk(today, { store, model: MODEL, uncounted: [], underWay: new Set(), now: () => now, logError: () => {} })
+  const why = now => whyNotAsk(today, { store, model: MODEL, uncounted: [], underWay: new Set(), now: () => now, logError: () => {} })?.why
   store.addPrototype({ id: 'paaaaaaaaaaaaaaaaaaaa', designer: today.id, createdAt: '2026-12-01T00:00:00.000Z' })
   const used = { prototype: 'paaaaaaaaaaaaaaaaaaaa', model: MODEL, input: 0, cacheWrite: 0, cacheRead: 0 }
   store.addUsage({ ...used, day: '2026-12-30', output: OVER_5 })
@@ -522,10 +516,16 @@ test('a new day and a new month start at midnight, by UTC', () => {
 
 test('if the store can\'t say what\'s been used, the model isn\'t asked', () => {
   const logged = []
-  const store = { usageBetween: () => { throw new Error(SAID) }, usageOn: () => [] }
-  assert.equal(whyNotAsk({ id: 1 }, { store, model: MODEL, uncounted: [], underWay: new Set(), now: () => '2026-12-30T12:00:00.000Z', logError: line => logged.push(line) }), 'uncounted')
-  assert.equal(logged.length, 1)
-  assert.ok(!logged[0].includes(SAID))
+  const works = { person: () => ({ id: 1, email: ada.email, role: 'designer', budget: 5, claude: 'on', signIn: 'on' }), usageBetween: () => [], usageOn: () => [], monthLimit: () => 500 }
+  const why = more => whyNotAsk({ id: 1 }, { store: { ...works, ...more }, model: MODEL, uncounted: [], underWay: new Set(), now: () => '2026-12-30T12:00:00.000Z', logError: line => logged.push(line) })?.why
+  assert.equal(why({}), undefined)
+  // Nor if it can't say what they may use.
+  for (const name of Object.keys(works)) assert.equal(why({ [name]: () => { throw new Error(SAID) } }), 'uncounted', name)
+  assert.equal(logged.length, 4)
+  for (const line of logged) assert.ok(!line.includes(SAID))
+  for (const more of [{ monthLimit: () => undefined }, { monthLimit: () => 'lots' }, { monthLimit: () => -1 }, { person: () => undefined }, ...['5', null, -5, 1.5].map(budget => ({ person: () => ({ ...works.person(), budget }) }))]) assert.equal(why(more), 'noLimit')
+  // Anything but on is off.
+  for (const claude of ['off', null, 'ON', 1]) assert.equal(why({ person: () => ({ ...works.person(), claude }) }), 'claudeOff')
 })
 
 test('nothing logged says whose prototype it was, which, or what was said', () => {

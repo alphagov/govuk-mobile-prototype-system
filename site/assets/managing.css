@@ -1,0 +1,31 @@
+/*
+  The pages of people, what Claude costs and all prototypes, for those who may
+  see them, in GOV.UK's tables, fitted to a phone. A file, as the site's policy
+  allows no style inline.
+*/
+
+/*
+  A table wider than the page scrolls by itself, with its hidden text, rather
+  than breaking an address or a cost in two.
+*/
+.app-scrolls {
+  position: relative;
+  overflow-x: auto;
+}
+
+.app-scrolls:focus-visible {
+  outline: 3px solid #ffdd00;
+}
+
+/* What's off for someone, each on a line of its own where there's no room. */
+.app-managing .govuk-tag {
+  margin: 2px 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 40.0525em) {
+  .app-managing .govuk-table__header,
+  .app-managing .govuk-table__cell {
+    padding-right: 15px;
+  }
+}

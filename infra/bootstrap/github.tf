@@ -107,7 +107,7 @@ data "aws_iam_policy_document" "app_role_boundary" {
     resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/ecs/${var.project_name}:*"]
   }
 
-  # ECS Exec, to run `npm run token` inside the running task.
+  # ECS Exec, to run `npm run backup` inside the running task.
   statement {
     sid = "ExecIntoTask"
     actions = [
@@ -128,13 +128,12 @@ data "aws_iam_policy_document" "app_role_boundary" {
     resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/${var.project_name}/notify-api-key"]
   }
 
-  # The addresses of the designers who have the agent built in to the Build
-  # page, given to the server the same way. Its name must be infra/'s
-  # var.agent_designers_parameter: tests/infra.test.js checks.
+  # The root admin's address, given to the server the same way. Its name must
+  # be infra/'s var.root_admin_parameter: tests/infra.test.js checks.
   statement {
-    sid       = "ReadAgentDesigners"
+    sid       = "ReadRootAdmin"
     actions   = ["ssm:GetParameters"]
-    resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/${var.project_name}/agent-designers"]
+    resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter/${var.project_name}/root-admin"]
   }
 
   # That agent's one model, in this Region. Not an inference profile, which

@@ -148,7 +148,10 @@ was stopped since then works again: invitations withdrawn, sessions signed
 out of, and prototypes deleted. Ask designers to look at their invitations,
 and withdraw those again. Chats cleared since then come back too, so ask
 designers to clear them again. What Claude used since then is no longer in
-its costs, or counted towards the limits on them.
+its costs, or counted towards the limits on them. Roles, budgets, the monthly
+limit, and who Claude or signing in is off for are as they were, and so is the
+record of changes. So look at “Who changed what”, under People, before you start, and note what's
+happened since the copy, to do it again.
 
 The site is down from step 1 to step 6. Merge nothing to `main` until it's
 done, as a deploy would start the server again.

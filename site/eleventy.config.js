@@ -55,6 +55,8 @@ export default async function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ 'site/assets/prototype-list.css': 'assets/prototype-list.css' })
   // What joins each invitation's link to its row, on a prototype's page.
   eleventyConfig.addPassthroughCopy({ 'site/assets/invitations.css': 'assets/invitations.css' })
+  // What fits the pages of people, and what Claude costs, to a phone.
+  eleventyConfig.addPassthroughCopy({ 'site/assets/managing.css': 'assets/managing.css' })
   // The home screen icons, which tools/icons.js draws.
   eleventyConfig.addPassthroughCopy({ 'site/apple-touch-icon.png': 'apple-touch-icon.png', 'site/icons': 'icons' })
   eleventyConfig.addGlobalData('templates', () => templatesIn(new URL('../templates/', import.meta.url)))

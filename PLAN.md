@@ -201,8 +201,7 @@ Each step is one pull request, reviewed before the next.
    checks. Done. The API has gone since.
 4. Designers signing in, and private prototypes. Done: designers sign in with
    a link by email, see their prototypes, invite people to them, and delete
-   them. Admins see everyone's, and can restore one deleted. Who the admins
-   are is still to be decided.
+   them. Admins see everyone's, and can restore one deleted.
 5. Invitations: making, opening and withdrawing them. Done, in a designer's
    account, and with the Build page's Share button.
 6. The site: getting started, building, templates. Done, with templates of
@@ -220,11 +219,14 @@ Each step is one pull request, reviewed before the next.
 11. An agent built in to the Build page: Claude, on Amazon Bedrock, in
     London. Built, and every designer's since David decided so on 24 December
     2026, with limits on what it may cost: $5 a day for each designer, and
-    $500 a month for everyone. What it costs is
+    $500 a month for everyone, unless they're changed. What it costs is
     estimated in a designer's list of their prototypes, on the Build page as
-    it works, and for admins.
+    it works, and for managers and admins.
 12. Designers' own agents taken out: their links, the API, the MCP server and
     the skills.
+13. People, costs and roles, managed on the site: a root admin, admins and
+    managers, each person's daily budget, turning off Claude or signing in for
+    someone, and a record of every change.
 
 ## Open questions
 

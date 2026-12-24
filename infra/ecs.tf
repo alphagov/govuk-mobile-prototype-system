@@ -39,7 +39,8 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
-# Used by ECS to pull the image, write logs, and read the Notify API key.
+# Used by ECS to pull the image, write logs, and read the Notify API key and
+# the root admin's address.
 resource "aws_iam_role" "execution" {
   name                 = "${var.project_name}-execution"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -61,6 +62,14 @@ locals {
   notify_api_key_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${var.notify_api_key_parameter}"
 }
 
+# The root admin's address, which ECS reads and gives the server the same way,
+# if var.root_admin is on. ECS can't start a task that names a parameter that
+# isn't there, or that it may not read, so it's off until both are done. It may
+# read it either way, so switching it never leaves a task that can't start.
+locals {
+  root_admin_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${var.root_admin_parameter}"
+}
+
 # The agent built in to the Build page, Claude on Amazon Bedrock, if it's
 # switched on, for every designer.
 #
@@ -75,10 +84,12 @@ locals {
 data "aws_iam_policy_document" "execution" {
   statement {
     actions   = ["ssm:GetParameters"]
-    resources = [local.notify_api_key_arn]
+    resources = [local.notify_api_key_arn, local.root_admin_arn]
   }
 }
 
+# Named for the first of what it allows: a new name would be a new policy, and
+# a moment without one.
 resource "aws_iam_role_policy" "execution" {
   name   = "notify-api-key"
   role   = aws_iam_role.execution.id
@@ -178,7 +189,6 @@ resource "aws_ecs_task_definition" "app" {
       [
         { name = "ORIGIN", value = "https://${var.domain_name}" },
         { name = "ALLOWED_EMAIL_DOMAINS", value = var.allowed_email_domains },
-        { name = "ADMINS", value = join(",", var.admins) },
       ],
       local.notify ? [{ name = "NOTIFY_TEMPLATE_ID", value = var.notify_template_id }] : [],
       var.built_in_agent ? [{ name = "AGENT_MODEL", value = local.agent_model }] : [],
@@ -186,7 +196,10 @@ resource "aws_ecs_task_definition" "app" {
 
     # Until there's a template, there's no key to give it: signing in says
     # it isn't available yet.
-    secrets = local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : []
+    secrets = concat(
+      local.notify ? [{ name = "NOTIFY_API_KEY", valueFrom = local.notify_api_key_arn }] : [],
+      var.root_admin ? [{ name = "ROOT_ADMIN", valueFrom = local.root_admin_arn }] : [],
+    )
 
     mountPoints = [{
       sourceVolume  = "data"

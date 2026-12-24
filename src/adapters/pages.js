@@ -2,8 +2,9 @@
  * What the account pages are made of: the site's shell, with a page's title
  * and content put in at its markers, the answers every page gives, and GOV.UK
  * Frontend's components, as HTML in which every value is escaped, by `html`.
- * For the pages for signing in and a designer's account, in account.js, and
- * a designer's prototypes, in prototype-pages.js.
+ * For the pages for signing in and a designer's account, in account.js, a
+ * designer's prototypes, in prototype-pages.js, people, in people-pages.js,
+ * and what Claude costs, in cost-pages.js.
  */
 import { ACCOUNT_REFERRER_POLICY } from './http.js'
 
@@ -96,6 +97,63 @@ export function errorMessage(field, error) {
   return html`<p id="${field}-error" class="govuk-error-message"><span class="govuk-visually-hidden">Error:</span> ${error}</p>`
 }
 
+/**
+ * A form on a page of its own, asking one thing, which its heading, `title`,
+ * asks: posted back to where it is. `field(error)` is what's asked with,
+ * given the class a group with an error has, and the message.
+ */
+export function oneQuestion({ title, error, back, field }) {
+  return html`
+    <a href="${back}" class="govuk-back-link">Back</a>
+    ${column(html`
+      ${error ? errorSummary([{ field: 'value', text: error }]) : ''}
+      <form method="post" novalidate>
+        <div class="govuk-form-group${error ? ' govuk-form-group--error' : ''}">
+          ${field({ title, message: error ? errorMessage('value', error) : '', describedBy: `value-hint${error ? ' value-error' : ''}`, error })}
+        </div>
+        <button type="submit" class="govuk-button" data-module="govuk-button">Save</button>
+      </form>`)}`
+}
+
+/** GOV.UK's text input for an amount in whole US dollars, for `oneQuestion`. */
+export function dollarsInput({ hint, value }) {
+  return ({ title, message, describedBy, error }) => html`
+          <h1 class="govuk-label-wrapper"><label class="govuk-label govuk-label--l govuk-!-text-break-word" for="value">${title}</label></h1>
+          <div id="value-hint" class="govuk-hint">${hint}</div>
+          ${message}
+          <div class="govuk-input__wrapper">
+            <div class="govuk-input__prefix" aria-hidden="true">$</div>
+            <input class="govuk-input govuk-input--width-5${error ? ' govuk-input--error' : ''}" id="value" name="value" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="${describedBy}" value="${value}">
+          </div>`
+}
+
+/** GOV.UK's radios, for `oneQuestion`: `options`, each `{ value, text, hint }`, with `chosen` the value of the one that's checked. */
+export function radios({ hint, options, chosen }) {
+  return ({ title, message, describedBy }) => html`
+          <fieldset class="govuk-fieldset" aria-describedby="${describedBy}">
+            <legend class="govuk-fieldset__legend govuk-fieldset__legend--l">
+              <h1 class="govuk-fieldset__heading govuk-!-text-break-word">${title}</h1>
+            </legend>
+            <div id="value-hint" class="govuk-hint">${hint}</div>
+            ${message}
+            <div class="govuk-radios" data-module="govuk-radios">${options.map(({ value, text, hint }, index) => {
+              const id = index === 0 ? 'value' : `value-${value}`
+              return html`
+              <div class="govuk-radios__item">
+                <input class="govuk-radios__input" id="${id}" name="value" type="radio" value="${value}" aria-describedby="${id}-item-hint"${value === chosen ? html` checked` : ''}>
+                <label class="govuk-label govuk-radios__label" for="${id}">${text}</label>
+                <div id="${id}-item-hint" class="govuk-hint govuk-radios__hint">${hint}</div>
+              </div>`
+            })}
+            </div>
+          </fieldset>`
+}
+
+/** A table that scrolls sideways by itself where it's wider than the page, rather than the page doing so, by keyboard too. */
+export function scrolls(label, table) {
+  return html`<div class="app-scrolls" role="region" aria-label="${label}" tabindex="0">${table}</div>`
+}
+
 /** Content in the two-thirds column GOV.UK pages with forms use. */
 export function column(content) {
   return html`<div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">${content}</div></div>`
@@ -147,6 +205,9 @@ export function warning(text) {
       </strong>
     </div>`
 }
+
+/** What fits the pages of people and costs to a phone. */
+export const MANAGING_STYLES = html`<link rel="stylesheet" href="/assets/managing.css">`
 
 /** The script that makes the button to copy each link shown. */
 export const COPY_LINK_SCRIPT = html`<script type="module" src="/assets/copy-link.js"></script>`

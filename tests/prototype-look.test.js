@@ -8,7 +8,7 @@ import { LOOKS } from '../viewer/look.js'
 import { inviteTo, startPrototype, useTool, withdrawFrom } from './helpers/prototypes.js'
 import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
-const SETTINGS = { ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' }
+const SETTINGS = { ROOT_ADMIN: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' }
 const store = testStore()
 let running
 let base

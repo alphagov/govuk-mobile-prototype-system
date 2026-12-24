@@ -15,8 +15,9 @@ export function watching() {
 
   return {
     /**
-     * Adds a watcher of the prototype `id`: `{ tell(event, data), end() }`.
-     * Returns `stop()`, which takes it out.
+     * Adds a watcher of the prototype `id`: `{ designer, tell(event, data),
+     * end() }`, `designer` being the id of whoever's watching. Returns
+     * `stop()`, which takes it out.
      */
     add(id, watcher) {
       if (!watchers.has(id)) watchers.set(id, new Set())
@@ -37,6 +38,21 @@ export function watching() {
     /** Ends the stream of everyone watching the prototype `id`, as when it's deleted. */
     end(id) {
       for (const watcher of [...(watchers.get(id) ?? [])]) watcher.end()
+    },
+
+    /**
+     * Ends the streams the person with the id `designer` has open on
+     * prototypes they may no longer: `mayWatch(id)` is whether they still
+     * may. Each is taken out at once, so nothing more is sent to it.
+     */
+    endFor(designer, mayWatch) {
+      for (const [id, each] of watchers) {
+        if (mayWatch(id)) continue
+        for (const watcher of [...each].filter(watcher => watcher.designer === designer)) {
+          each.delete(watcher)
+          watcher.end()
+        }
+      }
     },
 
     /** How many are watching the prototype `id`. */

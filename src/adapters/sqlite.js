@@ -3,8 +3,9 @@
  * each, marked if deleted, with its look, each one's draft, invitations,
  * with their keys,
  * the hashes of sign-in links and sessions, how many tokens the built-in
- * agent has used on each prototype, and what's been said on its Build page,
- * in one SQLite file, with node:sqlite.
+ * agent has used on each prototype, what's been said on its Build page, each
+ * person's role and budget, the month's limit, and the record of changes to
+ * those, in one SQLite file, with node:sqlite.
  *
  * node:sqlite obeys Node's permission model since Node 26.15.1, which lets it
  * reach only `data/`. It's kept to its one file there too. The path comes
@@ -20,6 +21,7 @@
 import { DatabaseSync, backup } from 'node:sqlite'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { NEW_BUDGET } from '../domain/people.js'
 
 /**
  * Where a store's file goes: in `data/`, by a plain name, such as
@@ -155,6 +157,34 @@ export const MIGRATIONS = [
   // How rough a prototype looks, to everyone it's shown to: the name of a
   // look, which its designer chooses, or nothing for the app's own.
   'ALTER TABLE prototypes ADD COLUMN look TEXT;',
+  // Each person's role, what Claude may cost for them in a day, in US
+  // dollars, and whether it, and signing in, are on for them. What it may
+  // cost for everyone in a month, in one row. And the record of who changed
+  // any of these, which the store itself refuses to change or delete. What
+  // each may be is src/domain/people.js's to say. The root admin's role
+  // isn't here: the server is given their address.
+  `ALTER TABLE designers ADD COLUMN role TEXT NOT NULL DEFAULT 'designer';
+  ALTER TABLE designers ADD COLUMN budget INTEGER NOT NULL DEFAULT 5;
+  ALTER TABLE designers ADD COLUMN claude TEXT NOT NULL DEFAULT 'on';
+  ALTER TABLE designers ADD COLUMN sign_in TEXT NOT NULL DEFAULT 'on';
+  CREATE TABLE month_limit (
+    only_row INTEGER PRIMARY KEY CHECK (only_row = 1),
+    dollars INTEGER NOT NULL
+  );
+  INSERT INTO month_limit (only_row, dollars) VALUES (1, 500);
+  CREATE TABLE changes (
+    id INTEGER PRIMARY KEY,
+    changed_at TEXT NOT NULL,
+    changed_by INTEGER NOT NULL REFERENCES designers (id),
+    person INTEGER REFERENCES designers (id),
+    what TEXT NOT NULL,
+    was TEXT,
+    became TEXT NOT NULL
+  );
+  CREATE TRIGGER changes_never_changed BEFORE UPDATE ON changes
+  BEGIN SELECT RAISE(ABORT, 'the record of changes is never changed'); END;
+  CREATE TRIGGER changes_never_deleted BEFORE DELETE ON changes
+  BEGIN SELECT RAISE(ABORT, 'the record of changes is never deleted'); END;`,
 ]
 
 /**
@@ -168,6 +198,9 @@ const BACKUP_PAGES = 10
 const INVITATION = `
   SELECT id, prototype, key, label, ends_at AS endsAt, created_at AS createdAt, withdrawn_at AS withdrawnAt
   FROM invitations`
+
+/** What's kept of a person, as src/domain/people.js reads it. */
+const PERSON = 'designers.id, designers.email, designers.role, designers.budget, designers.claude, designers.sign_in AS signIn'
 
 /** What a model used, added up, of each kind of token, as src/domain/cost.js takes it. */
 const USED = 'model, SUM(input) AS input, SUM(cache_write) AS cacheWrite, SUM(cache_read) AS cacheRead, SUM(output) AS output'
@@ -184,7 +217,25 @@ export function openStore(path) {
 
   const statements = {
     designerByEmail: db.prepare('SELECT id, email FROM designers WHERE email = ?'),
-    addDesigner: db.prepare('INSERT INTO designers (email, created_at) VALUES (?, ?) RETURNING id, email'),
+    addDesigner: db.prepare('INSERT INTO designers (email, created_at, budget) VALUES (?, ?, ?) RETURNING id, email'),
+    person: db.prepare(`SELECT ${PERSON} FROM designers WHERE id = ?`),
+    personByEmail: db.prepare(`SELECT ${PERSON} FROM designers WHERE email = ?`),
+    people: db.prepare(`SELECT ${PERSON} FROM designers ORDER BY email`),
+    // What can be changed about a person, by its name in src/domain/people.js.
+    change: {
+      role: db.prepare('UPDATE designers SET role = ? WHERE id = ?'),
+      budget: db.prepare('UPDATE designers SET budget = ? WHERE id = ?'),
+      claude: db.prepare('UPDATE designers SET claude = ? WHERE id = ?'),
+      signIn: db.prepare('UPDATE designers SET sign_in = ? WHERE id = ?'),
+    },
+    endSessionsOf: db.prepare('UPDATE sessions SET ended_at = ? WHERE designer = ? AND ended_at IS NULL'),
+    monthLimit: db.prepare('SELECT dollars FROM month_limit'),
+    setMonthLimit: db.prepare('INSERT INTO month_limit (only_row, dollars) VALUES (1, ?) ON CONFLICT (only_row) DO UPDATE SET dollars = excluded.dollars'),
+    addChange: db.prepare('INSERT INTO changes (changed_at, changed_by, person, what, was, became) VALUES (?, ?, ?, ?, ?, ?)'),
+    changesBefore: db.prepare(`
+      SELECT changes.id, changed_at AS at, by.email AS "by", person.email AS person, what, was, became
+      FROM changes JOIN designers AS by ON by.id = changes.changed_by LEFT JOIN designers AS person ON person.id = changes.person
+      WHERE changes.id < ? ORDER BY changes.id DESC LIMIT ?`),
     addPrototype: db.prepare('INSERT INTO prototypes (id, designer, created_at) VALUES (?, ?, ?)'),
     prototype: db.prepare(`
       SELECT prototypes.id, prototypes.designer, designers.email, prototypes.created_at AS createdAt, prototypes.deleted_at AS deletedAt, prototypes.look
@@ -231,7 +282,7 @@ export function openStore(path) {
     linksSince: db.prepare('SELECT COUNT(*) AS count FROM sign_in_links WHERE email = ? AND created_at > ?'),
     addSession: db.prepare('INSERT INTO sessions (hash, designer, created_at, expires_at) VALUES (?, ?, ?, ?)'),
     session: db.prepare(`
-      SELECT designers.id, designers.email, sessions.expires_at AS expiresAt, sessions.ended_at AS endedAt
+      SELECT ${PERSON}, sessions.expires_at AS expiresAt, sessions.ended_at AS endedAt
       FROM sessions JOIN designers ON designers.id = sessions.designer WHERE sessions.hash = ?`),
     endSession: db.prepare('UPDATE sessions SET ended_at = ? WHERE hash = ? AND ended_at IS NULL'),
     addUsage: db.prepare(`
@@ -251,6 +302,12 @@ export function openStore(path) {
     usageOf: db.prepare(`SELECT ${USED} FROM model_usage WHERE prototype = ? GROUP BY model`),
     usageOfEach: db.prepare(`SELECT prototype, ${USED} FROM model_usage GROUP BY prototype, model`),
     usageBetween: db.prepare(`SELECT ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY model`),
+    usageByDesigner: db.prepare(`
+      SELECT prototypes.designer, ${USED} FROM model_usage
+      JOIN prototypes ON prototypes.id = model_usage.prototype
+      WHERE day BETWEEN ? AND ? GROUP BY prototypes.designer, model`),
+    usageByDay: db.prepare(`SELECT day, ${USED} FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day, model ORDER BY day DESC`),
+    usageByMonth: db.prepare(`SELECT substr(day, 1, 7) AS month, ${USED} FROM model_usage GROUP BY month, model ORDER BY month DESC`),
     addMessage: db.prepare('INSERT INTO messages (prototype, id, sender, body, said_at) VALUES (?, ?, ?, ?, ?)'),
     // All but the latest so many.
     dropOldMessages: db.prepare(`
@@ -292,7 +349,35 @@ export function openStore(path) {
 
   return {
     designerByEmail: email => row(statements.designerByEmail.get(email)),
-    addDesigner: ({ email, createdAt }) => row(statements.addDesigner.get(email, createdAt)),
+    addDesigner: ({ email, createdAt }) => row(statements.addDesigner.get(email, createdAt, NEW_BUDGET)),
+    /** What's kept of a person, `{ id, email, role, budget, claude, signIn }`, for `personFrom` (src/domain/people.js) to read. */
+    person: id => row(statements.person.get(id)),
+    personByEmail: email => row(statements.personByEmail.get(email)),
+    /** The same for everyone, by their addresses. */
+    people: () => statements.people.all().map(row),
+    /**
+     * Changes something about a person, `what`, and records it, at once: in
+     * one transaction, so neither is ever done without the other. Turning off
+     * signing in ends their sessions in it too.
+     */
+    changePerson: ({ person, what, was, became, by, at }) => {
+      together(() => {
+        statements.change[what].run(became, person)
+        if (what === 'signIn' && became === 'off') statements.endSessionsOf.run(at, person)
+        statements.addChange.run(at, by, person, what, was, became)
+      })
+    },
+    /** What Claude may cost for everyone in a month, in US dollars, for `monthLimitFrom` to read, or undefined. */
+    monthLimit: () => statements.monthLimit.get()?.dollars,
+    /** Changes that, and records it, at once. */
+    changeMonthLimit: ({ was, became, by, at }) => {
+      together(() => {
+        statements.setMonthLimit.run(became)
+        statements.addChange.run(at, by, null, 'monthLimit', was, became)
+      })
+    },
+    /** The latest `count` changes before the one with the id `before`, newest first: each `{ id, at, by, person, what, was, became }`, `by` and `person` addresses, and `person` null for the month's limit. */
+    changesBefore: (before, count) => statements.changesBefore.all(before, count).map(row),
     addPrototype: ({ id, designer, createdAt }) => { statements.addPrototype.run(id, designer, createdAt) },
     /** A prototype, deleted or not, with its designer's id, and its look, null for the app's own. */
     prototype: id => row(statements.prototype.get(id)),
@@ -345,7 +430,7 @@ export function openStore(path) {
     /** How many links this address has been sent since `at`. */
     linksSince: (email, at) => statements.linksSince.get(email, at).count,
     addSession: ({ hash, designer, createdAt, expiresAt }) => { statements.addSession.run(hash, designer, createdAt, expiresAt) },
-    /** A session, by its hash, with its designer's id and email. */
+    /** A session, by its hash, with what's kept of its designer. */
     session: hash => row(statements.session.get(hash)),
     endSession: (hash, at) => { statements.endSession.run(at, hash) },
     /** Adds the tokens a model used on a prototype, on a day, such as 2026-12-23, to those it's used already. */
@@ -360,6 +445,12 @@ export function openStore(path) {
     usageOfEach: () => statements.usageOfEach.all().map(row),
     /** The same for everyone's together, not each prototype's, from one day to another, both counted. */
     usageBetween: (from, to) => statements.usageBetween.all(from, to).map(row),
+    /** What each model has used on each designer's prototypes, deleted ones too, from one day to another: with their id, `designer`. */
+    usageByDesigner: (from, to) => statements.usageByDesigner.all(from, to).map(row),
+    /** The same for everyone's together, on each day, `day`, newest first. */
+    usageByDay: (from, to) => statements.usageByDay.all(from, to).map(row),
+    /** The same in each month there's been, `month`, such as 2026-12, newest first. */
+    usageByMonth: () => statements.usageByMonth.all().map(row),
     /** Keeps a message said on a prototype's Build page, `from` the designer or the agent, and deletes all but the latest `keep`. */
     addMessage: ({ prototype, id, from, text, at, keep }) => {
       const dropped = together(() => {

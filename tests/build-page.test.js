@@ -39,7 +39,7 @@ let cookie
 
 before(async () => {
   model = await startModel()
-  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ROOT_ADMIN: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   cookie = await signIn(running, 'ada@dsit.gov.uk')
 })
 

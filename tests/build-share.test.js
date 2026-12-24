@@ -19,7 +19,7 @@ const bob = {}
 const admin = {}
 
 before(async () => {
-  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ROOT_ADMIN: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   base = running.base
   ada.cookie = await signIn(running, 'ada@dsit.gov.uk')
   bob.cookie = await signIn(running, 'bob@dsit.gov.uk')

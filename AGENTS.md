@@ -101,11 +101,13 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | Path | What it is |
 |---|---|
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
-| `src/domain/` | The rules. What a prototype must be to be kept, who may open it, and who's an admin; what a designer may start one with; how a draft is shown and edited, and how often; when an invitation is live; who may sign in, and when a link and a session are live; when the nightly copy is due; what may be shown on the Build page; what a message may be, and how many may be sent; which looks there are; the built-in agent's limits, what it's told, and what the designer is told when it stops; and what it costs, in `cost.js`, the one place with prices. Pure |
-| `src/use-cases/` | Starting, listing, opening, deleting and restoring prototypes; viewing, editing and saving a draft; inviting people; signing in; the Build page: watching, talking, showing, choosing a look; and the nightly copy |
+| `src/domain/` | The rules. What a prototype must be to be kept, and who may open it; what each role lets people see and change, in `people.js`; what a designer may start one with; how a draft is shown and edited, and how often; when an invitation is live; who may sign in, and when a link and a session are live; when the nightly copy is due; what may be shown on the Build page; what a message may be, and how many may be sent; which looks there are; the built-in agent's limits, what it's told, and what the designer is told when it stops; and what it costs, in `cost.js`, the one place with prices. Pure |
+| `src/use-cases/` | Starting, listing, opening, deleting and restoring prototypes; viewing, editing and saving a draft; inviting people; signing in; people, their roles and budgets, and the record of changes; what Claude has cost; the Build page: watching, talking, showing, choosing a look; and the nightly copy |
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
-| `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js`. Answers an admin's addresses to anyone else as pages that don't exist |
-| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it. And an admin's, under `/account/all-prototypes/`: every designer's prototypes, and restoring one deleted |
+| `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these, `prototype-pages.js`, `people-pages.js` and `cost-pages.js` |
+| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it. And, for managers and admins, `/account/all-prototypes/`: every designer's prototypes, and, for admins, restoring one deleted |
+| `src/adapters/people-pages.js` | The pages of people, under `/account/people/`, for managers and admins: everyone, a page for each person, by their id, never their address, a form for each thing that can be changed about them, and the record of changes |
+| `src/adapters/cost-pages.js` | What Claude has cost, under `/account/costs/`, for managers and admins: this month, each earlier one, and the root admin's form for the month's limit |
 | `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/use-cases/tools.js` | The tools Claude changes a prototype with, each calling its use case |
@@ -138,6 +140,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `site/assets/copy-link.js` | The buttons that copy a link: each live invitation's, on a prototype's page, where there may be several. A file, as no script may be inline |
 | `site/assets/viewer.scss` | GOV.UK Frontend for the viewer's page, built by Eleventy to `/assets/viewer.css`: only the components the viewer uses, no global styles, in a cascade layer under the viewer's own. See "The viewer", below |
 | `site/assets/invitations.css` | On a prototype's page, what joins each live invitation's row to the row under it, with its link and the button to withdraw it |
+| `site/assets/managing.css` | On the pages of people and costs, what fits them to a phone: a wide table scrolls by itself, not the page |
 | `site/assets/prototype-list.css` | On a designer's list of their prototypes, what fits the table to a phone, with the three links beside each prototype one under another, each easy to press, and puts them on one line on a wider page |
 | `docs/restore.md` | How to restore the store, from `nightly.db` or from AWS Backup, first as a rehearsal, and what of it hasn't been tried |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
@@ -288,9 +291,10 @@ form to invite people, a button to open it on its Build page, at
 - **Designers aren't shown a prototype's versions**, in the list or on its
   page, as they can't open or restore one there. David decided this on 16
   December 2026. Every version is still kept.
-- **What's left in the account, at `/account/`**, is who's signed in, an
-  admin's link to all prototypes, and signing out. The navigation marks Your
-  account there, on signing in, and on an admin's pages. David asked for it
+- **What's left in the account, at `/account/`**, is who's signed in, a
+  manager's or admin's links to people, costs and all prototypes, and signing
+  out. The navigation marks Your account there, on signing in, and on those
+  pages. David asked for it
   lean: don't add explanations to it.
 - **Inviting people** uses `src/use-cases/invitations.js`, as the Build page's
   Share button does. The form asks only for a note, which is optional: a
@@ -326,25 +330,78 @@ form to invite people, a button to open it on its Build page, at
 - **Someone else's prototype is answered as one that doesn't exist**, on every
   page, unless they're an admin.
 
-## Admins
+## Roles
 
-Admins see and change every designer's prototypes, signed in. They're the
-addresses in `ADMINS`, which `src/main.js` reads, set by the Terraform
-variable `admins`, in `infra/variables.tf`. It's empty: there are no
-admins yet. `src/adapters/account.js` and `src/adapters/prototype-pages.js`
-list their addresses.
+David decided on 24 December 2026 that people's rights and budgets are managed
+on the site, by one root admin, and the admins they make, with a role below
+them, Manager, that sees and changes nothing.
 
-To add an admin, add their address to the default of `admins`, in
-`infra/variables.tf`, in a pull request, and merge it. Merging deploys it,
-and the server reads `ADMINS` when it starts. Remove an address the same
-way. Never put an address anywhere else in the repo.
+| | Designer | Manager | Admin | Root admin |
+|---|---|---|---|---|
+| Work on their own prototypes | yes | yes | yes | yes |
+| See costs, people, their budgets, the record of changes, and the titles of everyone's prototypes | | yes | yes | yes |
+| Open, share, delete and restore everyone's prototypes | | | yes | yes |
+| Change people's roles and budgets, or turn off Claude or signing in for them | | | yes | yes |
+| Change the month's limit | | | | yes |
 
-- **An admin sees all prototypes**, at `/account/all-prototypes/`, linked
-  from their account: every designer's, newest first, with whose each is,
-  and its cost estimate, what the built-in agent has cost on it, deleted
-  ones marked. Above them is the same for this month, by UTC, for everyone,
-  out of the month's limit, with a warning from 80% of it, `monthWarning` in
-  `src/domain/built-in-agent.js`. Nobody else sees that.
+- **Each right is one rule**, in `src/domain/people.js`: `maySeePeople`,
+  `mayManagePrototypes`, `mayChange` and `mayChangeMonthLimit`. Every use case
+  and page asks them. `mayOpen`, in `src/domain/prototype.js`, asks
+  `mayManagePrototypes`. `tests/people.test.js` asks for every address as each
+  role: add to it with each address.
+- **A role comes only with a session**, and is read afresh for each request,
+  and again once a form has arrived. To anyone without the right, signed in or
+  not, each address is a page that doesn't exist.
+- **The root admin is whoever has the address in `ROOT_ADMIN`**, which
+  `src/main.js` reads. It's never in the store, and nothing on the site gives
+  it, or takes it away. Whatever's kept of them, Claude and signing in are on.
+  Any admin may change their daily budget, and nothing else. Without one, the
+  site still starts, and admins already made stay admins. Never put their
+  address in the repo, or a log. To set it, see "Hosting".
+- **Admins can change each other**: take the role away, change a budget, or
+  turn off Claude or signing in. The first to act wins, as the other's rights
+  go at once. Nobody can change their own role, or turn off their own signing
+  in, so there's always one left, and nobody shuts themselves out by mistake.
+  The root admin can put anything right, and the record says who did what.
+- **What can't be read gives nothing**: a role that isn't one is a designer's,
+  and with a budget or limit that isn't an amount, Claude isn't asked.
+
+## People, costs and the record
+
+- **People**, at `/account/people/`, is everyone who's ever signed in, with
+  their role, what Claude has cost today and this month, their daily budget,
+  and what's off. Each has a page, to change those. Someone is added when they
+  first sign in, never before: an address typed wrong could never be taken
+  out, and might have been given a role.
+- **Amounts are whole US dollars**, in digits: a daily budget up to $100,
+  `MAX_BUDGET`, and the month's limit up to $5,000, `MAX_MONTH_LIMIT`. New
+  people start at $5, `NEW_BUDGET`. $0 stops Claude: for one person, or, as the
+  month's limit, for everyone.
+- **Changes count at once.** Turning off Claude stops its turn on that person's
+  prototypes, and the chat says why. Turning off signing in does too, and ends
+  their sessions and the Build pages they have open. So does losing the admin
+  role, for the pages of others' prototypes. A budget counts from the next
+  request to the model. Their prototypes and the links they've shared go on
+  working, and the page says so.
+- **Someone signing in is off for is still sent a link**, and told when they
+  open it, so nobody finds out by typing in someone else's address.
+- **Costs**, at `/account/costs/`, is this month against its limit, with a
+  warning from 80% of it, `monthWarning` in `src/domain/built-in-agent.js`; who
+  it was for, the most first; each day's cost and tokens, of the four kinds,
+  which is how to see if the cache works; and earlier months, each with a page.
+  All by UTC, by `costOf` alone, on deleted prototypes too. What each prototype
+  has cost is in all prototypes, and not here.
+- **The record of changes**, at `/account/people/changes`, is who changed what,
+  for whom, from what, to what, and when, in the store's `changes` table.
+  Triggers there refuse to change or delete any of it. It holds addresses, so
+  it's never logged.
+
+## Everyone's prototypes
+
+- **Managers and admins see all prototypes**, at `/account/all-prototypes/`:
+  every designer's, newest first, with whose each is, what the built-in agent
+  has cost on it, and deleted ones marked. A manager only sees them: there's
+  no link to open one, and nothing of theirs opens one.
 - **An admin may open any prototype that isn't deleted**, as its designer
   would: its page, which says who made it, the viewer, the prototype it
   loads, and the Build page. They can invite people to it, withdraw its
@@ -361,8 +418,6 @@ way. Never put an address anywhere else in the repo.
   from all prototypes. Restoring makes it its designer's again, as it was:
   its invitations that hadn't ended or been withdrawn work again. The chat on
   its Build page was deleted with it, and doesn't come back.
-- **To anyone else, signed in or not, every admin address is a page that
-  doesn't exist**, as an address not in use is.
 
 ## The Build page
 
@@ -516,8 +571,9 @@ beside designers' own agents, and has been the only one since the 24th. It's
 switched on by `built_in_agent` in `infra/variables.tf`: see "Hosting", below.
 No one has yet checked in the log that the cache works.
 
-- **Every designer has it, if the server has a model**, on their own
-  prototypes. That's the one rule: `hasBuiltIn`, in `src/main.js`. An admin
+- **Every designer has it, if the server has a model**, `hasBuiltIn`, in
+  `src/main.js`, on their own prototypes, unless an admin has turned it off
+  for them. Then each message they send is answered with words saying so. An admin
   watching sees Claude work, and can't talk to it.
 - **Without a model, nothing can change a prototype**, as on your own machine.
   The Build page says "Claude is not set up on this site", and has no box to
@@ -582,12 +638,15 @@ No one has yet checked in the log that the cache works.
   model is told first, `systemPrompt`, quotes them, so it doesn't introduce
   itself again, and knows what "the second one" means.
 - **It hears the designer between its steps**, and answers what they say as it
-  finishes. Stop, on the panel, signing out, deleting the prototype and
-  stopping the server each stop it. A tool half asked for is never used.
-- **It spends real money, so it's limited**, by the constants together in
-  `src/domain/built-in-agent.js`: $5 a day for each designer, on all their
-  prototypes, and $500 a calendar month for everyone, both by UTC, as David
-  decided on 24 December 2026; 40 requests to the model in a turn; and 10
+  finishes. Stop, on the panel, signing out, deleting the prototype, an
+  admin turning off Claude or signing in for them, and stopping the server
+  each stop it. A tool half asked for is never used.
+- **It spends real money, so it's limited**, as David decided on 24 December
+  2026: each designer's daily budget, on all their prototypes, $5 unless it's
+  been changed, and a limit for everyone each calendar month, $500 unless it's
+  been changed, both by UTC. The month's holds over every budget. Both are in
+  the store: see "People, costs and the record", above. And by constants in
+  `src/domain/built-in-agent.js`: 40 requests to the model in a turn, and 10
   million tokens on each prototype's conversation. There's one turn at a time
   on each prototype.
 - **The two in dollars are worked out from the store**, by `costOf`, as every
@@ -602,7 +661,8 @@ No one has yet checked in the log that the cache works.
   be is about $3, if it filled the million tokens the model can read.
 - **If a limit can't be checked, Claude isn't asked.** That's when the model
   has no price in `src/domain/cost.js`, or one used this month hasn't, so
-  keep a model's price when another replaces it; or when the store can't be
+  keep a model's price when another replaces it; or when a budget or the
+  month's limit, or the store, can't be
   read, or can't keep a count. An answer that doesn't say what it used isn't
   used. Each is in the log, and the designer is told.
 - **What it uses is kept, as tokens, never money**, in the store's
@@ -635,8 +695,9 @@ No one has yet checked in the log that the cache works.
   `costWords` has all these words, for both lists, the month's total and the
   Build page, whose line, `costLine`, says "No cost recorded yet" for none.
 - **It's shown in the lists of prototypes**, never on a prototype's own page
-  in the account: to its designer, in theirs, and to an admin, in all
-  prototypes. See "Your prototypes" and "Admins", above. A designer's list
+  in the account: to its designer, in theirs, and to managers and
+  admins, in all prototypes. See "Your prototypes" and "Everyone's
+  prototypes", above. A designer's list
   asks the store for their own alone, in one query.
 - **It's on the Build page too, and changes as Claude works**, as David asked
   on 23 December 2026: the prototype's whole total, the same as the list's,
@@ -840,8 +901,9 @@ unless it says otherwise. `ALLOWED_EMAIL_DOMAINS` are the domains people may
 sign in at, comma separated, `dsit.gov.uk` unless it says otherwise. With
 none of them set, `npm start` prints each sign-in link, to sign in locally.
 
-`ADMINS` are the addresses of the admins, comma separated, none unless it
-says otherwise.
+`ROOT_ADMIN` is the root admin's address, one that may sign in. There's none
+unless it says otherwise. To see the pages of people and costs on your own
+machine, run `ROOT_ADMIN=you@dsit.gov.uk npm start`, and sign in as that.
 
 For the built-in agent: `AGENT_MODEL` is the model, by its own name on
 Bedrock, such as `anthropic.claude-sonnet-5-5`. Without it, nothing can change
@@ -927,13 +989,15 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   `/govuk-mobile-prototype-system/notify-api-key`, made by hand. Terraform
   only names it, so its value is never in Terraform or its state. ECS gives
   it to the server as `NOTIFY_API_KEY`, and the execution role may read that
-  one parameter. Its default key needs no `kms:Decrypt`. The template's id
+  parameter, and the root admin's, and no other. Its default key needs no `kms:Decrypt`. The template's id
   is `notify_template_id` in `infra/variables.tf`: without it, the key
   isn't given, and signing in says it isn't available yet. It's been set,
   and signing in on, since 10 December.
-- **The admins are `admins` in `infra/variables.tf`**, a list of
-  addresses, given to the server as `ADMINS`. It's empty. To add one, set
-  its default in a pull request: see "Admins", above.
+- **The root admin's address is in Parameter Store** too, a SecureString named
+  `/govuk-mobile-prototype-system/root-admin`, made by hand, and given to the
+  server as `ROOT_ADMIN` only while `root_admin`, in `infra/variables.tf`, is
+  `true`. ECS can't start a task that names a parameter that isn't there, or
+  that it may not read, so it stays `false` until both are done: see below.
 - **The built-in agent is one switch**, `built_in_agent` in
   `infra/variables.tf`. Off, neither the task nor its roles have anything of
   it. On, the server is given the model's name, and the task's role may use
@@ -991,6 +1055,38 @@ it there too, and have an admin apply it before merging.
    may read it.
 5. Set `notify_template_id`'s default, in `infra/variables.tf`, to the
    template's id, in a pull request, and merge it.
+
+**To set the root admin**, in this order. Until it's done, the site works, and
+nobody can see or change people or costs:
+
+1. Put their address in Parameter Store. It must be one that can sign in:
+   ```
+   gds aws once-training-sandbox-admin -- aws ssm put-parameter --region eu-west-2 \
+     --name /govuk-mobile-prototype-system/root-admin --type SecureString --value '<address>'
+   ```
+2. Have an admin apply `infra/bootstrap/`, as below, so the server's roles may
+   read it. The plan should change one thing in place,
+   `aws_iam_policy.app_role_boundary`, and destroy nothing.
+3. Set `root_admin`'s default to `true`, in `infra/variables.tf`, in a pull
+   request, and merge it.
+4. Sign in as them. Your account has links to People, Costs and All prototypes.
+
+If that deploy fails, ECS goes back to the task before, so the site stays up
+without a root admin. Set `root_admin` back to `false` until it's put right, as
+every deploy after would fail the same way.
+
+**To change who it is**, put the new address in the same way, with
+`--overwrite`, and start the server again, which is a short outage. Deploying
+the same commit again isn't enough, as ECS reads it only when a task starts:
+
+```
+gds aws once-training-sandbox-admin -- aws ecs update-service --region eu-west-2 \
+  --cluster govuk-mobile-prototype-system --service govuk-mobile-prototype-system \
+  --force-new-deployment
+```
+
+If the log says `ROOT_ADMIN isn't one email address people may sign in with`,
+look for a mistake in it.
 
 **To switch the built-in agent on**, in this order:
 
@@ -1065,11 +1161,12 @@ against the server as `npm run serve` runs it.
 - **A session is in a cookie only browsers on this site send**:
   `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`. Every account page
   is `Cache-Control: no-store`.
-- **Admins are named in one place**, the Terraform variable `admins`, which
-  the server is given as `ADMINS`, and reads only in `src/main.js`. Their
-  power comes only with a session, and is decided by one rule, `mayOpen`.
-  Their addresses are pages that don't exist to anyone else. A deleted
-  prototype stays closed to them until they restore it.
+- **Each right is one rule, and comes only with a session**, read afresh for
+  each request: see "Roles". To anyone without it, its addresses are pages that
+  don't exist. The root admin's address is a secret the server's given, so the
+  site can't make another. Every change to a role, budget or limit is recorded,
+  and the record can't be changed. A deleted prototype stays closed to admins
+  until they restore it.
 - **A form is taken only from this site.** Every `POST` to a page needs an
   `Origin` equal to `ORIGIN`, or it's refused with a 403, before anything is
   done. For browsers to send it, the account pages are sent

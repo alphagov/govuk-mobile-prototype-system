@@ -65,7 +65,7 @@ test('gives the server the Notify API key as a secret, from Parameter Store, by 
   const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.tf'))
   assert.ok(files.includes('ecs.tf') && files.includes('bootstrap/github.tf'))
   for (const file of files) assert.doesNotMatch(read(`infra/${file}`), /"aws_ssm_parameter"|NOTIFY_API_KEY", value =/, file)
-  assert.match(ecs, /secrets = local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\]$/m)
+  assert.match(ecs, /secrets = concat\(\s*local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\],\n/)
   assert.match(ecs, /notify_api_key_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.notify_api_key_parameter\}"/)
 })
 
@@ -78,14 +78,24 @@ test('signing in is switched on: the template\'s id is a Notify template\'s', ()
   assert.match(defaultOf('notify_template_id'), /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 })
 
-test('lets ECS read that one parameter, and the boundary allows it, by the same name', () => {
-  const name = defaultOf('notify_api_key_parameter')
-  assert.equal(name, '/govuk-mobile-prototype-system/notify-api-key')
-  assert.match(ecs, /data "aws_iam_policy_document" "execution" {\s*statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[local\.notify_api_key_arn\]\s*}\s/)
+test('gives the server the root admin\'s address as a secret too, by name, only once it\'s switched on, so it can deploy before there\'s one', () => {
+  assert.match(variables, /variable "root_admin" {[^}]*type\s*= bool\s*default\s*= (true|false)\s*}/)
+  assert.match(ecs, /secrets = concat\([^)]*var\.root_admin \? \[{ name = "ROOT_ADMIN", valueFrom = local\.root_admin_arn }\] : \[\],\s*\)/)
+  assert.match(ecs, /root_admin_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.root_admin_parameter\}"/)
+  assert.match(main, /process\.env\.ROOT_ADMIN/)
+  // It's someone's address, in a public repository: so only ever a name for it.
+  const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => /\.(tf|tfvars|sh)$/.test(file))
+  for (const file of files) assert.doesNotMatch(read(`infra/${file}`).replace(/^\s*Owner\s*=.*$/m, ''), /[\w.+-]+@[\w-]+\.\w|"ROOT_ADMIN", value =/, file)
+})
+
+test('lets ECS read those two parameters, whether or not there\'s a root admin, and the boundary allows them, by the same names, and no other', () => {
+  const names = ['notify_api_key_parameter', 'root_admin_parameter'].map(name => defaultOf(name))
+  assert.deepEqual(names, ['/govuk-mobile-prototype-system/notify-api-key', '/govuk-mobile-prototype-system/root-admin'])
+  assert.match(ecs, /data "aws_iam_policy_document" "execution" {\s*statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[local\.notify_api_key_arn, local\.root_admin_arn\]\s*}\s*}/)
   assert.match(ecs, /resource "aws_iam_role_policy" "execution" {[^}]*role\s*= aws_iam_role\.execution\.id/)
-  const allowed = /sid\s*= "ReadNotifyApiKey"\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \["arn:aws:ssm:\$\{var\.region\}:\$\{local\.account_id\}:parameter\/\$\{var\.project_name\}\/notify-api-key"\]/.exec(bootstrap)
-  assert.ok(allowed, 'bootstrap/github.tf\'s boundary allows ssm:GetParameters on the parameter')
-  assert.equal(name, `/${defaultOf('project_name')}/notify-api-key`)
+  const reads = boundary.filter(statement => statement.actions.some(action => /^(ssm:|\*)/i.test(action)))
+  assert.deepEqual(reads.map(({ actions, resources }) => ({ actions, resources })), names.map(name => (
+    { actions: ['ssm:GetParameters'], resources: [`"arn:aws:ssm:\${var.region}:\${local.account_id}:parameter${name.replace(defaultOf('project_name'), '${var.project_name}')}"`] })))
 })
 
 test('the image has every directory of this repo\'s the server reads', () => {
@@ -97,12 +107,6 @@ test('the image has every directory of this repo\'s the server reads', () => {
     .filter(path => !path.startsWith('node_modules/') && path !== '_site' && path !== 'data')
   assert.ok(reads.includes('viewer'), 'the server reads the viewer app')
   for (const path of reads) assert.match(dockerfile, new RegExp(`^COPY ${path} ${path}$`, 'm'), path)
-})
-
-test('names the admins, as a list, none unless someone is added, and gives them to the server as ADMINS', () => {
-  assert.match(variables, /variable "admins" {[^}]*type\s*=\s*list\(string\)[^}]*default\s*=\s*\[\]\s*}/)
-  assert.match(ecs, /{ name = "ADMINS", value = join\(",", var\.admins\) }/)
-  assert.match(main, /process\.env\.ADMINS/)
 })
 
 // Each statement of a policy in bootstrap/github.tf, by its name there, with
@@ -219,15 +223,6 @@ test('the boundary allows the same model, and no more of Bedrock', () => {
   assert.deepEqual(asks.map(({ actions, resources }) => ({ actions, resources })), [
     { actions: ['bedrock:InvokeModel'], resources: [`"arn:aws:bedrock:\${var.region}::foundation-model/${MODEL}"`] },
   ])
-})
-
-test('nothing but the boundary names the old list of who has the built-in agent, or lets anything read it', () => {
-  for (const file of [ecs, variables]) assert.doesNotMatch(file, /agent[-_]designers/i)
-  // The most the server's roles may ever read. The list is left in it until
-  // infra/bootstrap/, which an admin applies by hand, is next changed.
-  const reads = boundary.filter(statement => statement.actions.some(action => /^(ssm:|\*)/i.test(action)))
-  assert.deepEqual(reads.map(({ actions, resources }) => ({ actions, resources })), ['notify-api-key', 'agent-designers'].map(parameter => (
-    { actions: ['ssm:GetParameters'], resources: [`"arn:aws:ssm:\${var.region}:\${local.account_id}:parameter/\${var.project_name}/${parameter}"`] })))
 })
 
 test('a task starts only once its roles may read what it\'s given', () => {

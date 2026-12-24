@@ -8,7 +8,8 @@
  *
  * Ports:
  *
- * - `store`: where the tokens used are kept
+ * - `store`: where the tokens used are kept, and the limits on them
+ * - `rootAdmin`: the root admin's address, or undefined
  * - `model`: the model's name, which they're kept by
  * - `uncounted`: a list, in memory, of what's been used that the store
  *   couldn't keep yet. If the server stops first, those are lost
@@ -19,29 +20,39 @@
  */
 import { MAX_AT_ONCE, dayOf, limitReached } from '../domain/built-in-agent.js'
 import { costOf, hasPrice } from '../domain/cost.js'
+import { monthLimitFrom, personFrom } from '../domain/people.js'
+import { daysOf } from './costs.js'
 
 /** What everyone's prototypes have cost this month, by UTC, deleted ones too. */
 export function costThisMonth({ store, now }) {
-  const month = now().slice(0, 7)
-  // No month has a day after its 31st.
-  return costOf(store.usageBetween(`${month}-01`, `${month}-31`))
+  return costOf(store.usageBetween(...daysOf(now().slice(0, 7))))
 }
 
 /**
- * Why the model mustn't be asked for this designer, a name in WHY
- * (src/domain/built-in-agent.js), or undefined if it may be.
+ * Why the model mustn't be asked for this designer, `{ why, limit }`: a name
+ * in WHY (src/domain/built-in-agent.js), and the limit it's about, if it is
+ * one. Or undefined if it may be. What they may do is read each time, so a
+ * change to it counts from the next request.
  */
 export function whyNotAsk(designer, ports) {
-  const { store, model, underWay, now, logError } = ports
-  if (!keepCounts(ports)) return 'uncounted'
-  if ([...underWay].filter(request => request.designer === designer.id).length >= MAX_AT_ONCE) return 'atOnce'
+  const { store, model, rootAdmin, underWay, now, logError } = ports
   try {
-    const why = limitReached(model, costOf(store.usageOn(designer.id, dayOf(now()))), costThisMonth(ports))
-    if (why === 'noPrice') logError(hasPrice(model) ? 'The built-in agent has stopped, as a model used this month has no price in src/domain/cost.js' : `The built-in agent has stopped, as ${model} has no price in src/domain/cost.js`)
-    return why
+    const person = personFrom(store.person(designer.id), rootAdmin)
+    if (person?.claude === 'off') return { why: 'claudeOff' }
+    if (!keepCounts(ports)) return { why: 'uncounted' }
+    if ([...underWay].filter(request => request.designer === designer.id).length >= MAX_AT_ONCE) return { why: 'atOnce' }
+    const reached = limitReached(model, {
+      today: costOf(store.usageOn(designer.id, dayOf(now()))),
+      budget: person?.budget,
+      month: costThisMonth(ports),
+      monthLimit: monthLimitFrom(store.monthLimit()),
+    })
+    if (reached?.why === 'noLimit') logError('The built-in agent has stopped, as a daily budget, or the monthly limit, can\'t be read')
+    if (reached?.why === 'noPrice') logError(hasPrice(model) ? 'The built-in agent has stopped, as a model used this month has no price in src/domain/cost.js' : `The built-in agent has stopped, as ${model} has no price in src/domain/cost.js`)
+    return reached
   } catch (error) {
     logError(`The built-in agent has stopped, as the store can't say what it's used: ${error.errstr ?? error.name}`)
-    return 'uncounted'
+    return { why: 'uncounted' }
   }
 }
 

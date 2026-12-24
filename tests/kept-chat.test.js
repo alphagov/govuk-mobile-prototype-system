@@ -27,7 +27,7 @@ let running
 let logged = ''
 
 async function start(more = {}) {
-  running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
+  running = await startServer({ STORE: store, ROOT_ADMIN: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
 }
 /** Stops the server, as a deploy does, or by killing it, and starts it again on the same store, with `more` settings. */
 async function restart(signal = 'SIGTERM', more = {}) {
