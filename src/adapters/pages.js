@@ -3,8 +3,8 @@
  * and content put in at its markers, the answers every page gives, and GOV.UK
  * Frontend's components, as HTML in which every value is escaped, by `html`.
  * For the pages for signing in and a designer's account, in account.js, a
- * designer's prototypes, in prototype-pages.js, people, in people-pages.js,
- * and what Claude costs, in cost-pages.js.
+ * designer's prototypes, in prototype-pages.js, and the Admin section, in
+ * admin-pages.js, people-pages.js, cost-pages.js and all-prototypes-pages.js.
  */
 import { ACCOUNT_REFERRER_POLICY } from './http.js'
 
@@ -17,8 +17,8 @@ const MAX_FORM_BYTES = 4096
 
 /**
  * The answers a page gives, in the shell, `shell`, the HTML Eleventy built
- * from site/account/shell.njk. None is ever cached, and each sends the
- * account pages' referrer policy.
+ * from site/account/shell.njk, or one of the others like it. None is ever
+ * cached, and each sends the account pages' referrer policy.
  */
 export function pagesIn(shell) {
   for (const marker of [TITLE_MARKER, CONTENT_MARKER]) {
@@ -30,11 +30,26 @@ export function pagesIn(shell) {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': ACCOUNT_REFERRER_POLICY, ...headers },
     body: shell.split(TITLE_MARKER).join(escape(title)).split(CONTENT_MARKER).join(content.text),
   })
+  const onlyMethods = (...methods) => ({ status: 405, headers: { Allow: methods.join(', '), 'Cache-Control': 'no-store' } })
   return {
     page,
+    /**
+     * The answer to a request that's refused before anything else is done, or
+     * undefined: one by a method no page takes, or a form from anywhere but
+     * this site, whose address is `origin`.
+     */
+    refused(request, origin) {
+      if (!['GET', 'HEAD', 'POST'].includes(request.method)) return onlyMethods('GET', 'POST')
+      if (request.method !== 'POST' || request.headers.origin === origin) return undefined
+      request.resume()
+      return page(403, 'Sorry, that did not work', column(html`
+        <h1 class="govuk-heading-l">Sorry, that did not work</h1>
+        <p class="govuk-body">This site takes forms only from its own pages.</p>
+        <p class="govuk-body"><a class="govuk-link" href="/sign-in/">Go to the sign-in page</a></p>`))
+    },
     goTo: (location, headers = {}) => ({ status: 303, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': ACCOUNT_REFERRER_POLICY, ...headers } }),
     moved: location => ({ status: 301, headers: { Location: location } }),
-    onlyMethods: (...methods) => ({ status: 405, headers: { Allow: methods.join(', '), 'Cache-Control': 'no-store' } }),
+    onlyMethods,
     notFound: () => page(404, 'Page not found', column(html`
       <h1 class="govuk-heading-l">Page not found</h1>
       <p class="govuk-body">If you typed the web address, check it is correct.</p>`)),
@@ -45,6 +60,10 @@ export function pagesIn(shell) {
 export function titled(title) {
   return title ?? 'Untitled prototype'
 }
+
+/** The breadcrumbs back to the Admin section, and to every designer's prototypes, in it. */
+export const ADMIN = ['Admin', '/admin/']
+export const ALL_PROTOTYPES = ['All prototypes', '/admin/prototypes/']
 
 /** GOV.UK's breadcrumbs, each link [text, href]. */
 export function breadcrumbs(...links) {
@@ -206,7 +225,7 @@ export function warning(text) {
     </div>`
 }
 
-/** What fits the pages of people and costs to a phone. */
+/** What fits the Admin section's pages to a phone. */
 export const MANAGING_STYLES = html`<link rel="stylesheet" href="/assets/managing.css">`
 
 /** The script that makes the button to copy each link shown. */

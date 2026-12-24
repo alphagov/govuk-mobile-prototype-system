@@ -102,7 +102,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   // with a dot, green or red: for sight, as its words say it.
   const header = make('div', 'viewer-build__header')
   // Back to the list it was opened from: the designer's own, or, for an
-  // admin, everyone's, as the account's pages link to.
+  // admin, everyone's, in the Admin section.
   const back = make('a', 'govuk-back-link viewer-build__back', 'Your prototypes')
   back.href = '/account/prototypes/'
   const name = make('h2', 'govuk-heading-m viewer-build__title', prototype.title)
@@ -447,7 +447,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       designer = talk ? 'You' : 'The designer'
       chatTitle.textContent = talk ? 'Your conversation with Claude' : 'The designer and Claude'
       back.textContent = talk ? 'Your prototypes' : 'All prototypes'
-      back.href = talk ? '/account/prototypes/' : '/account/all-prototypes/'
+      back.href = talk ? '/account/prototypes/' : '/admin/prototypes/'
     },
 
     /**

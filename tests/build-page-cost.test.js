@@ -128,7 +128,7 @@ async function watch(id, who) {
 
 /** What a list of prototypes says this one cost: the designer's own, or, for an admin, everyone's. */
 async function listed(id, who) {
-  const html = await (await fetch(`${running.base}/account/${who === admin ? 'all-prototypes' : 'prototypes'}/`, { headers: { Cookie: who.cookie } })).text()
+  const html = await (await fetch(`${running.base}/${who === admin ? 'admin' : 'account'}/prototypes/`, { headers: { Cookie: who.cookie } })).text()
   const row = html.split(`id="${id}"`)[1].split('</tr>')[0]
   return row.match(/<td class="govuk-table__cell">\s*(None recorded|(?:Less than )?\$[\d.,]+)\s*<\/td>/)?.[1]
 }

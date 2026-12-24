@@ -23,7 +23,7 @@ export function onSite(running, store) {
     return response.text()
   }
   /** Changes something about someone, as `by`, on the site. */
-  const change = (by, who, what, value) => post(`/account/people/${who.id}/${what}`, { value }, by)
+  const change = (by, who, what, value) => post(`/admin/people/${who.id}/${what}`, { value }, by)
   /** Signs someone in, and has the root admin give them a role, if they've one. */
   const join = async (who, role) => {
     who.cookie = await signIn(running(), who.email)

@@ -45,6 +45,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { account } from './adapters/account.js'
+import { withAdminLink } from './adapters/admin-link.js'
+import { adminPages } from './adapters/admin-pages.js'
+import { allPrototypesPages } from './adapters/all-prototypes-pages.js'
 import { bedrock } from './adapters/bedrock.js'
 import { costPages } from './adapters/cost-pages.js'
 import { peoplePages } from './adapters/people-pages.js'
@@ -73,6 +76,7 @@ import { allPrototypes, deletePrototype, deletedTitle, findPrototype, listProtot
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { REFERENCES, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
+import { maySeePeople } from './domain/people.js'
 import { PROTOTYPE_ID, mayTalk } from './domain/prototype.js'
 import { readEmail } from './domain/sign-in.js'
 
@@ -158,10 +162,12 @@ function sayFrom(session, id, asked) {
   }
   return result
 }
-// The site's shell for the account's pages, and the one for a designer's
-// prototypes, under /account/prototypes/, whose navigation marks Prototypes.
+// The site's shell for the account's pages, the one for a designer's
+// prototypes, under /account/prototypes/, whose navigation marks Prototypes,
+// and the one for the Admin section, under /admin/.
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
 const prototypesShell = readFileSync(new URL('../_site/account/prototypes/shell.html', import.meta.url), 'utf8')
+const adminShell = readFileSync(new URL('../_site/admin/shell.html', import.meta.url), 'utf8')
 // The templates a designer may start a prototype from, in their account:
 // the site's own, as /templates.json lists them.
 const startingPoints = JSON.parse(readFileSync(new URL('../_site/templates.json', import.meta.url), 'utf8'))
@@ -182,33 +188,40 @@ const handleAccount = account({
   signOut: secret => signOut(secret, ports),
   prototypePages: prototypePages({
     shell: prototypesShell,
-    accountShell: shell,
     readInvitationForm,
     templates: startingPoints,
     hasBuiltIn,
     listPrototypes: designer => listPrototypesWithCosts(designer, ports),
     deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
-    allPrototypes: designer => allPrototypes(designer, ports),
-    restorePrototype: (designer, id) => restorePrototype(designer, id, ports),
     findPrototype: (designer, id) => findPrototype(designer, id, ports),
     deletePrototype: (designer, id) => deletePrototype(designer, id, ports),
     listInvitations: (designer, id) => listInvitations(designer, id, ports),
     invite: (designer, id, asked) => invite(designer, id, asked, ports),
     withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
   }),
+})
+const handleAdmin = adminPages({
+  shell: adminShell,
+  origin: () => origin(),
+  designerForSession: designerFor,
   peoplePages: peoplePages({
-    shell,
+    shell: adminShell,
     listPeople: designer => listPeople(designer, ports),
     findPerson: (designer, id) => findPerson(designer, id, ports),
     changePerson: (designer, id, what, given) => changePerson(designer, id, what, given, ports),
     listChanges: (designer, before) => listChanges(designer, before, ports),
   }),
   costPages: costPages({
-    shell,
+    shell: adminShell,
     costsIn: (designer, month) => costsIn(designer, month, ports),
     findMonthLimit: designer => findMonthLimit(designer, ports),
     changeMonthLimit: (designer, given) => changeMonthLimit(designer, given, ports),
+  }),
+  allPrototypesPages: allPrototypesPages({
+    shell: adminShell,
+    allPrototypes: designer => allPrototypes(designer, ports),
+    restorePrototype: (designer, id) => restorePrototype(designer, id, ports),
   }),
 })
 const handleGuests = guests({
@@ -299,6 +312,7 @@ const handle = request => {
     return { status: 303, headers: { Location: '/get-started/', 'Cache-Control': 'no-store' } }
   }
   if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
+  if (pathname.split('/')[1] === 'admin') return handleAdmin(request)
   // Where the templates were listed, before a designer's prototypes took
   // its place in the navigation, on 17 December 2026. A 303, as a 301
   // would be cached, so the address can be used again.
@@ -347,7 +361,10 @@ function modelAsker(model) {
 
 const origin = () => (process.env.ORIGIN ?? `http://${host}:${listening.address().port}`).replace(/\/$/, '')
 
-const listening = server(handle).listen(port, host, () => {
+// Each page has Admin in its navigation, for those who may see that section.
+const handleWithAdmin = withAdminLink(handle, session => maySeePeople(designerFor(session)))
+
+const listening = server(handleWithAdmin).listen(port, host, () => {
   const { port } = listening.address()
   console.log(`Listening on http://${host}:${port}/`)
   // Whether a copy is due is asked each minute, and now, in case one was

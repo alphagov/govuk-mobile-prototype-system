@@ -45,8 +45,8 @@ export const SECURITY_HEADERS = {
 }
 
 /**
- * The one exception to `no-referrer`, for the pages for signing in and a
- * designer's account, which have forms. Under `no-referrer`, a browser says
+ * The one exception to `no-referrer`, for the pages for signing in, a
+ * designer's account and the Admin section, which have forms. Under `no-referrer`, a browser says
  * a form it sends comes from `null`, even to the same site, so the server
  * couldn't tell this site's own forms from another's. Under `same-origin`,
  * a browser sends this site's address as the Origin of its own forms, and

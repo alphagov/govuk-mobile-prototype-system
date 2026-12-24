@@ -15,18 +15,11 @@
  *   GET  /account/prototypes/<id>/delete          asks if they're sure
  *   POST /account/prototypes/<id>/delete          deletes it, then goes to your prototypes
  *
- * And for managers and admins:
- *
- *   GET  /account/all-prototypes/                 every designer's, deleted ones too, with what
- *                                                 Claude has cost on each. A manager sees
- *                                                 only this, with no link to open one
- *   POST /account/all-prototypes/<id>/restore     restores one, then goes back to them, for an admin
- *
  * Every one is for the designer signed in, whom account.js has found, after
  * refusing a form from anywhere but the site. Someone else's prototype, or
  * one that's been deleted, is answered as a page that doesn't exist, unless
- * they're an admin, who may open any that isn't deleted. account.js answers
- * the last two to anyone else as pages that don't exist.
+ * they're an admin, who may open any that isn't deleted, from the list of all
+ * of them, in all-prototypes-pages.js.
  *
  * Deleting a prototype hides it, and keeps it: see `deletePrototype`.
  *
@@ -37,18 +30,16 @@
  * hash, so its row says its link can't be shown.
  */
 import { costWords } from '../domain/cost.js'
-import { mayManagePrototypes } from '../domain/people.js'
-import { COPY_LINK_SCRIPT, MANAGING_STYLES, breadcrumbs, column, errorMessage, errorSummary, html, pagesIn, readForm, readableTime, scrolls, successBanner, time, titled, warning } from './pages.js'
+import { ADMIN, ALL_PROTOTYPES, COPY_LINK_SCRIPT, breadcrumbs, column, errorMessage, errorSummary, html, pagesIn, readForm, readableTime, successBanner, time, titled, warning } from './pages.js'
 
 /** The breadcrumb back to a designer's list of their prototypes. */
 const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
 
 /**
  * The handler, for a request and `who()`, which finds the designer signed in,
- * again each time it's asked. `shell` is the
- * site's shell for these pages, whose navigation marks Prototypes, and
- * `accountShell` the one for an admin's, which marks Your account, as they're
- * linked from there. `readInvitationForm(form)` reads the form to invite people.
+ * again each time it's asked. `shell` is the site's shell for these pages,
+ * whose navigation marks Prototypes. `readInvitationForm(form)` reads the
+ * form to invite people.
  * `templates` are the site's templates, each `{ name,
  * title, screens, viewer }`, as /templates.json lists them, `viewer` being
  * where it opens to try it, under /preview/. `hasBuiltIn` is whether Claude
@@ -56,9 +47,8 @@ const YOUR_PROTOTYPES = ['Your prototypes', '/account/prototypes/']
  * `listPrototypesWithCosts`, which says whether to show costs. The rest are
  * the use cases, with their ports given.
  */
-export function prototypePages({ shell, accountShell, readInvitationForm, templates, hasBuiltIn, listPrototypes, deletedTitle, startPrototype, allPrototypes, restorePrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
+export function prototypePages({ shell, readInvitationForm, templates, hasBuiltIn, listPrototypes, deletedTitle, startPrototype, findPrototype, deletePrototype, listInvitations, invite, withdraw }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
-  const admins = pagesIn(accountShell)
 
   const listPage = (designer, deleted) => {
     const { found: prototypes, showCosts } = listPrototypes(designer)
@@ -109,53 +99,6 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
           </tr>`
   }
 
-  const allPage = ({ found: all, mayManage }, { deleted, restored }) => {
-    const gone = deleted && all.find(prototype => prototype.id === deleted && prototype.deletedAt)
-    const back = restored && all.find(prototype => prototype.id === restored && !prototype.deletedAt)
-    return admins.page(200, 'All prototypes', html`
-      ${breadcrumbs(['Your account', '/account/'])}
-      <div class="govuk-grid-row">
-        <div class="govuk-grid-column-two-thirds">
-          ${gone ? successBanner(html`You have deleted <strong>${titled(gone.title)}</strong>.`) : ''}
-          ${back ? successBanner(html`You have restored <strong>${titled(back.title)}</strong>. Its designer, ${back.email}, can see and change it again, and its invitations work again.`) : ''}
-          <h1 class="govuk-heading-l">All prototypes</h1>
-          ${all.length === 0
-            ? html`<p class="govuk-body">No one has saved any prototypes yet.</p>`
-            : mayManage
-              ? html`<p class="govuk-body">Every designer's prototypes. You are an admin, so you can open any of them, invite people to see it, and delete it. A deleted prototype cannot be opened by anyone until you restore it.</p>`
-              : html`<p class="govuk-body">Every designer's prototypes, with Claude's estimated cost on each. You are a manager, so you cannot open them.</p>`}
-        </div>
-      </div>
-      ${all.length === 0 ? '' : scrolls('All prototypes', html`
-      <table class="govuk-table govuk-table--small-text-until-tablet app-managing">
-        <caption class="govuk-table__caption govuk-visually-hidden">All prototypes</caption>
-        <thead class="govuk-table__head">
-          <tr class="govuk-table__row">
-            <th scope="col" class="govuk-table__header">Prototype</th>
-            <th scope="col" class="govuk-table__header">Designer</th>
-            <th scope="col" class="govuk-table__header">Saved</th>
-            <th scope="col" class="govuk-table__header">Cost estimate</th>
-            <th scope="col" class="govuk-table__header">Status</th>${mayManage ? html`
-            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>` : ''}
-          </tr>
-        </thead>
-        <tbody class="govuk-table__body">${all.map(prototype => html`
-          <tr class="govuk-table__row" id="${prototype.id}">
-            <th scope="row" class="govuk-table__header">${prototype.deletedAt || !mayManage ? titled(prototype.title) : html`<a class="govuk-link" href="/account/prototypes/${prototype.id}">${titled(prototype.title)}</a>`}</th>
-            <td class="govuk-table__cell">${prototype.email}</td>
-            <td class="govuk-table__cell">${time(prototype.savedAt)}</td>
-            <td class="govuk-table__cell">${costWords(prototype.cost)}</td>
-            <td class="govuk-table__cell">${prototype.deletedAt ? html`<strong class="govuk-tag govuk-tag--grey">Deleted</strong>` : html`<strong class="govuk-tag govuk-tag--green">Live</strong>`}</td>${mayManage ? html`
-            <td class="govuk-table__cell">${prototype.deletedAt ? html`
-              <form method="post" action="/account/all-prototypes/${prototype.id}/restore" novalidate>
-                <button type="submit" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-module="govuk-button">Restore<span class="govuk-visually-hidden"> ${titled(prototype.title)}</span></button>
-              </form>` : ''}</td>` : ''}
-          </tr>`)}
-        </tbody>
-      </table>`)}
-      ${MANAGING_STYLES}`)
-  }
-
   // An invitation, by the designer's note on it, or when it was made.
   const invitationName = invitation => invitation.label ? html`with the note ${invitation.label}` : html`made ${readableTime(invitation.createdAt)}`
 
@@ -190,7 +133,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
     const added = made && invitations.find(invitation => invitation.id === made && invitation.url)
     const labelError = errors.find(error => error.field === 'label')
     return page(status, `${errors.length > 0 ? 'Error: ' : ''}Share ${titled(title)}`, html`
-      ${theirs ? breadcrumbs(YOUR_PROTOTYPES) : breadcrumbs(['Your account', '/account/'], ['All prototypes', '/account/all-prototypes/'])}
+      ${theirs ? breadcrumbs(YOUR_PROTOTYPES) : breadcrumbs(ADMIN, ALL_PROTOTYPES)}
       <div class="govuk-grid-row">
         <div class="govuk-grid-column-two-thirds">
           ${gone ? successBanner(html`You have withdrawn the invitation ${gone.label ? html`with the note <strong>${gone.label}</strong>` : html`made ${readableTime(gone.createdAt)}`}. Its link has stopped working.`) : ''}
@@ -306,26 +249,6 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
     let designer = who()
     const { pathname, searchParams } = new URL(request.url, 'http://localhost')
     const method = request.method === 'HEAD' ? 'GET' : request.method
-    // For managers and admins, which account.js has checked.
-    if (pathname === '/account/all-prototypes/') {
-      if (method !== 'GET') return onlyMethods('GET')
-      const all = allPrototypes(designer)
-      if (all.notFound) return admins.notFound()
-      return allPage(all, { deleted: searchParams.get('deleted'), restored: searchParams.get('restored') })
-    }
-    const restoring = /^\/account\/all-prototypes\/([^/]+)\/restore$/.exec(pathname)
-    if (restoring) {
-      if (!mayManagePrototypes(designer)) {
-        request.resume()
-        return admins.notFound()
-      }
-      if (method !== 'POST') return onlyMethods('POST')
-      request.resume()
-      const result = restorePrototype(designer, restoring[1])
-      if (result.notFound) return admins.notFound()
-      return goTo(`/account/all-prototypes/?restored=${result.restored}`)
-    }
-
     if (pathname === '/account/prototypes/') {
       if (method !== 'GET') return onlyMethods('GET')
       return listPage(designer, searchParams.get('deleted'))
@@ -363,7 +286,7 @@ export function prototypePages({ shell, accountShell, readInvitationForm, templa
       if (method === 'GET') return areYouSure(designer, found)
       request.resume()
       deletePrototype(designer, id)
-      return goTo(found.madeBy === designer.email ? `/account/prototypes/?deleted=${id}` : `/account/all-prototypes/?deleted=${id}`)
+      return goTo(found.madeBy === designer.email ? `/account/prototypes/?deleted=${id}` : `/admin/prototypes/?deleted=${id}`)
     }
 
     if (what === 'withdraw') {

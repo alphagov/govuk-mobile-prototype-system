@@ -190,7 +190,7 @@ test('a deleted prototype\'s look can\'t be set, or seen, and it has it again on
   assert.equal((await post(`/account/prototypes/${id}/delete`, ada)).status, 303)
   for (const who of [ada, admin]) assert.equal((await choose(id, 'sketch', { who })).status, 404)
   assert.deepEqual(await looks(id, url), [undefined, undefined])
-  assert.equal((await post(`/account/all-prototypes/${id}/restore`, admin)).status, 303)
+  assert.equal((await post(`/admin/prototypes/${id}/restore`, admin)).status, 303)
   assert.deepEqual(await looks(id, url), ['crayon', 'crayon'])
 })
 

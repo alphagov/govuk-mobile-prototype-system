@@ -33,7 +33,7 @@ test('has its pages', async () => {
   }
 })
 
-test('the navigation has the three places designers go, and the footer the rest, on every page and the account\'s shell', () => {
+test('the navigation, as built, has the three places designers go, and the footer the rest, on every page and each shell', () => {
   const links = html => [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)
   const navigations = []
   for (const [file, html] of pages()) {
@@ -50,6 +50,7 @@ test('the navigation has the three places designers go, and the footer the rest,
   }
   assert.ok(navigations.includes('account/shell.html'))
   assert.ok(navigations.includes('account/prototypes/shell.html'))
+  assert.ok(navigations.includes('admin/shell.html'))
   assert.ok(navigations.includes('home-screen/index.html'))
 })
 
@@ -61,13 +62,15 @@ test('the navigation marks the page it\'s on, and nothing on a page it doesn\'t 
   assert.deepEqual(marked('get-started/index.html'), ['/get-started/'])
   assert.deepEqual(marked('account/shell.html'), ['/account/'])
   assert.deepEqual(marked('account/prototypes/shell.html'), ['/account/prototypes/'])
+  // The server adds Admin to it, marked, for those who may see the section: see tests/admin-section.test.js.
+  assert.deepEqual(marked('admin/shell.html'), [])
   assert.deepEqual(marked('home-screen/index.html'), [])
   assert.deepEqual(marked('index.html'), [])
 })
 
-test('the shell for a designer\'s prototypes is the account\'s, but for what its navigation marks', () => {
+test('the shells for a designer\'s prototypes and the Admin section are the account\'s, but for what their navigation marks', () => {
   const unmarked = file => readFileSync(`${ROOT}_site/${file}`, 'utf8').replace(/<ul class="govuk-service-navigation__list"[^>]*>[\s\S]*?<\/ul>/, '')
-  assert.equal(unmarked('account/prototypes/shell.html'), unmarked('account/shell.html'))
+  for (const file of ['account/prototypes/shell.html', 'admin/shell.html']) assert.equal(unmarked(file), unmarked('account/shell.html'), file)
 })
 
 test('lists this site\'s templates, each of which opens, and has no page of its own', async () => {
