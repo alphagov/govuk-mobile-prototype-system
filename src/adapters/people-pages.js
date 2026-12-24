@@ -1,29 +1,27 @@
 /**
- * The pages of the people who sign in, in the account: see account.js. Made
- * by the server, in the site's shell, as the rest of the account is: see
- * pages.js.
+ * The pages of the people who sign in, in the Admin section: see
+ * admin-pages.js. Made by the server, in the site's shell: see pages.js.
  *
- *   GET  /account/people/                 everyone: their role, what Claude has cost, their
+ *   GET  /admin/people/                 everyone: their role, what Claude has cost, their
  *                                         budget, and whether it, or signing in, is off
- *   GET  /account/people/<id>             one of them, with a link to change each thing that may be
- *   GET  /account/people/<id>/role        asks what to change it to, as each of these does
- *   POST /account/people/<id>/role        changes it, then goes back to their page
+ *   GET  /admin/people/<id>             one of them, with a link to change each thing that may be
+ *   GET  /admin/people/<id>/role        asks what to change it to, as each of these does
+ *   POST /admin/people/<id>/role        changes it, then goes back to their page
  *   .../budget, .../claude, .../sign-in   the same
- *   GET  /account/people/changes          the record of who changed what, newest first
+ *   GET  /admin/people/changes          the record of who changed what, newest first
  *
  * What someone may see and change is src/domain/people.js's to say, through
  * the use cases, on every request, whatever a page shows. To anyone without
- * the right, each address is a page that doesn't exist. account.js has
+ * the right, each address is a page that doesn't exist. admin-pages.js has
  * refused a form from anywhere but the site before it gets here.
  *
  * Someone's id is in their address, never their email address.
  */
 import { costWords } from '../domain/cost.js'
 import { MAX_BUDGET, ROLES, ROLES_TO_GIVE, dollars } from '../domain/people.js'
-import { MANAGING_STYLES, breadcrumbs, column, dollarsInput, html, oneQuestion, pagesIn, radios, readForm, scrolls, successBanner, time } from './pages.js'
+import { ADMIN, MANAGING_STYLES, breadcrumbs, column, dollarsInput, html, oneQuestion, pagesIn, radios, readForm, scrolls, successBanner, time } from './pages.js'
 
-const PEOPLE = ['People', '/account/people/']
-const YOUR_ACCOUNT = ['Your account', '/account/']
+const PEOPLE = ['People', '/admin/people/']
 
 /** What can be changed, by the end of its address. */
 const WHAT = { role: 'role', budget: 'budget', claude: 'claude', 'sign-in': 'signIn' }
@@ -43,17 +41,17 @@ const CHANGED = { role: 'role', budget: 'daily budget', claude: 'Claude', signIn
 /**
  * The handler, for a request and `who()`, which finds the person signed in
  * from their session, or undefined, each time it's asked. `shell` is the site's
- * shell for the account. The rest are the use cases, with their ports given.
+ * shell for the section. The rest are the use cases, with their ports given.
  */
 export function peoplePages({ shell, listPeople, findPerson, changePerson, listChanges }) {
   const { page, goTo, onlyMethods, notFound } = pagesIn(shell)
 
   const peoplePage = people => page(200, 'People', html`
-      ${breadcrumbs(YOUR_ACCOUNT)}
+      ${breadcrumbs(ADMIN)}
       ${column(html`
         <h1 class="govuk-heading-l">People</h1>
         <p class="govuk-body">Everyone who has signed in, with Claude's estimated cost for each.</p>
-        <p class="govuk-body"><a class="govuk-link" href="/account/people/changes">See who changed what</a></p>`)}
+        <p class="govuk-body"><a class="govuk-link" href="/admin/people/changes">See who changed what</a></p>`)}
       ${scrolls('People', html`
       <table class="govuk-table govuk-table--small-text-until-tablet app-managing">
         <caption class="govuk-table__caption govuk-visually-hidden">People</caption>
@@ -67,7 +65,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
         </thead>
         <tbody class="govuk-table__body">${people.map(({ id, email, role, budget, claude, signIn, today, month }) => html`
           <tr class="govuk-table__row" id="person-${id}">
-            <th scope="row" class="govuk-table__header"><a class="govuk-link" href="/account/people/${id}">${email}</a></th>
+            <th scope="row" class="govuk-table__header"><a class="govuk-link" href="/admin/people/${id}">${email}</a></th>
             <td class="govuk-table__cell">${ROLES[role].title}${claude === 'off' ? html`
               <strong class="govuk-tag govuk-tag--red">Claude off</strong>` : ''}${signIn === 'off' ? html`
               <strong class="govuk-tag govuk-tag--red">Signing in off</strong>` : ''}</td>
@@ -93,11 +91,11 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
         <div class="govuk-summary-list__row${!canChange && mayChange.length > 0 ? ' govuk-summary-list__row--no-actions' : ''}">
           <dt class="govuk-summary-list__key">${name}</dt>
           <dd class="govuk-summary-list__value">${value}</dd>${canChange ? html`
-          <dd class="govuk-summary-list__actions"><a class="govuk-link" href="/account/people/${id}/${tail}">Change<span class="govuk-visually-hidden"> ${name.toLowerCase()}</span></a></dd>` : ''}
+          <dd class="govuk-summary-list__actions"><a class="govuk-link" href="/admin/people/${id}/${tail}">Change<span class="govuk-visually-hidden"> ${name.toLowerCase()}</span></a></dd>` : ''}
         </div>`
     }
     return page(200, email, html`
-      ${breadcrumbs(YOUR_ACCOUNT, PEOPLE)}
+      ${breadcrumbs(ADMIN, PEOPLE)}
       ${column(html`
         ${banner && mayChange.length > 0 ? successBanner(banner) : ''}
         <h1 class="govuk-heading-l govuk-!-text-break-word">${email}</h1>
@@ -155,11 +153,11 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
         }),
       },
     }[tail]
-    return page(status, `${error ? 'Error: ' : ''}${title}`, oneQuestion({ title, error, back: `/account/people/${id}`, field }))
+    return page(status, `${error ? 'Error: ' : ''}${title}`, oneQuestion({ title, error, back: `/admin/people/${id}`, field }))
   }
 
   const changesPage = ({ found, older }) => page(200, 'Who changed what', html`
-      ${breadcrumbs(YOUR_ACCOUNT, PEOPLE)}
+      ${breadcrumbs(ADMIN, PEOPLE)}
       ${column(html`
         <h1 class="govuk-heading-l">Who changed what</h1>
         <p class="govuk-body">Every change to someone's role, budget or access, and to the monthly limit. Nothing here can be changed or deleted.</p>
@@ -184,7 +182,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
           </tr>`)}
         </tbody>
       </table>`)}
-      ${older === undefined ? '' : html`<p class="govuk-body"><a class="govuk-link" href="/account/people/changes?before=${older}">Older changes</a></p>`}
+      ${older === undefined ? '' : html`<p class="govuk-body"><a class="govuk-link" href="/admin/people/changes?before=${older}">Older changes</a></p>`}
       ${MANAGING_STYLES}`)
 
   return async function handle(request, who) {
@@ -195,13 +193,13 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
       return notFound()
     }
 
-    if (pathname === '/account/people/') {
+    if (pathname === '/admin/people/') {
       const all = listPeople(who())
       if (all.notFound) return missing()
       return method === 'GET' ? peoplePage(all.found) : onlyMethods('GET')
     }
 
-    if (pathname === '/account/people/changes') {
+    if (pathname === '/admin/people/changes') {
       const before = searchParams.get('before')
       if (before !== null && !/^[1-9]\d{0,14}$/.test(before)) return missing()
       const changes = listChanges(who(), before === null ? undefined : Number(before))
@@ -209,7 +207,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
       return method === 'GET' ? changesPage(changes) : onlyMethods('GET')
     }
 
-    const [, id, tail] = /^\/account\/people\/([1-9]\d{0,14})(?:\/(role|budget|claude|sign-in))?$/.exec(pathname) ?? []
+    const [, id, tail] = /^\/admin\/people\/([1-9]\d{0,14})(?:\/(role|budget|claude|sign-in))?$/.exec(pathname) ?? []
     const { found } = id ? findPerson(who(), Number(id)) : {}
     if (!found || tail && !found.mayChange.includes(WHAT[tail])) return missing()
     if (!tail) return method === 'GET' ? personPage(found, searchParams.get('changed')) : onlyMethods('GET')
@@ -222,7 +220,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
     const result = changePerson(who(), Number(id), WHAT[tail], given)
     if (result.notFound) return notFound()
     if (result.error) return askPage(422, found, tail, { given, error: result.error })
-    return goTo(`/account/people/${id}?changed=${tail}`)
+    return goTo(`/admin/people/${id}?changed=${tail}`)
   }
 }
 

@@ -147,8 +147,8 @@ async function costBecomes(id, words) {
 
 /** What an admin sees: what costs says of this month, and each prototype's cost, by its id, from all prototypes. */
 async function adminSees(server = running) {
-  const html = await page('/account/costs/', admin, server)
-  return { month: html.match(/<p class="govuk-body-l">\w+ \d{4} so far: ([^<]*)<\/p>/)?.[1], costs: costsIn(await page('/account/all-prototypes/', admin, server)) }
+  const html = await page('/admin/costs/', admin, server)
+  return { month: html.match(/<p class="govuk-body-l">\w+ \d{4} so far: ([^<]*)<\/p>/)?.[1], costs: costsIn(await page('/admin/prototypes/', admin, server)) }
 }
 
 test('a designer\'s list says what Claude has cost on each prototype, of every kind of token, and that none\'s recorded until it has', async () => {
@@ -221,7 +221,7 @@ test('someone else can\'t see what a prototype cost, or that it did', async () =
   assert.deepEqual([theirs.status, nothing.status], [404, 404])
   assert.equal(await theirs.text(), await nothing.text())
   assert.equal((await get(`/account/prototypes/${id}`)).status, 303)
-  for (const who of [ada, bob]) assert.equal((await get('/account/all-prototypes/', who)).status, 404)
+  for (const who of [ada, bob]) assert.equal((await get('/admin/prototypes/', who)).status, 404)
   // An admin can, with every designer's.
   assert.equal((await adminSees()).costs[id], '$0.11')
 })
@@ -483,7 +483,7 @@ test('no more than three requests for a designer are under way at once, stopped 
 
 test('an admin is warned, on costs, at 80% of the month\'s limit and when it\'s reached, and nobody else is', () => onItsOwn(async its => {
   const id = fresh('Dear', ada, its.name)
-  const warned = async () => (await page('/account/costs/', admin, its.server)).match(/govuk-warning-text__text">\s*<span[^>]*>Warning<\/span>\s*([^<]*?)\s*</)?.[1]
+  const warned = async () => (await page('/admin/costs/', admin, its.server)).match(/govuk-warning-text__text">\s*<span[^>]*>Warning<\/span>\s*([^<]*?)\s*</)?.[1]
   // $399.99, then $400.
   use(its.name, id, 36_363_636)
   assert.equal(await warned(), undefined)
@@ -495,7 +495,7 @@ test('an admin is warned, on costs, at 80% of the month\'s limit and when it\'s 
   use(its.name, id, 1)
   assert.match(await warned(), /\$500.*stopped.*everyone.*1st/)
   assert.doesNotMatch(await page('/account/prototypes/', ada, its.server), /\$500(?!\.)|80%|this month/)
-  assert.equal((await get('/account/costs/', ada, its.server)).status, 404)
+  assert.equal((await get('/admin/costs/', ada, its.server)).status, 404)
   // It's stopped for everyone too, if what it's cost can't be known.
   use(its.name, id, 1, { model: 'anthropic.claude-not-real' })
   assert.match(await warned(), /no price.*stopped.*everyone/)

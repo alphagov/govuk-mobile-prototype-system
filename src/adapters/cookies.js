@@ -1,8 +1,8 @@
 /**
  * Reading cookies from a request, and the one that holds a designer's
  * session: `__Host-session`, which src/adapters/account.js sets when they
- * sign in. The account pages, the viewer's gate, a designer's own
- * prototype and the Build page all find who's signed in by it.
+ * sign in. The account pages, the Admin section, the viewer's gate, a
+ * designer's own prototype and the Build page all find who's signed in by it.
  */
 
 export const SESSION_COOKIE = '__Host-session'

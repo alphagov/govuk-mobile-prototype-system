@@ -55,23 +55,29 @@ function kept() {
 const EVERYONE = { nobody, designer: ada, manager, admin, root }
 
 test('every address, by request, for every role: what someone may not do is a page that doesn\'t exist, and changes nothing', async () => {
-  const missing = await (await get('/account/no-such-page', ada)).text()
-  const theirs = `/account/people/${other.id}`
-  const roots = `/account/people/${root.id}`
+  const missing = await (await get('/admin/no-such-page', ada)).text()
+  const theirs = `/admin/people/${other.id}`
+  const roots = `/admin/people/${root.id}`
   const see = ['manager', 'admin', 'root']
   const change = ['admin', 'root']
   const cases = [
-    ['GET', '/account/people/', see],
-    ['GET', '/account/people', see, 301],
-    ['GET', '/account/people/changes', see],
+    ['GET', '/admin/', see],
+    ['GET', '/admin', see, 301],
+    ['GET', '/admin/people/', see],
+    ['GET', '/admin/people', see, 301],
+    ['GET', '/admin/people/changes', see],
     ['GET', theirs, see],
     ['GET', roots, see],
-    ['GET', '/account/costs/', see],
-    ['GET', '/account/costs', see, 301],
-    ['GET', '/account/costs/2026-01', see],
-    ['GET', '/account/all-prototypes/', see],
-    ['GET', '/account/costs/limit', ['root']],
-    ['POST', '/account/costs/limit', ['root'], 303, '450'],
+    ['GET', '/admin/costs/', see],
+    ['GET', '/admin/costs', see, 301],
+    ['GET', '/admin/costs/2026-01', see],
+    ['GET', '/admin/prototypes/', see],
+    ['GET', '/admin/prototypes', see, 301],
+    ['GET', `/admin/prototypes/${adas}/restore`, change, 405],
+    // Hers isn't deleted, so there's nothing to restore: tests/admins.test.js restores one.
+    ['POST', `/admin/prototypes/${adas}/restore`, []],
+    ['GET', '/admin/costs/limit', ['root']],
+    ['POST', '/admin/costs/limit', ['root'], 303, '450'],
     ...[['role', 'admin'], ['budget', '7'], ['claude', 'on'], ['sign-in', 'on']].flatMap(([what, value]) => [
       ['GET', `${theirs}/${what}`, change],
       ['POST', `${theirs}/${what}`, change, 303, value],
@@ -101,14 +107,15 @@ test('every address, by request, for every role: what someone may not do is a pa
         continue
       }
       assert.equal(response.status, 404, what)
-      if (/^\/account\/(people|costs|all)/.test(path)) assert.equal(await response.text(), missing, what)
+      // To someone who may see the section, a missing page has Admin in its navigation.
+      if (path.startsWith('/admin') && !see.includes(role)) assert.equal(await response.text(), missing, what)
       assert.deepEqual(kept(), before, what)
     }
   }
 })
 
 test('a manager sees everyone\'s prototypes and what they cost, but can\'t open, share, delete or restore one, or watch or talk on its Build page', async () => {
-  const html = (await page('/account/all-prototypes/', manager)).match(/<main[\s\S]*<\/main>/)[0]
+  const html = (await page('/admin/prototypes/', manager)).match(/<main[\s\S]*<\/main>/)[0]
   assert.deepEqual(rowsOf(html, 'All prototypes').map(row => [row[0], row[1], row[3], row[4]]), [['Ada\'s licence', ada.email, '$1.10', 'Live']])
   assert.doesNotMatch(html, /href="\/(build|account\/prototypes)|<button|You are an admin/)
   const before = kept()
@@ -118,36 +125,37 @@ test('a manager sees everyone\'s prototypes and what they cost, but can\'t open,
     await post(`/account/prototypes/${adas}/delete`, {}, manager),
     await post(`/build/${adas}/messages`, {}, manager),
     await post(`/build/${adas}/invitations`, {}, manager),
-    await get(`/account/all-prototypes/${adas}/restore`, manager),
-    await post(`/account/all-prototypes/${adas}/restore`, {}, manager),
+    await get(`/admin/prototypes/${adas}/restore`, manager),
+    await post(`/admin/prototypes/${adas}/restore`, {}, manager),
   ]) assert.equal(response.status, 404, response.url)
   assert.deepEqual(kept(), before)
 })
 
-test('an account says what its role can do, with links to it, and a designer\'s says nothing of roles', async () => {
+test('the Admin section\'s front page says what the person\'s role can do, with links to the rest, and their account says nothing of either', async () => {
   for (const [who, words] of [[manager, 'Manager: can see costs and people, but cannot change anything.'], [admin, 'Admin: can open and manage'], [root, 'Root admin: can do everything an admin can']]) {
-    const html = await page('/account/', who)
+    const html = await page('/admin/', who)
     assert.ok(textOf(html).includes(words), who.email)
-    for (const path of ['people', 'costs', 'all-prototypes']) assert.ok(html.includes(`href="/account/${path}/"`), who.email)
+    assert.deepEqual([...html.match(/<main[\s\S]*<\/main>/)[0].matchAll(/href="([^"]+)"/g)].map(([, href]) => href), ['/admin/people/', '/admin/costs/', '/admin/prototypes/'], who.email)
+    assert.doesNotMatch((await page('/account/', who)).match(/<main[\s\S]*<\/main>/)[0], /Managing|Manager|[Aa]dmin:|\/admin/, who.email)
   }
-  assert.doesNotMatch(await page('/account/', ada), /Managing|Designer:|\/account\/(people|costs|all-prototypes)/)
+  assert.doesNotMatch(await page('/account/', ada), /Managing|Designer:|\/admin/)
 })
 
 test('people lists everyone, with their role, what Claude cost, their budget, and what\'s off', async () => {
   await change(admin, ada, 'claude', 'off')
   await change(admin, ada, 'sign-in', 'off')
-  const rows = rowsOf(await page('/account/people/', manager), 'People')
+  const rows = rowsOf(await page('/admin/people/', manager), 'People')
   assert.deepEqual(rows.map(([email]) => email), [ada, admin, manager, other, root].map(({ email }) => email))
   assert.deepEqual(rows[0], [ada.email, 'Designer Claude off Signing in off', 'None recorded of $5', 'None recorded'])
   assert.equal(rows.at(-1)[1], 'Root admin')
   await change(admin, ada, 'claude', 'on')
   await change(admin, ada, 'sign-in', 'on')
   await join(ada)
-  assert.equal(rowsOf(await page('/account/people/', manager), 'People')[0][1], 'Designer')
+  assert.equal(rowsOf(await page('/admin/people/', manager), 'People')[0][1], 'Designer')
 })
 
 test('someone\'s page has a link to change each thing the person looking may, and no more', async () => {
-  const links = async (who, person) => [...(await page(`/account/people/${person.id}`, who)).matchAll(new RegExp(`href="/account/people/${person.id}/([a-z-]+)"`, 'g'))].map(([, what]) => what)
+  const links = async (who, person) => [...(await page(`/admin/people/${person.id}`, who)).matchAll(new RegExp(`href="/admin/people/${person.id}/([a-z-]+)"`, 'g'))].map(([, what]) => what)
   const all = ['role', 'budget', 'claude', 'sign-in']
   assert.deepEqual(await links(manager, ada), [])
   assert.deepEqual(await links(admin, ada), all)
@@ -156,8 +164,8 @@ test('someone\'s page has a link to change each thing the person looking may, an
   assert.deepEqual(await links(admin, root), ['budget'])
   assert.deepEqual(await links(root, root), ['budget'])
   assert.deepEqual(await links(root, admin), all)
-  assert.match(textOf(await page(`/account/people/${admin.id}`, admin)), /You cannot change your own role/)
-  assert.match(textOf(await page(`/account/people/${root.id}`, admin)), /Only their daily budget can be changed here/)
+  assert.match(textOf(await page(`/admin/people/${admin.id}`, admin)), /You cannot change your own role/)
+  assert.match(textOf(await page(`/admin/people/${root.id}`, admin)), /Only their daily budget can be changed here/)
 })
 
 test('nobody can give the root role, or change their own, or turn off signing in for themselves', async () => {
@@ -175,13 +183,13 @@ test('an admin can take another\'s role away, which counts on their next request
   assert.equal((await change(other, manager, 'budget', '6')).status, 303)
   assert.equal((await change(admin, other, 'role', 'designer')).status, 303)
   const before = kept()
-  assert.equal((await get('/account/people/', other)).status, 404)
+  assert.equal((await get('/admin/people/', other)).status, 404)
   assert.equal((await change(other, admin, 'role', 'designer')).status, 404)
   assert.equal((await get(`/account/prototypes/${adas}`, other)).status, 404)
   assert.deepEqual(kept(), before)
   // The root admin puts it right.
   assert.equal((await change(root, other, 'role', 'admin')).status, 303)
-  assert.equal((await get('/account/people/', other)).status, 200)
+  assert.equal((await get('/admin/people/', other)).status, 200)
 })
 
 test('a budget is a whole number of dollars, from 0 to 100, and the monthly limit to 5,000; anything else changes nothing, and says why', async () => {
@@ -190,7 +198,7 @@ test('a budget is a whole number of dollars, from 0 to 100, and the monthly limi
     ['five', /whole number/], ['NaN', /whole number/], ['٥', /whole number/], ['5 5', /whole number/], [String(most + 1), /or less/], ['9'.repeat(400), /or less/],
   ]
   const before = kept()
-  for (const [path, most] of [[`/account/people/${ada.id}/budget`, 100], ['/account/costs/limit', 5000]]) {
+  for (const [path, most] of [[`/admin/people/${ada.id}/budget`, 100], ['/admin/costs/limit', 5000]]) {
     for (const [value, says] of wrong(most)) {
       const response = await post(path, { value }, root)
       assert.equal(response.status, 422, `${path}: ${value}`)
@@ -205,7 +213,7 @@ test('a budget is a whole number of dollars, from 0 to 100, and the monthly limi
   assert.deepEqual(kept(), before)
   for (const [value, says] of [['0', '$0'], ['100', '$100'], [' 012 ', '$12'], ['5', '$5']]) {
     assert.equal((await change(admin, ada, 'budget', value)).status, 303)
-    assert.equal(summaryOf(await page(`/account/people/${ada.id}`, manager))['Daily budget'], says)
+    assert.equal(summaryOf(await page(`/admin/people/${ada.id}`, manager))['Daily budget'], says)
   }
 })
 
@@ -220,9 +228,9 @@ test('the record says who changed what, for whom, from what to what, and when, n
   await change(other, ada, 'claude', 'off')
   await change(other, ada, 'claude', 'on')
   await change(admin, root, 'budget', '9')
-  await post('/account/costs/limit', { value: '1000' }, root)
+  await post('/admin/costs/limit', { value: '1000' }, root)
   assert.equal(count(), before + 7)
-  const rows = rowsOf(await page('/account/people/changes', manager), 'Changes, newest first').slice(0, 7)
+  const rows = rowsOf(await page('/admin/people/changes', manager), 'Changes, newest first').slice(0, 7)
   assert.deepEqual(rows.map(row => row.slice(1)), [
     [root.email, 'Everyone', 'Monthly limit: $450 to $1,000'],
     [admin.email, root.email, 'Daily budget: $7 to $9'],
@@ -240,7 +248,7 @@ test('the record is a page at a time, and goes back to the first', async () => {
   withStore(file => {
     for (let index = 0; index < 60; index++) file.changePerson({ person: other.id, what: 'budget', was: String(index), became: index + 1, by: root.id, at: '2026-12-01T00:00:00.000Z' })
   })
-  let path = '/account/people/changes'
+  let path = '/admin/people/changes'
   let seen = 0
   let first
   while (path) {
@@ -249,17 +257,17 @@ test('the record is a page at a time, and goes back to the first', async () => {
     assert.ok(rows.length <= 50)
     seen += rows.length
     first = rows.at(-1)
-    path = html.match(/href="(\/account\/people\/changes\?before=\d+)"/)?.[1]
+    path = html.match(/href="(\/admin\/people\/changes\?before=\d+)"/)?.[1]
   }
   assert.equal(seen, kept()[2].length)
   assert.deepEqual(first.slice(1), [root.email, admin.email, 'Role: Designer to Admin'])
-  for (const before of ['0', '-1', 'x', '1 OR 1=1']) assert.equal((await get(`/account/people/changes?before=${encodeURIComponent(before)}`, manager)).status, 404, before)
+  for (const before of ['0', '-1', 'x', '1 OR 1=1']) assert.equal((await get(`/admin/people/changes?before=${encodeURIComponent(before)}`, manager)).status, 404, before)
 })
 
 test('a form from another site, or one that doesn\'t say where it\'s from, changes nothing', async () => {
   const before = kept()
   for (const origin of ['https://evil.example.com', 'null', false]) {
-    for (const [path, value] of [[`/account/people/${ada.id}/role`, 'admin'], [`/account/people/${ada.id}/budget`, '50'], ['/account/costs/limit', '2000']]) {
+    for (const [path, value] of [[`/admin/people/${ada.id}/role`, 'admin'], [`/admin/people/${ada.id}/budget`, '50'], ['/admin/costs/limit', '2000']]) {
       assert.equal((await post(path, { value }, root, origin)).status, 403, `${path} from ${origin}`)
     }
   }
@@ -267,25 +275,28 @@ test('a form from another site, or one that doesn\'t say where it\'s from, chang
 })
 
 test('each is a GOV.UK page, never cached, and takes only what it should', async () => {
-  for (const path of ['/account/people/', `/account/people/${ada.id}`, ...['role', 'budget', 'claude', 'sign-in'].map(what => `/account/people/${ada.id}/${what}`), '/account/people/changes', '/account/costs/', '/account/costs/2026-01', '/account/costs/limit']) {
+  for (const path of ['/admin/', '/admin/people/', `/admin/people/${ada.id}`, ...['role', 'budget', 'claude', 'sign-in'].map(what => `/admin/people/${ada.id}/${what}`), '/admin/people/changes', '/admin/costs/', '/admin/costs/2026-01', '/admin/costs/limit']) {
     const response = await get(path, root)
     assert.equal(response.headers.get('cache-control'), 'no-store', path)
+    assert.equal(response.headers.get('referrer-policy'), 'same-origin', path)
     const html = await assertGovukPage(response, path)
+    const crumbs = [...html.matchAll(/govuk-breadcrumbs__link" href="([^"]+)"/g)].map(([, href]) => href)
+    if (crumbs.length > 0) assert.equal(crumbs[0], '/admin/', path)
     // Someone's address is never in an address, where it could be logged or sent on.
     assert.doesNotMatch(html, /(href|action)="[^"]*@/, path)
   }
-  for (const path of ['/account/people/', `/account/people/${ada.id}`, '/account/people/changes', '/account/costs/', '/account/costs/2026-01']) {
+  for (const path of ['/admin/', '/admin/people/', `/admin/people/${ada.id}`, '/admin/people/changes', '/admin/costs/', '/admin/costs/2026-01']) {
     const response = await post(path, {}, root)
     assert.deepEqual([response.status, response.headers.get('allow')], [405, 'GET'], path)
   }
-  for (const path of ['/account/people/99999', '/account/people/0', '/account/people/x', `/account/people/${ada.id}/`, `/account/people/${ada.id}/email`, `/account/people/${ada.id}/role/x`, '/account/costs/2026-13', '/account/costs/2025-01', '/account/costs/x', '/account/costs/limit/']) {
+  for (const path of ['/admin/shell.html', '/admin/other', '/admin/people/99999', '/admin/people/0', '/admin/people/x', `/admin/people/${ada.id}/`, `/admin/people/${ada.id}/email`, `/admin/people/${ada.id}/role/x`, '/admin/costs/2026-13', '/admin/costs/2025-01', '/admin/costs/x', '/admin/costs/limit/']) {
     assert.equal((await get(path, root)).status, 404, path)
   }
 })
 
 test('a page says only what\'s so of what was changed, and nothing to someone who can\'t change it', async () => {
-  assert.match(textOf(await page(`/account/people/${ada.id}?changed=budget`, admin)), /The daily budget for ada@dsit\.gov\.uk is now \$5\./)
-  for (const [path, who] of [[`/account/people/${ada.id}?changed=budget`, manager], [`/account/people/${ada.id}?changed=constructor`, admin], ['/account/costs/?changed=limit', admin]]) {
+  assert.match(textOf(await page(`/admin/people/${ada.id}?changed=budget`, admin)), /The daily budget for ada@dsit\.gov\.uk is now \$5\./)
+  for (const [path, who] of [[`/admin/people/${ada.id}?changed=budget`, manager], [`/admin/people/${ada.id}?changed=constructor`, admin], ['/admin/costs/?changed=limit', admin]]) {
     assert.doesNotMatch(await page(path, who), /govuk-notification-banner/, path)
   }
 })

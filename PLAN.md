@@ -224,9 +224,9 @@ Each step is one pull request, reviewed before the next.
     it works, and for managers and admins.
 12. Designers' own agents taken out: their links, the API, the MCP server and
     the skills.
-13. People, costs and roles, managed on the site: a root admin, admins and
-    managers, each person's daily budget, turning off Claude or signing in for
-    someone, and a record of every change.
+13. People, costs and roles, managed in an Admin section of the site: a root
+    admin, admins and managers, each person's daily budget, turning off Claude
+    or signing in for someone, and a record of every change.
 
 ## Open questions
 

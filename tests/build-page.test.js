@@ -253,7 +253,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         document.querySelector('.viewer-build__back').textContent,
         document.querySelector('.viewer-build__back').getAttribute('href'),
         document.querySelector('.viewer-build__watching').textContent,
-      ]`), ['none', 'The designer and Claude', 'The designer,Claude', 'block', 'All prototypes', '/account/all-prototypes/', 'Only the designer can talk to Claude.'])
+      ]`), ['none', 'The designer and Claude', 'The designer,Claude', 'block', 'All prototypes', '/admin/prototypes/', 'Only the designer can talk to Claude.'])
     } finally {
       await close()
     }

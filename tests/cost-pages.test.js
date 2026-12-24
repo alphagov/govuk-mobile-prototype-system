@@ -43,7 +43,7 @@ after(async () => {
 const so = html => textOf(html.match(/<p class="govuk-body-l">([\s\S]*?)<\/p>/)[1])
 
 test('with nothing used, it says so, and has no empty tables', async () => {
-  const html = await page('/account/costs/', manager)
+  const html = await page('/admin/costs/', manager)
   assert.equal(so(html), `${monthName(day())} so far: None recorded of the $500 limit`)
   assert.doesNotMatch(html, /<table|govuk-warning-text/)
 })
@@ -60,7 +60,7 @@ test('this month\'s, each designer\'s, each day\'s with its tokens, and the mont
   use(adas, `${lastDay(1).slice(0, 7)}-02`, { input: 1_234_567 })
   use(adas, lastDay(3), { output: 1 })
 
-  const html = await page('/account/costs/', manager)
+  const html = await page('/admin/costs/', manager)
   assert.equal(so(html), `${monthName(day())} so far: $6.38 of the $500 limit`)
   // The most first.
   assert.deepEqual(rowsOf(html, 'By designer'), [[ada.email, '$6.27', '$6.27'], [bob.email, '$0.11', '$0.11']])
@@ -68,37 +68,37 @@ test('this month\'s, each designer\'s, each day\'s with its tokens, and the mont
   assert.deepEqual(rowsOf(html, 'Earlier months'), [[monthName(lastDay(1)), '$13.72'], [monthName(lastDay(3)), 'Less than $0.01']])
   assert.doesNotMatch(html, /Change the monthly limit/)
 
-  const last = await page(`/account/costs/${lastDay(1).slice(0, 7)}`, manager)
+  const last = await page(`/admin/costs/${lastDay(1).slice(0, 7)}`, manager)
   assert.match(last, new RegExp(`<h1 class="govuk-heading-l">Costs in ${monthName(lastDay(1))}</h1>`))
   assert.equal(so(last), '$13.72')
   assert.deepEqual(rowsOf(last, 'By designer'), [[bob.email, '$11.00'], [ada.email, '$2.72']])
   assert.deepEqual(rowsOf(last, 'By day'), [[dayName(lastDay(1)), '$11.00', '0', '0', '0', '1,000,000'], [`2 ${monthName(lastDay(1)).split(' ')[0]}`, '$2.72', '1,234,567', '0', '0', '0']])
   assert.equal(rowsOf(last, 'Earlier months'), undefined)
 
-  const people = Object.fromEntries(rowsOf(await page('/account/people/', manager), 'People').map(([email, , today, month]) => [email, [today, month]]))
+  const people = Object.fromEntries(rowsOf(await page('/admin/people/', manager), 'People').map(([email, , today, month]) => [email, [today, month]]))
   assert.deepEqual(people[ada.email], ['$6.27 of $5', '$6.27'])
   assert.deepEqual(people[bob.email], ['$0.11 of $5', '$0.11'])
   assert.deepEqual(people[manager.email], ['None recorded of $5', 'None recorded'])
-  const summary = summaryOf(await page(`/account/people/${ada.id}`, manager))
+  const summary = summaryOf(await page(`/admin/people/${ada.id}`, manager))
   assert.deepEqual([summary['Cost today'], summary['Cost this month']], ['$6.27', '$6.27'])
 })
 
 test('the root admin changes the month\'s limit, which it\'s then shown against, with the warning by it', async () => {
-  const warned = async () => /govuk-warning-text/.test(await page('/account/costs/', manager))
-  assert.match(await page('/account/costs/', ROOT), /href="\/account\/costs\/limit">Change the monthly limit/)
+  const warned = async () => /govuk-warning-text/.test(await page('/admin/costs/', manager))
+  assert.match(await page('/admin/costs/', ROOT), /href="\/admin\/costs\/limit">Change the monthly limit/)
   assert.equal(await warned(), false)
   for (const [value, says, warns] of [['7', '$7', true], ['6', '$6', true], ['0', '$0', true], ['5000', '$5,000', false]]) {
-    const response = await post('/account/costs/limit', { value }, ROOT)
-    assert.deepEqual([response.status, response.headers.get('location')], [303, '/account/costs/?changed=limit'])
-    assert.match(textOf(await page('/account/costs/?changed=limit', ROOT)), new RegExp(`The monthly limit is now \\${says}\\.`))
-    assert.equal(so(await page('/account/costs/', manager)), `${monthName(day())} so far: $6.38 of the ${says} limit`)
+    const response = await post('/admin/costs/limit', { value }, ROOT)
+    assert.deepEqual([response.status, response.headers.get('location')], [303, '/admin/costs/?changed=limit'])
+    assert.match(textOf(await page('/admin/costs/?changed=limit', ROOT)), new RegExp(`The monthly limit is now \\${says}\\.`))
+    assert.equal(so(await page('/admin/costs/', manager)), `${monthName(day())} so far: $6.38 of the ${says} limit`)
     assert.equal(await warned(), warns, value)
   }
 })
 
 test('tokens of a model with no price are said, and that it\'s stopped', async () => {
   use(fresh(ada, 'No price'), day(), { input: 1234 }, 'anthropic.claude-not-real')
-  const html = await page('/account/costs/', manager)
+  const html = await page('/admin/costs/', manager)
   assert.equal(so(html), `${monthName(day())} so far: $6.38 plus 1,234 tokens with no price of the $5,000 limit`)
   assert.match(textOf(html), /no price on this site, so its cost is not known\. It has stopped for everyone\./)
   assert.equal(rowsOf(html, 'By day')[0][2], '1,001,234')

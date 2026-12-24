@@ -222,7 +222,7 @@ test('taking away an admin\'s role ends what they\'re watching of others\' at on
   assert.equal(own.ended, false)
   await own.close()
   assert.equal((await get(`/build/${ada.prototype}`, leaving)).status, 404)
-  assert.equal((await get('/account/people/', leaving)).status, 200)
+  assert.equal((await get('/admin/people/', leaving)).status, 200)
 })
 
 test('a budget counts from the next request: at, under and over it, and nothing at all, with their own amount said', async () => {
@@ -267,7 +267,7 @@ test('the month\'s limit holds over every budget, as the root admin changes it',
   const [ada, root] = [await someone(), ROOT]
   await change(admin, ada, 'budget', '100')
   model.answer = () => says('Done')
-  const limit = value => post('/account/costs/limit', { value }, root)
+  const limit = value => post('/admin/costs/limit', { value }, root)
   // Others here have used about $20 today, some of it perhaps last month.
   withStore(file => file.addUsage({ prototype: ada.prototype, day: new Date().toISOString().slice(0, 10), model: MODEL, input: 0, cacheWrite: 0, cacheRead: 0, output: 1_000_000 }))
   assert.equal((await limit('10')).status, 303)
@@ -286,18 +286,18 @@ test('what can\'t be read gives no rights, and Claude isn\'t asked', async () =>
     db.exec(sql)
     db.close()
   }
-  assert.equal((await get('/account/people/', ada)).status, 200)
+  assert.equal((await get('/admin/people/', ada)).status, 200)
   spoil(`UPDATE designers SET role = 'administrator', budget = 'plenty' WHERE id = ${ada.id}`)
-  assert.equal((await get('/account/people/', ada)).status, 404)
+  assert.equal((await get('/admin/people/', ada)).status, 404)
   assert.deepEqual(await told(ada), [WHY.noLimit, 0])
-  assert.equal(summaryOf(await page(`/account/people/${ada.id}`, admin))['Daily budget'], 'not known')
+  assert.equal(summaryOf(await page(`/admin/people/${ada.id}`, admin))['Daily budget'], 'not known')
   // And it can be put right.
   await change(admin, ada, 'budget', '5')
   assert.deepEqual(await told(ada), ['Done', 1])
   spoil('DELETE FROM month_limit')
   assert.deepEqual(await told(ada), [WHY.noLimit, 0])
-  assert.match(await page('/account/costs/', admin), /cannot read the monthly limit/)
-  assert.equal((await post('/account/costs/limit', { value: '500' }, ROOT)).status, 303)
+  assert.match(await page('/admin/costs/', admin), /cannot read the monthly limit/)
+  assert.equal((await post('/admin/costs/limit', { value: '500' }, ROOT)).status, 303)
   assert.deepEqual(await told(ada), ['Done', 1])
 })
 
@@ -315,11 +315,11 @@ test('a form that began to come before a role was taken away changes nothing', a
     req.write(body.slice(0, 5))
     return { finish: () => { req.end(body.slice(5)); return promise } }
   }
-  const forms = [`/account/people/${ada.id}/budget`, `/account/prototypes/${ada.prototype}/invitations`].map(sending)
+  const forms = [`/admin/people/${ada.id}/budget`, `/account/prototypes/${ada.prototype}/invitations`].map(sending)
   await new Promise(resolve => setTimeout(resolve, 300))
   await change(admin, leaving, 'role', 'designer')
   for (const form of forms) assert.equal(await form.finish(), 404)
-  assert.equal(summaryOf(await page(`/account/people/${ada.id}`, admin))['Daily budget'], '$5')
+  assert.equal(summaryOf(await page(`/admin/people/${ada.id}`, admin))['Daily budget'], '$5')
   assert.match(await page(`/account/prototypes/${ada.prototype}`, ada), /No one has been invited yet/)
 })
 

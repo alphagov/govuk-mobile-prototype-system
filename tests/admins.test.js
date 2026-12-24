@@ -36,7 +36,7 @@ before(async () => {
   const file = db()
   const { id } = file.prepare('SELECT id FROM designers WHERE email = ?').get(admin.email)
   file.close()
-  assert.equal((await send(`/account/people/${id}/role`, { value: 'admin' }, { cookie: root.cookie })).status, 303)
+  assert.equal((await send(`/admin/people/${id}/role`, { value: 'admin' }, { cookie: root.cookie })).status, 303)
 })
 
 after(() => {
@@ -85,25 +85,20 @@ function rows(html, which = 0) {
 }
 
 const deleteAs = (who, id) => send(`/account/prototypes/${id}/delete`, {}, { cookie: who.cookie })
-const restoreAs = (who, id, options) => send(`/account/all-prototypes/${id}/restore`, {}, { cookie: who?.cookie, ...options })
-
-test('an admin\'s account links to all prototypes; no one else\'s does', async () => {
-  assert.match(await page('/account/', admin), /<a class="govuk-link" href="\/account\/all-prototypes\/">All prototypes<\/a>/)
-  assert.doesNotMatch(await page('/account/', ada), /all-prototypes/)
-})
+const restoreAs = (who, id, options) => send(`/admin/prototypes/${id}/restore`, {}, { cookie: who?.cookie, ...options })
 
 test('someone who isn\'t an admin, signed in or not, gets a page that doesn\'t exist at every admin address', async () => {
   const id = await saved(ada, 'Not for them')
   await deleteAs(ada, id)
-  const missing = await get('/account/no-such-page', { cookie: grace.cookie })
+  const missing = await get('/admin/no-such-page', { cookie: grace.cookie })
   assert.equal(missing.status, 404)
   const nothing = await missing.text()
   for (const who of [grace, ada, undefined]) {
     for (const response of [
-      await get('/account/all-prototypes/', { cookie: who?.cookie }),
-      await get('/account/all-prototypes', { cookie: who?.cookie }),
-      await get(`/account/all-prototypes/?deleted=${id}`, { cookie: who?.cookie }),
-      await get(`/account/all-prototypes/${id}/restore`, { cookie: who?.cookie }),
+      await get('/admin/prototypes/', { cookie: who?.cookie }),
+      await get('/admin/prototypes', { cookie: who?.cookie }),
+      await get(`/admin/prototypes/?deleted=${id}`, { cookie: who?.cookie }),
+      await get(`/admin/prototypes/${id}/restore`, { cookie: who?.cookie }),
       await restoreAs(who, id),
     ]) {
       assert.equal(response.status, 404, `${who?.email}: ${response.url}`)
@@ -122,7 +117,7 @@ test('all prototypes lists every designer\'s, newest first, with whose each is, 
   const last = await saved(admin, 'The admin\'s own')
   await deleteAs(grace, gone)
 
-  const html = await page('/account/all-prototypes/', admin)
+  const html = await page('/admin/prototypes/', admin)
   assert.match(html, /<h1 class="govuk-heading-l">All prototypes<\/h1>/)
   const listed = rows(html)
   const row = id => listed.find(each => each.id === id)
@@ -134,7 +129,7 @@ test('all prototypes lists every designer\'s, newest first, with whose each is, 
   assert.ok(row(first).html.includes(`<a class="govuk-link" href="/account/prototypes/${first}">Ada&#39;s first</a>`))
   // A deleted one isn't open, even to an admin, until it's restored.
   assert.doesNotMatch(row(gone).html, /href="\/account\/prototypes\//)
-  assert.ok(row(gone).html.includes(`<form method="post" action="/account/all-prototypes/${gone}/restore" novalidate>`))
+  assert.ok(row(gone).html.includes(`<form method="post" action="/admin/prototypes/${gone}/restore" novalidate>`))
   const ids = listed.map(each => each.id)
   assert.ok(ids.indexOf(last) < ids.indexOf(gone) && ids.indexOf(gone) < ids.indexOf(first), 'not newest first')
 })
@@ -144,7 +139,7 @@ test('an admin opens anyone\'s prototype: its page, the viewer, the prototype it
   const html = await page(`/account/prototypes/${id}`, admin)
   assert.match(html, /<h1 class="govuk-heading-l">Share Ada&#39;s to open<\/h1>/)
   assert.match(html, /Made by ada@dsit\.gov\.uk\./)
-  assert.match(html, /<a class="govuk-breadcrumbs__link" href="\/account\/all-prototypes\/">All prototypes<\/a>/)
+  assert.deepEqual([...html.matchAll(/<a class="govuk-breadcrumbs__link" href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, text]) => [text, href]), [['Admin', '/admin/'], ['All prototypes', '/admin/prototypes/']])
   assert.equal(await goingTo(`/viewer/?prototype=${id}`, admin), 200)
   assert.equal((await fetch(`${running.base}/prototypes/${id}.json`, { headers: { Cookie: admin.cookie } })).status, 200)
   assert.equal(await goingTo(`/build/${id}`, admin), 303)
@@ -224,8 +219,8 @@ test('an admin deletes anyone\'s prototype, and goes back to all prototypes, whe
   assert.match(asking, /Are you sure you want to delete Ada&#39;s to delete\?/)
   const response = await deleteAs(admin, id)
   assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), `/account/all-prototypes/?deleted=${id}`)
-  const html = await page(`/account/all-prototypes/?deleted=${id}`, admin)
+  assert.equal(response.headers.get('location'), `/admin/prototypes/?deleted=${id}`)
+  const html = await page(`/admin/prototypes/?deleted=${id}`, admin)
   assert.match(html, /You have deleted <strong>Ada&#39;s to delete<\/strong>\./)
   assert.equal(rows(html).find(row => row.id === id).cells[4], 'Deleted')
   assert.equal((await get(`/account/prototypes/${id}`, { cookie: ada.cookie })).status, 404)
@@ -250,8 +245,8 @@ test('an admin restores a deleted prototype: it\'s its designer\'s again, as it 
 
   const response = await restoreAs(admin, id)
   assert.equal(response.status, 303)
-  assert.equal(response.headers.get('location'), `/account/all-prototypes/?restored=${id}`)
-  const html = await page(`/account/all-prototypes/?restored=${id}`, admin)
+  assert.equal(response.headers.get('location'), `/admin/prototypes/?restored=${id}`)
+  const html = await page(`/admin/prototypes/?restored=${id}`, admin)
   assert.match(html, /You have restored <strong>Back again<\/strong>\. Its designer, ada@dsit\.gov\.uk, can see and change it again, and its invitations work again\./)
   const row = rows(html).find(each => each.id === id)
   assert.equal(row.cells[4], 'Live')
@@ -272,7 +267,7 @@ test('a banner says nothing for a prototype that isn\'t deleted, or isn\'t resto
   const gone = await saved(ada, 'Still deleted')
   await deleteAs(ada, gone)
   for (const query of [`?deleted=${id}`, `?restored=${gone}`, '?restored=paaaaaaaaaaaaaaaaaaaa', '?deleted=nonsense']) {
-    assert.doesNotMatch(await page(`/account/all-prototypes/${query}`, admin), /govuk-notification-banner/, query)
+    assert.doesNotMatch(await page(`/admin/prototypes/${query}`, admin), /govuk-notification-banner/, query)
   }
 })
 
@@ -286,14 +281,14 @@ test('a restore from another site, or one that doesn\'t say where it\'s from, do
 })
 
 test('all prototypes is a GOV.UK page, never cached, and takes only GET; restoring only POST', async () => {
-  const response = await get('/account/all-prototypes/', { cookie: admin.cookie })
+  const response = await get('/admin/prototypes/', { cookie: admin.cookie })
   assert.equal(response.headers.get('cache-control'), 'no-store')
   await assertGovukPage(response)
-  assert.equal((await get('/account/all-prototypes', { cookie: admin.cookie })).headers.get('location'), '/account/all-prototypes/')
-  const posted = await send('/account/all-prototypes/', {}, { cookie: admin.cookie })
+  assert.equal((await get('/admin/prototypes', { cookie: admin.cookie })).headers.get('location'), '/admin/prototypes/')
+  const posted = await send('/admin/prototypes/', {}, { cookie: admin.cookie })
   assert.equal(posted.status, 405)
   assert.equal(posted.headers.get('allow'), 'GET')
-  const restoring = await get('/account/all-prototypes/paaaaaaaaaaaaaaaaaaaa/restore', { cookie: admin.cookie })
+  const restoring = await get('/admin/prototypes/paaaaaaaaaaaaaaaaaaaa/restore', { cookie: admin.cookie })
   assert.equal(restoring.status, 405)
   assert.equal(restoring.headers.get('allow'), 'POST')
 })

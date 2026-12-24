@@ -103,12 +103,15 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/main.js` | The composition root: the one place the server is put together, and the only place that reads its settings |
 | `src/domain/` | The rules. What a prototype must be to be kept, and who may open it; what each role lets people see and change, in `people.js`; what a designer may start one with; how a draft is shown and edited, and how often; when an invitation is live; who may sign in, and when a link and a session are live; when the nightly copy is due; what may be shown on the Build page; what a message may be, and how many may be sent; which looks there are; the built-in agent's limits, what it's told, and what the designer is told when it stops; and what it costs, in `cost.js`, the one place with prices. Pure |
 | `src/use-cases/` | Starting, listing, opening, deleting and restoring prototypes; viewing, editing and saving a draft; inviting people; signing in; people, their roles and budgets, and the record of changes; what Claude has cost; the Build page: watching, talking, showing, choosing a look; and the nightly copy |
-| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages |
-| `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these, `prototype-pages.js`, `people-pages.js` and `cost-pages.js` |
-| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it. And, for managers and admins, `/account/all-prototypes/`: every designer's prototypes, and, for admins, restoring one deleted |
-| `src/adapters/people-pages.js` | The pages of people, under `/account/people/`, for managers and admins: everyone, a page for each person, by their id, never their address, a form for each thing that can be changed about them, and the record of changes |
-| `src/adapters/cost-pages.js` | What Claude has cost, under `/account/costs/`, for managers and admins: this month, each earlier one, and the root admin's form for the month's limit |
-| `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, and GOV.UK Frontend's components, with every value escaped by `html` |
+| `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages and the Admin section |
+| `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
+| `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it |
+| `src/adapters/admin-pages.js` | The Admin section, under `/admin/`, for managers and admins: its front page, and who may see any of it. Refuses a form from anywhere but the site, and finds who's signed in, for it, `people-pages.js`, `cost-pages.js` and `all-prototypes-pages.js`. See "The Admin section", below |
+| `src/adapters/admin-link.js` | Puts Admin in the navigation of every page, for those who may see the section, as each page is sent, and has none of those cached |
+| `src/adapters/all-prototypes-pages.js` | Every designer's prototypes, under `/admin/prototypes/`, for managers and admins, and, for admins, restoring one deleted |
+| `src/adapters/people-pages.js` | The pages of people, under `/admin/people/`, for managers and admins: everyone, a page for each person, by their id, never their address, a form for each thing that can be changed about them, and the record of changes |
+| `src/adapters/cost-pages.js` | What Claude has cost, under `/admin/costs/`, for managers and admins: this month, each earlier one, and the root admin's form for the month's limit |
+| `src/adapters/pages.js` | What those pages are made of: the site's shell, the answers they give, never cached, with the one that refuses a form from another site, and GOV.UK Frontend's components, with every value escaped by `html` |
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/use-cases/tools.js` | The tools Claude changes a prototype with, each calling its use case |
 | `src/guidance/` | What Claude is told about building prototypes: `building.md`, sent with every request, and `references/`, which it reads one at a time, with a tool, when it needs to. See "The built-in agent" |
@@ -122,7 +125,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/edits.js` | When each prototype's draft was edited in the last minute, to cap how often it may be, in this server's memory |
 | `src/adapters/watching.js` | Who's watching each prototype on the Build page, in this server's memory |
 | `src/adapters/conversations.js` | What a designer and Claude have said on each prototype's Build page, which it keeps in the store; and whether Claude is working, and the model's side of each conversation, in this server's memory |
-| `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
+| `src/adapters/cookies.js` | Reads cookies, and the session's, which the account pages, the Admin section, the viewer's gate, a designer's own prototype and the Build page find who's signed in by |
 | `src/adapters/sqlite.js` | The store: designers, prototypes, marked if deleted, with how rough each looks, every version, each one's draft, invitations, with their keys, the hashes of sign-in links and sessions, the tokens the built-in agent has used, and what's been said on each Build page, in one SQLite file. Overwrites what's deleted. Its `tokens` table is what's left of agents' tokens: nothing reads it. Its tables are made a migration at a time: only ever add one. Copies itself to another file, and checks a copy is whole |
 | `src/adapters/nightly-files.js` | The nightly copy's files, in `data/`: made as `part-nightly.db`, checked, and only then renamed over `nightly.db` |
 | `src/adapters/secrets.js` | Sign-in links' and sessions' secrets, invitations' keys, their hashes, and prototypes' and invitations' ids, from `node:crypto` |
@@ -134,13 +137,13 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `infra/` | Terraform for hosting it on AWS: ECS Fargate behind a load balancer, the store on EFS, AWS Backup's daily copy of it, and `deploy.sh`, which the Deploy workflow runs |
 | `infra/bootstrap/` | What an admin makes once, before `infra/` can run: the bucket Terraform's state is kept in, and the role GitHub Actions deploys with |
 | `tools/icons.js` | Draws the home screen icons as PNGs, with `node:zlib` alone, from the viewer's icon's shapes, which a test holds to `viewer/icon.svg`: `site/apple-touch-icon.png`, which an iPhone asks for by name, and `site/icons/`, which each prototype's manifest lists. A test fails if they're not what it draws |
-| `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. `/templates.json` is drawn from `templates/`. Its navigation is Get started, Prototypes and Your account; the page on adding a prototype to a phone's home screen is linked from the footer. David decided both, on 16 and 17 December 2026. `/templates/`, where the templates were listed, goes to `/account/prototypes/`, with a `303`. The navigation marks the one item with the longest address a page's starts with, a filter in `site/eleventy.config.js` that replaces the GOV.UK plugin's, which would mark Your account on a prototype's pages too. `tests/site.test.js` holds all of it |
+| `site/` | The site, built by Eleventy with the GOV.UK plugin into `_site/`, which the server serves and git ignores. `/templates.json` is drawn from `templates/`. Its navigation is Get started, Prototypes and Your account; the page on adding a prototype to a phone's home screen is linked from the footer. David decided both, on 16 and 17 December 2026. The server adds Admin to it, for those who may see that section: see "The Admin section". `/templates/`, where the templates were listed, goes to `/account/prototypes/`, with a `303`. The navigation marks the one item with the longest address a page's starts with, a filter in `site/eleventy.config.js` that replaces the GOV.UK plugin's, which would mark Your account on a prototype's pages too. `tests/site.test.js` holds all of it |
 | `templates/` | The templates, served publicly at `/prototypes/<name>.json`, listed at `/templates.json`, and opened to try at `/preview/viewer/?prototype=<name>`, which the page to start a prototype links to. There are two: the GOV.UK app, `app.json`, which began as a copy of the schema's example, and an empty screen, `empty-screen.json`. They're this site's to change. David decided on 16 December 2026 that these are the only two: a test holds the list to them, the GOV.UK app first. A test checks each passes the schema's checks, with the bank's tables it uses, and is named for its `id`. They're the prototypes the viewer comes with, which it keeps for working offline. The schema's own examples aren't served |
-| `site/account/shell.njk`, `site/account/prototypes/shell.njk` | The shells the server puts the account pages in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, whose navigation marks Your account, and `_site/account/prototypes/shell.html`, for the pages of a designer's prototypes, which marks Prototypes. A test holds them the same but for that. Never served themselves |
+| `site/account/shell.njk`, `site/account/prototypes/shell.njk`, `site/admin/shell.njk` | The shells the server puts the account pages and the Admin section in: the site's header, navigation and footer, from the GOV.UK plugin's layout, with markers for each page's title and content. Built to `_site/account/shell.html`, whose navigation marks Your account, `_site/account/prototypes/shell.html`, for the pages of a designer's prototypes, which marks Prototypes, and `_site/admin/shell.html`, for the Admin section, which marks nothing, as the server adds Admin. A test holds them the same but for that. Never served themselves |
 | `site/assets/copy-link.js` | The buttons that copy a link: each live invitation's, on a prototype's page, where there may be several. A file, as no script may be inline |
 | `site/assets/viewer.scss` | GOV.UK Frontend for the viewer's page, built by Eleventy to `/assets/viewer.css`: only the components the viewer uses, no global styles, in a cascade layer under the viewer's own. See "The viewer", below |
 | `site/assets/invitations.css` | On a prototype's page, what joins each live invitation's row to the row under it, with its link and the button to withdraw it |
-| `site/assets/managing.css` | On the pages of people and costs, what fits them to a phone: a wide table scrolls by itself, not the page |
+| `site/assets/managing.css` | On the Admin section's pages, what fits them to a phone: a wide table scrolls by itself, not the page |
 | `site/assets/prototype-list.css` | On a designer's list of their prototypes, what fits the table to a phone, with the three links beside each prototype one under another, each easy to press, and puts them on one line on a wider page |
 | `docs/restore.md` | How to restore the store, from `nightly.db` or from AWS Backup, first as a rehearsal, and what of it hasn't been tried |
 | `docs/sign-in-email.md` | The sign-in email's subject and message, to make its template in GOV.UK Notify |
@@ -252,7 +255,7 @@ subdomains. `src/adapters/account.js` lists its addresses.
   yet, and sends nothing.
 - **The pages are made by the server**, as they depend on who's asking, in a
   shell Eleventy builds, so the header, navigation and footer are in one
-  place. No templating package: `html` in `account.js` escapes every value
+  place. No templating package: `html` in `pages.js` escapes every value
   it puts in a page.
 
 ## Your prototypes
@@ -291,10 +294,9 @@ form to invite people, a button to open it on its Build page, at
 - **Designers aren't shown a prototype's versions**, in the list or on its
   page, as they can't open or restore one there. David decided this on 16
   December 2026. Every version is still kept.
-- **What's left in the account, at `/account/`**, is who's signed in, a
-  manager's or admin's links to people, costs and all prototypes, and signing
-  out. The navigation marks Your account there, on signing in, and on those
-  pages. David asked for it
+- **What's left in the account, at `/account/`**, is who's signed in, and signing
+  out. The navigation marks Your account there, and on signing in. Managing
+  the site isn't there: see "The Admin section", below. David asked for it
   lean: don't add explanations to it.
 - **Inviting people** uses `src/use-cases/invitations.js`, as the Build page's
   Share button does. The form asks only for a note, which is optional: a
@@ -366,9 +368,31 @@ them, Manager, that sees and changes nothing.
 - **What can't be read gives nothing**: a role that isn't one is a designer's,
   and with a budget or limit that isn't an amount, Claude isn't asked.
 
+## The Admin section
+
+David decided on 24 December 2026 that "site management stuff should be in an
+admin section of the site - not 'your account'". So all of it is under
+`/admin/`, and none of it under `/account/`.
+
+- **Its front page, at `/admin/`**, is what the person's role lets them do, and
+  links to People, Costs and All prototypes. Keep it lean, as the account is.
+- **It's for whoever `maySeePeople` says**: managers, admins and the root
+  admin. To anyone else, signed in or not, every address under `/admin/` is a
+  page that doesn't exist. `src/adapters/admin-pages.js` asks first, and then
+  each page and use case asks what it needs to.
+- **Admin is last in the navigation, on every page that has one**, for them
+  alone, and marked on each page of the section. Eleventy builds a page once,
+  for everyone, without it. So the server adds it as it sends the page, in one
+  place, `src/adapters/admin-link.js`, whoever made the page. A page with it is
+  `no-store`, so no one else can be given it, and everyone else gets the page
+  exactly as it's built. `tests/admin-section.test.js` holds all of it.
+- **An admin manages someone else's prototype on that prototype's own page**,
+  at `/account/prototypes/<id>`, the one its designer has. Its breadcrumbs go
+  back to all prototypes, in the section.
+
 ## People, costs and the record
 
-- **People**, at `/account/people/`, is everyone who's ever signed in, with
+- **People**, at `/admin/people/`, is everyone who's ever signed in, with
   their role, what Claude has cost today and this month, their daily budget,
   and what's off. Each has a page, to change those. Someone is added when they
   first sign in, never before: an address typed wrong could never be taken
@@ -385,20 +409,20 @@ them, Manager, that sees and changes nothing.
   working, and the page says so.
 - **Someone signing in is off for is still sent a link**, and told when they
   open it, so nobody finds out by typing in someone else's address.
-- **Costs**, at `/account/costs/`, is this month against its limit, with a
+- **Costs**, at `/admin/costs/`, is this month against its limit, with a
   warning from 80% of it, `monthWarning` in `src/domain/built-in-agent.js`; who
   it was for, the most first; each day's cost and tokens, of the four kinds,
   which is how to see if the cache works; and earlier months, each with a page.
   All by UTC, by `costOf` alone, on deleted prototypes too. What each prototype
   has cost is in all prototypes, and not here.
-- **The record of changes**, at `/account/people/changes`, is who changed what,
+- **The record of changes**, at `/admin/people/changes`, is who changed what,
   for whom, from what, to what, and when, in the store's `changes` table.
   Triggers there refuse to change or delete any of it. It holds addresses, so
   it's never logged.
 
 ## Everyone's prototypes
 
-- **Managers and admins see all prototypes**, at `/account/all-prototypes/`:
+- **Managers and admins see all prototypes**, at `/admin/prototypes/`:
   every designer's, newest first, with whose each is, what the built-in agent
   has cost on it, and deleted ones marked. A manager only sees them: there's
   no link to open one, and nothing of theirs opens one.
@@ -1069,7 +1093,8 @@ nobody can see or change people or costs:
    `aws_iam_policy.app_role_boundary`, and destroy nothing.
 3. Set `root_admin`'s default to `true`, in `infra/variables.tf`, in a pull
    request, and merge it.
-4. Sign in as them. Your account has links to People, Costs and All prototypes.
+4. Sign in as them. The navigation has Admin, with People, Costs and All
+   prototypes.
 
 If that deploy fails, ECS goes back to the task before, so the site stays up
 without a root admin. Set `root_admin` back to `false` until it's put right, as
@@ -1159,7 +1184,8 @@ against the server as `npm run serve` runs it.
   be shown to its designer, and admins, again. It's still random, over 255
   bits, and still found by its hash. See "Invitations", above.
 - **A session is in a cookie only browsers on this site send**:
-  `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`. Every account page
+  `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`. Every account page,
+  every page of the Admin section, and any other with Admin in its navigation,
   is `Cache-Control: no-store`.
 - **Each right is one rule, and comes only with a session**, read afresh for
   each request: see "Roles". To anyone without it, its addresses are pages that
@@ -1169,8 +1195,8 @@ against the server as `npm run serve` runs it.
   until they restore it.
 - **A form is taken only from this site.** Every `POST` to a page needs an
   `Origin` equal to `ORIGIN`, or it's refused with a 403, before anything is
-  done. For browsers to send it, the account pages are sent
-  `Referrer-Policy: same-origin`, the one exception to `no-referrer`, which
+  done. For browsers to send it, the account pages and the Admin section are
+  sent `Referrer-Policy: same-origin`, the one exception to `no-referrer`, which
   makes a browser say its forms come from `null`. It's named beside the
   security headers, in `src/adapters/http.js`. So a sign-in link's address,
   with its secret, can reach this site, and only this site, as a `Referer`.

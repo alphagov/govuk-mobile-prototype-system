@@ -29,7 +29,7 @@ test('without a root admin, or with what isn\'t one address people may sign in w
     await given(value, async ({ join, get }, running) => {
       // Someone new each time, as an address is only sent so many links an hour.
       const who = await join({ email: `someone-${++people}@dsit.gov.uk` })
-      assert.equal((await get('/account/people/', who)).status, 404, value)
+      assert.equal((await get('/admin/people/', who)).status, 404, value)
       const logged = running.output().replace(/^.*(sign in, rather|\/sign-in\/).*$/gm, '')
       assert.equal(/ROOT_ADMIN isn't one email address/.test(logged), says, value)
       if (value) assert.ok(!logged.includes(value), value)
@@ -42,15 +42,15 @@ test('the root admin is whoever the server is given, whatever was changed about 
     await join(one)
     await join(two)
     for (const [what, value] of [['role', 'manager'], ['claude', 'off'], ['sign-in', 'off']]) assert.equal((await change(one, two, what, value)).status, 303)
-    assert.equal(summaryOf(await page(`/account/people/${two.id}`, one))['Signing in'], 'Off')
+    assert.equal(summaryOf(await page(`/admin/people/${two.id}`, one))['Signing in'], 'Off')
   })
   // Now it's the other, who can sign in, and use Claude, and nobody can stop them.
   await given(two.email, async ({ join, get, page }) => {
     await join(two)
-    const summary = summaryOf(await page(`/account/people/${two.id}`, two))
+    const summary = summaryOf(await page(`/admin/people/${two.id}`, two))
     assert.deepEqual([summary.Claude, summary['Signing in']], ['On', 'On'])
     assert.match(summary.Role, /^Root admin/)
     await join(one)
-    assert.equal((await get('/account/people/', one)).status, 404, 'the last root admin still has their rights')
+    assert.equal((await get('/admin/people/', one)).status, 404, 'the last root admin still has their rights')
   })
 })

@@ -379,7 +379,7 @@ test('deleting a prototype deletes its chat for good, and restoring it doesn\'t 
 
   // It was part-way through its work, but there's nothing to say so about.
   await restart()
-  assert.equal((await post(`/account/all-prototypes/${id}/restore`, admin)).status, 303)
+  assert.equal((await post(`/admin/prototypes/${id}/restore`, admin)).status, 303)
   await onPage(id, async page => {
     assert.deepEqual(page.said(), [])
     assert.deepEqual(page.events.at(-1), { event: 'introduction', data: { text: INTRODUCTION } })
