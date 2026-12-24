@@ -21,6 +21,7 @@ import { costLine, costOf } from '../domain/cost.js'
 import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
 import { hasConnected } from '../domain/token.js'
 import { makeToken } from './designers.js'
+import { costThisMonth } from './spending.js'
 
 /**
  * What's wrong with a prototype, exactly as saving it would say, without
@@ -45,13 +46,13 @@ export function createPrototype(designer, text, { store, check, newId, now }) {
  * Starts a new prototype for the designer, in their account, from one of the
  * site's templates, with the title they give it in place of the template's,
  * and makes a token for their agent to work on it with, labelled with the
- * title, unless they have the agent built in to the Build page, which needs
+ * title, unless there's an agent built in to the Build page, which needs
  * none: one nobody uses is a needless risk. `asked` is the form: `{ template, title }`. Ports, besides
  * `createPrototype`'s and `makeToken`'s:
  *
  * - `templates`: the names of the templates it may start from
  * - `templateText(name)`: a template's text
- * - `hasBuiltIn(designer)`: whether they have the built-in agent
+ * - `hasBuiltIn`: whether there's an agent built in to the Build page
  *
  * Returns `{ started: { id, title, token } }`, the token, if there's one,
  * shown once and never kept, or `{ errors }`, each `{ field, text }`.
@@ -63,7 +64,7 @@ export function startPrototype(designer, asked, ports) {
   const created = fromTemplate(designer, template, title, ports)
   if (created.errors) return { errors: [{ field: 'template', text: 'That template cannot be started at the moment. Select another' }] }
   const { id } = created.saved
-  if (ports.hasBuiltIn(designer)) return { started: { id, title } }
+  if (ports.hasBuiltIn) return { started: { id, title } }
   return { started: { id, title, token: makeToken(designer.email, title, ports, id).token } }
 }
 
@@ -146,11 +147,9 @@ export function deletedTitle(designer, id, { store }) {
  */
 export function allPrototypes(designer, { store, now }) {
   if (!isAdmin(designer)) return { notFound: true }
-  const month = now().slice(0, 7)
   return {
     found: withCosts(store.allPrototypes(), store.usageOfEach()),
-    // No month has a day after its 31st.
-    costThisMonth: costOf(store.usageBetween(`${month}-01`, `${month}-31`)),
+    costThisMonth: costThisMonth({ store, now }),
   }
 }
 
@@ -172,25 +171,24 @@ export function listPrototypes(designer, { store }) {
 /**
  * The same, for the designer's own page of them, as `found`, each with what
  * the built-in agent has cost on it, `cost`; and `showCosts`, whether to
- * show that: only if they have that agent, which `hasBuiltIn(designer)`
- * says, or it's been used on one of these. Otherwise, nothing should tell
- * them there's such an agent.
+ * show that: only if there is that agent, which `hasBuiltIn` says, or it's
+ * been used on one of these, when there was.
  */
 export function listPrototypesWithCosts(designer, { store, hasBuiltIn }) {
   const used = store.usageOfTheirs(designer.id)
-  return { found: withCosts(listPrototypes(designer, { store }), used), showCosts: hasBuiltIn(designer) || used.length > 0 }
+  return { found: withCosts(listPrototypes(designer, { store }), used), showCosts: hasBuiltIn || used.length > 0 }
 }
 
 /**
  * What the Build page says the built-in agent has cost on the prototype
- * `id`, `{ text }`, by the same rule as the list: only if it has that agent,
- * or it's been used on it. Otherwise undefined. `uncounted` has the
- * prototypes with tokens the store couldn't keep the count of.
+ * `id`, `{ text }`, by the same rule as the list: only if there is that
+ * agent, or it's been used on it. Otherwise undefined. `uncounted` has what's
+ * been used that the store couldn't keep the count of yet (spending.js).
  */
 export function costSoFar(id, { store, hasBuiltIn, uncounted }) {
   const used = store.usageOf(id)
-  if (!hasBuiltIn(store.prototype(id)) && used.length === 0) return undefined
-  return { text: costLine(costOf(used), uncounted.has(id)) }
+  if (!hasBuiltIn && used.length === 0) return undefined
+  return { text: costLine(costOf(used), uncounted.some(({ prototype }) => prototype === id)) }
 }
 
 /** These prototypes, each with its cost, as `costOf` gives it, from what's been used on them all, each with its `prototype`. */

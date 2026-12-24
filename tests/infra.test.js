@@ -65,7 +65,7 @@ test('gives the server the Notify API key as a secret, from Parameter Store, by 
   const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.tf'))
   assert.ok(files.includes('ecs.tf') && files.includes('bootstrap/github.tf'))
   for (const file of files) assert.doesNotMatch(read(`infra/${file}`), /"aws_ssm_parameter"|NOTIFY_API_KEY", value =/, file)
-  assert.match(ecs, /secrets = concat\(\s*local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\],/)
+  assert.match(ecs, /secrets = local\.notify \? \[{ name = "NOTIFY_API_KEY", valueFrom = local\.notify_api_key_arn }\] : \[\]$/m)
   assert.match(ecs, /notify_api_key_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.notify_api_key_parameter\}"/)
 })
 
@@ -189,17 +189,15 @@ const switched = [...ecs.matchAll(/var\.built_in_agent \? (\[.*\]) : \[\]/g)].ma
 test('the built-in agent is off unless it\'s switched on, and then all it needs is given, and nothing else', () => {
   assert.match(variables, /variable "built_in_agent" {[^}]*type\s*= bool\s*default\s*= (true|false)\s*}/)
   assert.deepEqual(switched, [
-    '[local.agent_designers_arn]',
     '[local.agent_model_arn]',
     '[{ name = "AGENT_MODEL", value = local.agent_model }]',
-    '[{ name = "AGENT_DESIGNERS", valueFrom = local.agent_designers_arn }]',
   ])
   // Nothing to do with it is anywhere else, but where it's named: so with it
   // off, neither the task nor its roles have anything of it.
   const rest = ecs.replace(/^\s*#.*$/gm, '').split('\n').filter(line => /agent|bedrock/i.test(line) && !line.includes('var.built_in_agent ? ')).map(line => line.trim())
-  assert.deepEqual(rest.map(line => line.split(/\s+= /)[0]), ['agent_model', 'agent_model_arn', 'agent_designers_arn', 'actions'])
+  assert.deepEqual(rest.map(line => line.split(/\s+= /)[0]), ['agent_model', 'agent_model_arn', 'resources', 'actions'])
   // The settings are the server's.
-  for (const setting of ['AGENT_MODEL', 'AGENT_DESIGNERS']) assert.ok(main.includes(`process.env.${setting}`), setting)
+  assert.ok(main.includes('process.env.AGENT_MODEL'))
   assert.ok(!ecs.includes('AGENT_TEST_URL'))
 })
 
@@ -223,19 +221,15 @@ test('the boundary allows the same model, and no more of Bedrock', () => {
   ])
 })
 
-test('who has the built-in agent is a parameter made by hand, which ECS and the boundary may read, by the same name', () => {
-  const name = defaultOf('agent_designers_parameter')
-  assert.equal(name, `/${defaultOf('project_name')}/agent-designers`)
-  assert.match(ecs, /agent_designers_arn = "arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\$\{var\.agent_designers_parameter\}"/)
+test('the server isn\'t given the old list of who has the built-in agent, but ECS may still read it, for a deploy that\'s put back', () => {
+  assert.doesNotMatch(ecs, /AGENT_DESIGNERS/)
+  assert.doesNotMatch(variables, /agent_designers/)
   const execution = /^data "aws_iam_policy_document" "execution" {\n([\s\S]*?)^}$/m.exec(ecs)[1]
-  assert.match(execution, /dynamic "statement" {\s*for_each = var\.built_in_agent \? \[local\.agent_designers_arn\] : \[\]\s*content {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \[statement\.value\]\s*}\s*}/)
+  assert.match(execution, /statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \["arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\/\$\{var\.project_name\}\/agent-designers"\]\s*}/)
   // Those two parameters are all the server's roles may ever read.
   const reads = boundary.filter(statement => statement.actions.some(action => /^(ssm:|\*)/i.test(action)))
   assert.deepEqual(reads.map(({ actions, resources }) => ({ actions, resources })), ['notify-api-key', 'agent-designers'].map(parameter => (
     { actions: ['ssm:GetParameters'], resources: [`"arn:aws:ssm:\${var.region}:\${local.account_id}:parameter/\${var.project_name}/${parameter}"`] })))
-  // Its value, designers' addresses, is never here: this repository is public.
-  const files = readdirSync(new URL('../infra/', import.meta.url), { recursive: true }).filter(file => file.endsWith('.tf'))
-  for (const file of files) assert.doesNotMatch(read(`infra/${file}`), /AGENT_DESIGNERS", value =/, file)
 })
 
 test('a task starts only once its roles may read what it\'s given', () => {

@@ -99,8 +99,8 @@ test('it\'s stopped while it waits to ask again, or before it asks, and never as
 
 test('stopped while it waits for an answer, it still gives it, so what it used can be counted', async () => {
   const controller = new AbortController()
-  model.answer = () => { controller.abort('asked'); return says('Too late', { usage: { output_tokens: 7 } }) }
-  assert.deepEqual((await asking()(request, controller.signal)).usage, { output_tokens: 7 })
+  model.answer = () => { controller.abort('asked'); return says('Too late', { usage: { input_tokens: 5, output_tokens: 7 } }) }
+  assert.deepEqual((await asking()(request, controller.signal)).usage, { input_tokens: 5, output_tokens: 7 })
   // One that would be asked again isn't.
   const another = new AbortController()
   model.answer = () => { another.abort('asked'); return { status: 529, error: 'overloaded_error', headers: { 'retry-after': '0' } } }

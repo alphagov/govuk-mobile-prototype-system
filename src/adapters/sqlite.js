@@ -254,7 +254,11 @@ export function openStore(path) {
       INSERT INTO model_usage (prototype, day, model, input, cache_write, cache_read, output) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (prototype, day, model) DO UPDATE SET input = input + excluded.input, cache_write = cache_write + excluded.cache_write,
         cache_read = cache_read + excluded.cache_read, output = output + excluded.output`),
-    tokensOn: db.prepare('SELECT COALESCE(SUM(input + cache_write + cache_read + output), 0) AS tokens FROM model_usage WHERE day = ?'),
+    usageOn: db.prepare(`
+      SELECT ${USED} FROM model_usage
+      JOIN prototypes ON prototypes.id = model_usage.prototype
+      WHERE prototypes.designer = ? AND day = ?
+      GROUP BY model`),
     usageOfTheirs: db.prepare(`
       SELECT prototype, ${USED} FROM model_usage
       JOIN prototypes ON prototypes.id = model_usage.prototype
@@ -377,8 +381,8 @@ export function openStore(path) {
     endSession: (hash, at) => { statements.endSession.run(at, hash) },
     /** Adds the tokens a model used on a prototype, on a day, such as 2026-12-23, to those it's used already. */
     addUsage: ({ prototype, day, model, input, cacheWrite, cacheRead, output }) => { statements.addUsage.run(prototype, day, model, input, cacheWrite, cacheRead, output) },
-    /** How many tokens, of every kind, were used on a day, on everyone's prototypes. */
-    tokensOn: day => statements.tokensOn.get(day).tokens,
+    /** What each model has used on a day, on all of a designer's prototypes together, deleted ones too: `{ model, input, cacheWrite, cacheRead, output }`. */
+    usageOn: (designer, day) => statements.usageOn.all(designer, day).map(row),
     /** What each model has used on each of a designer's prototypes, but not those deleted: `{ prototype, model, input, cacheWrite, cacheRead, output }`. */
     usageOfTheirs: designer => statements.usageOfTheirs.all(designer).map(row),
     /** The same for one prototype, without its `prototype`. */

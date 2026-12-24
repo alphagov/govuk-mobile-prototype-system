@@ -1,5 +1,5 @@
 // Claude, built in to the Build page, says who it is and what to do next,
-// when a designer who has it opens the page and nothing's been said yet. In
+// when a designer opens the page and nothing's been said yet. In
 // what the server sends, and as a designer sees it, in Chrome and Firefox.
 // The model is a fake.
 import { test, before, after, beforeEach, afterEach } from 'node:test'
@@ -17,17 +17,15 @@ const store = testStore()
 let model
 let running
 const ada = { email: 'ada@dsit.gov.uk' }
-// Not on the list of those who have it.
-const cat = { email: 'cat@dsit.gov.uk' }
 const admin = { email: 'admin@dsit.gov.uk' }
 
-const start = port => startServer({ STORE: store, PORT: port, ADMINS: admin.email, ...agentSettings(model, `${ada.email},${admin.email}`), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+const start = port => startServer({ STORE: store, PORT: port, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
 
 before(async () => {
   model = await startModel()
-  for (const who of [ada, cat]) who.token = (await runToken({ STORE: store }, who.email)).token
+  ada.token = (await runToken({ STORE: store }, ada.email)).token
   running = await start('0')
-  for (const who of [ada, cat, admin]) who.cookie = await signIn(running, who.email)
+  for (const who of [ada, admin]) who.cookie = await signIn(running, who.email)
 })
 
 after(async () => {
@@ -54,7 +52,7 @@ async function opened(id, who) {
   return [...text.matchAll(/^event: (\w+)\ndata: (.*)$/gm)].map(([, event, data]) => [event, JSON.parse(data)])
 }
 
-test('a designer who has it is sent its introduction, last, until something\'s said, and it\'s in no conversation', async () => {
+test('a designer is sent its introduction, last, until something\'s said, and it\'s in no conversation', async () => {
   const id = fresh(ada)
   const events = await opened(id, ada)
   assert.deepEqual(events.map(([event]) => event), ['talk', 'version', 'draft', 'look', 'cost', 'agent', 'introduction'])
@@ -70,8 +68,7 @@ test('a designer who has it is sent its introduction, last, until something\'s s
   assert.deepEqual(model.requests[0].body.messages.map(({ role, content }) => [role, content.map(({ text }) => text)]), [['user', ['Hello']]])
 })
 
-test('nobody else is sent it: a designer who hasn\'t the agent, or an admin watching one who has', async () => {
-  assert.deepEqual((await opened(fresh(cat), cat)).map(([event]) => event), ['talk', 'version', 'draft', 'look', 'agent'])
+test('an admin watching a designer isn\'t sent it', async () => {
   assert.deepEqual((await opened(fresh(ada), admin)).map(([event]) => event), ['talk', 'version', 'draft', 'look', 'cost', 'agent'])
 })
 

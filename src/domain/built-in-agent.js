@@ -1,20 +1,11 @@
 /**
- * The agent built in to the Build page: who may use it, how much it may do,
+ * The agent built in to the Build page: how much it may do, and may cost,
  * what it's told, what it may read, what its work comes to in tokens, and
  * what the designer is told when it stops without a reply of its own.
  *
  * Pure: no I/O, so it's tested directly.
  */
-
-/**
- * Whether a prototype, as it's kept, has the agent on its Build page, or a
- * designer has it on theirs: `of`, either, has the designer's address, and
- * it's one of `emails`, those who may use it. To anyone else, there's no
- * such agent.
- */
-export function hasAgent(of, emails) {
-  return of !== undefined && emails.includes(of.email)
-}
+import { hasPrice } from './cost.js'
 
 /**
  * What it says first on a Build page where nothing's been said, in Markdown,
@@ -54,12 +45,52 @@ export const MAX_STEPS = 40
 export const MAX_TOKENS = 10_000_000
 
 /**
- * The most tokens it may use in a day, by UTC, on everyone's prototypes
- * together: five conversations' worth. Checked as MAX_TOKENS is, so the
- * requests under way when it's reached go past it. Counted in the store, so
- * a restart doesn't start it again.
+ * The most it may cost, in US dollars: for each designer in a day, on all
+ * their prototypes, and for everyone together in a calendar month, both by
+ * UTC. David decided these on 24 December 2026. To change one, change it
+ * here. They're estimates, as every cost is (cost.js), and leave out VAT.
+ *
+ * What's been used is counted in the store, so neither starts again when the
+ * server restarts, or a chat is cleared. Each is checked before each request
+ * to the model, so those under way go past it, by what each costs: usually a
+ * few cents, and at the very most about $3, if a conversation filled all the
+ * model can read.
  */
-export const MAX_TOKENS_A_DAY = 50_000_000
+export const MAX_DOLLARS_A_DAY = 5
+export const MAX_DOLLARS_A_MONTH = 500
+
+/** How much of the month's limit has been used when admins are first warned. */
+const WARN_AT = 0.8
+
+/**
+ * The most requests to the model that may be under way for one designer, so
+ * that's as many as can go past a limit. One the designer has stopped is
+ * still under way until it's answered, as it's still paid for.
+ */
+export const MAX_AT_ONCE = 3
+
+/**
+ * Which limit on what it costs stops the model being asked, a name in WHY,
+ * or undefined if none does. `today` is what the designer's prototypes have
+ * cost today, and `month` what everyone's have this month, each as `costOf`
+ * gives it. Tokens with no price, or a `model` without one, stop it too:
+ * they'd count as nothing, and the limits would never be reached.
+ */
+export function limitReached(model, today, month) {
+  if (!hasPrice(model) || month.unpriced > 0) return 'noPrice'
+  // First, as coming back tomorrow wouldn't help.
+  if (month.dollars >= MAX_DOLLARS_A_MONTH) return 'month'
+  if (today.dollars >= MAX_DOLLARS_A_DAY) return 'today'
+  return undefined
+}
+
+/** What an admin is warned of, from what everyone's prototypes have cost this month, as `costOf` gives it, or undefined. */
+export function monthWarning({ dollars, unpriced }) {
+  if (unpriced > 0) return 'Claude has used a model with no price on this site, so its cost is not known. It has stopped for everyone.'
+  if (dollars >= MAX_DOLLARS_A_MONTH) return `Claude has reached this month’s limit of $${MAX_DOLLARS_A_MONTH}. It has stopped for everyone until the 1st of next month.`
+  if (dollars >= MAX_DOLLARS_A_MONTH * WARN_AT) return `Claude has used at least ${WARN_AT * 100}% of this month’s limit of $${MAX_DOLLARS_A_MONTH}. When it reaches it, it stops for everyone.`
+  return undefined
+}
 
 /** The tools it has, of those in src/use-cases/tools.js. Each works on the prototype that's open: which isn't the model's to choose. */
 export const TOOL_NAMES = ['view_draft', 'replace_text', 'insert_lines', 'save_draft', 'restart_draft', 'show']
@@ -165,12 +196,11 @@ export function dayOf(at) {
 }
 
 /**
- * A line for the log: what a request used, its `counts`, what the
- * conversation has used so far, and what everyone's have today, if that's
- * known. Only numbers.
+ * A line for the log: what a request used, its `counts`, and what the
+ * conversation has used so far. Only numbers.
  */
-export function usageLine(used, soFar, today) {
-  return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation${today === undefined ? '' : `, ${today} today`}`
+export function usageLine(used, soFar) {
+  return `Built-in agent: ${used.input} tokens in, ${used.cacheWrite} written to the cache, ${used.cacheRead} read from it, ${used.output} out. ${soFar} tokens in this conversation`
 }
 
 /** What the designer is told, by why it stopped. */
@@ -181,7 +211,11 @@ export const WHY = {
   restarted: 'Claude stopped before it finished, as this site restarted. What it had changed is still in the draft. Send “carry on” if it should go on.',
   steps: `Claude has taken ${MAX_STEPS} steps on this, the most it may at once, so it has stopped. Send “carry on” if it should go on.`,
   tokens: 'Claude has used all the tokens it may on this conversation. To go on, clear the chat, in “About this page”. Claude forgets what was said, and your prototype stays as it is.',
-  today: 'Claude has used all the tokens it may today, for everyone on this site. Ask again tomorrow.',
+  today: `Claude has reached today’s limit on what it may cost on your prototypes, an estimated $${MAX_DOLLARS_A_DAY}. What it had changed is still in the draft. Ask again tomorrow.`,
+  month: `Claude has reached this month’s limit on what it may cost for everyone on this site, an estimated $${MAX_DOLLARS_A_MONTH}. What it had changed is still in the draft. Ask again on the 1st of next month.`,
+  atOnce: `Claude is still finishing ${MAX_AT_ONCE} earlier requests of yours, the most it may at once. Ones you stopped count too. Wait a minute, then send “carry on”.`,
+  noPrice: 'Claude can’t answer, as this site doesn’t know what it would cost. What it had changed is still in the draft. Tell whoever runs the site.',
+  uncounted: 'Claude has stopped, as this site can’t keep count of what it costs at the moment. What it had changed is still in the draft. Wait a minute, then send “carry on”.',
   // The model stopped by itself.
   refusal: 'Claude’s safety checks stopped this, so it has forgotten this conversation. Try asking in a different way.',
   tooLong: 'That was too much for Claude to do in one go. Ask for it in smaller pieces.',

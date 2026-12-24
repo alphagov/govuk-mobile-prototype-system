@@ -20,7 +20,7 @@
  *   hasn't replied since
  * - `delivered`: the id of the designer's last message an agent has read:
  *   the ones after it are waiting to be
- * - `answers`, only if there's an agent built in to the prototype's page
+ * - `answers`, only if there's an agent built in to the Build page
  *   (src/use-cases/built-in-agent.js): who the designer's next message is
  *   for, `'outside'`, if an agent of theirs is connected, by `outside`, or
  *   `'built-in'`
@@ -41,19 +41,18 @@ const GRACE_MILLISECONDS = 10_000
  * The record of conversations, with what's been said in `store`.
  * `onChange(id, agent)` is told what the agent is doing about the prototype
  * `id`, whenever it changes. `workingFor` is how long an agent counts as
- * working, in milliseconds. `builtIn(id)` is whether there's an agent built
- * in to the page of the prototype `id`, which never changes while the server
- * runs. `logError` is told when the store can't keep something, never what
+ * working, in milliseconds. `builtIn` is whether there's an agent built in
+ * to the Build page. `logError` is told when the store can't keep something, never what
  * it was.
  */
-export function conversations({ store, onChange = () => {}, workingFor = WORKING_SECONDS * 1000, builtIn = () => false, logError = () => {} }) {
+export function conversations({ store, onChange = () => {}, workingFor = WORKING_SECONDS * 1000, builtIn = false, logError = () => {} }) {
   const all = new Map()
   const newHistory = resumed => ({ messages: [], tokens: 0, resumed })
   /** A conversation as the store has it, with no one in it yet. `cleared` is when each message cleared was sent, and by whom, to count how many have been. `unkept` are messages the store couldn't keep. */
   const opened = id => {
     const { readTo, clearedTo, forgottenTo } = store.conversation(id)
     const last = store.messagesOf(id).at(-1)?.id
-    return { builtIn: builtIn(id), last: last ?? clearedTo, clearedTo, forgottenTo, cleared: [], unkept: [], waiters: new Set(), listening: false, working: false, delivered: readTo, quiet: undefined, idle: undefined, ended: false, turn: undefined, history: newHistory(last !== undefined) }
+    return { last: last ?? clearedTo, clearedTo, forgottenTo, cleared: [], unkept: [], waiters: new Set(), listening: false, working: false, delivered: readTo, quiet: undefined, idle: undefined, ended: false, turn: undefined, history: newHistory(last !== undefined) }
   }
   const of = id => {
     if (!all.has(id)) all.set(id, opened(id))
@@ -84,7 +83,7 @@ export function conversations({ store, onChange = () => {}, workingFor = WORKING
 
   // The built-in agent never listens, and it's what's working in its turn.
   const outside = ({ listening, working, turn }) => listening || (working && turn === undefined)
-  const agentOf = ({ builtIn, listening, working, delivered, turn }) => ({ listening, working, delivered, ...(builtIn ? { answers: outside({ listening, working, turn }) ? 'outside' : 'built-in' } : {}) })
+  const agentOf = ({ listening, working, delivered, turn }) => ({ listening, working, delivered, ...(builtIn ? { answers: outside({ listening, working, turn }) ? 'outside' : 'built-in' } : {}) })
   const change = (id, conversation, changes) => {
     if (conversation.ended || Object.entries(changes).every(([name, value]) => conversation[name] === value)) return
     Object.assign(conversation, changes)

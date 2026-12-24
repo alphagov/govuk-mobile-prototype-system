@@ -197,12 +197,13 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
 
     const updated = openStore(storePath(old))
     assert.deepEqual(updated.allPrototypes().map(({ title, deletedAt }) => [title, deletedAt !== null]), [['Kept', false], ['Deleted', true]])
-    assert.deepEqual([updated.usageOfTheirs(1), updated.usageOfEach(), updated.tokensOn('2026-12-23')], [[], [], 0])
+    assert.deepEqual([updated.usageOfTheirs(1), updated.usageOfEach(), updated.usageOn(1, '2026-12-23')], [[], [], []])
 
     const used = { prototype: 'paaaaaaaaaaaaaaaaaaaa', day: '2026-12-23', model: 'one', input: 1, cacheWrite: 20, cacheRead: 300, output: 4000 }
     for (const more of [{}, {}, { model: 'two' }, { day: '2026-12-24' }, { day: '2027-01-01' }, { prototype: 'pbbbbbbbbbbbbbbbbbbbb' }]) updated.addUsage({ ...used, ...more })
     const times = (count, model) => ({ model, input: count, cacheWrite: 20 * count, cacheRead: 300 * count, output: 4000 * count })
-    assert.equal(updated.tokensOn('2026-12-23'), 4 * 4321)
+    // Theirs in a day, on all their prototypes together, deleted ones too.
+    assert.deepEqual([updated.usageOn(1, '2026-12-23'), updated.usageOn(1, '2026-12-24'), updated.usageOn(2, '2026-12-23')], [[times(3, 'one'), times(1, 'two')], [times(1, 'one')], []])
     // A designer's own, without those deleted, or anyone else's.
     assert.deepEqual(updated.usageOfTheirs(1), [times(4, 'one'), times(1, 'two')].map(each => ({ prototype: 'paaaaaaaaaaaaaaaaaaaa', ...each })))
     assert.deepEqual(updated.usageOfTheirs(2), [])
@@ -214,7 +215,7 @@ test('a file made before the built-in agent\'s tokens were kept has used none, k
     updated.close()
     // And it's kept.
     const again = openStore(storePath(old))
-    assert.equal(again.tokensOn('2026-12-23'), 4 * 4321)
+    assert.deepEqual(again.usageOn(1, '2026-12-23'), [times(3, 'one'), times(1, 'two')])
     again.close()
   } finally {
     removeStore(old)
@@ -240,7 +241,7 @@ test('a file made before what\'s said was kept has nothing said, and keeps it fr
     db.close()
 
     const updated = openStore(storePath(old))
-    assert.deepEqual([updated.latestTitle(id), updated.tokensOn('2026-12-23')], ['Kept', 4321])
+    assert.deepEqual([updated.latestTitle(id), updated.usageOn(1, '2026-12-23')], ['Kept', [{ model: 'one', input: 1, cacheWrite: 20, cacheRead: 300, output: 4000 }]])
     const nothing = { readTo: 0, clearedTo: 0, forgottenTo: 0 }
     assert.deepEqual([updated.messagesOf(id), updated.conversation(id), updated.interrupted()], [[], nothing, []])
 

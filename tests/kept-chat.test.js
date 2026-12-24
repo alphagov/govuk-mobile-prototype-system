@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { openStore, storePath } from '../src/adapters/sqlite.js'
-import { CARRYING_ON, INTRODUCTION, MAX_TOKENS, WHY, dayOf } from '../src/domain/built-in-agent.js'
+import { CARRYING_ON, INTRODUCTION, MAX_TOKENS, WHY } from '../src/domain/built-in-agent.js'
 import { KEPT, MESSAGES_A_MINUTE } from '../src/domain/conversation.js'
 import { agentSettings, says, startModel, using } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
@@ -21,23 +21,22 @@ const PROTOTYPE = { version: '0', id: 'licence', title: 'Fishing licence', start
 const store = testStore()
 const ada = { email: 'ada@dsit.gov.uk' }
 const bob = { email: 'bob@dsit.gov.uk' }
-// Not on the list of those who have Claude.
 const cat = { email: 'cat@dsit.gov.uk' }
 const admin = { email: 'admin@dsit.gov.uk' }
 let model
 let running
 let logged = ''
 
-async function start() {
-  running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model, `${ada.email},${bob.email}`), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+async function start(more = {}) {
+  running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '', ...more })
 }
-/** Stops the server, as a deploy does, or by killing it, and starts it again on the same store. */
-async function restart(signal = 'SIGTERM') {
+/** Stops the server, as a deploy does, or by killing it, and starts it again on the same store, with `more` settings. */
+async function restart(signal = 'SIGTERM', more = {}) {
   running.signal(signal)
   logged += (await running.exited).output
   // Claude's side of each conversation is new now, so the fake has nothing to hold it to.
   model.requests.length = 0
-  await start()
+  await start(more)
 }
 
 before(async () => {
@@ -258,9 +257,9 @@ test('the designer clears the chat: it\'s deleted, Claude stops and forgets it, 
     await page.hears(`One, ${secret}`)
     await say(id, `Second, ${secret}`)
     await working.asked
-    const usedOn = () => fromStore(opened => [opened.usageOfEach().find(({ prototype }) => prototype === id), opened.tokensOn(dayOf(new Date().toISOString()))])
+    const usedOn = () => fromStore(opened => opened.usageOfEach().find(({ prototype }) => prototype === id))
     const used = usedOn()
-    assert.equal(used[0].output, 100_000)
+    assert.equal(used.output, 100_000)
 
     // Nobody else can, and nor can another site.
     for (const who of [bob, admin, null]) assert.equal((await clear(id, who)).status, 404)
@@ -285,9 +284,8 @@ test('the designer clears the chat: it\'s deleted, Claude stops and forgets it, 
     await new Promise(resolve => setTimeout(resolve, 200))
     assert.doesNotMatch(await draftOf(id), /Too late/)
     assert.deepEqual([page.said(), page.agent().working], [[], true], 'only the agent that read it just now is working')
-    // What it cost, and the day's limit, stay, and have what it was stopped in the middle of.
-    const [after, today] = usedOn()
-    assert.ok(after.output > used[0].output && today > used[1])
+    // What it cost, and the limits on that, stay, and have what it was stopped in the middle of.
+    assert.ok(usedOn().output > used.output)
   }, admin))
 
   // A page opened since, after a restart too, has none of it, and Claude starts afresh.
@@ -335,10 +333,11 @@ test('once a conversation has used all its tokens, clearing the chat is how to g
   })
 })
 
-test('a designer without Claude has a chat that\'s kept, and can be cleared, but not to send more than they may', async () => {
+test('without a model, a designer has a chat that\'s kept, and can be cleared, but not to send more than they may', async () => {
   const id = fresh(cat)
+  await restart('SIGTERM', { AGENT_MODEL: '' })
   await say(id, `Hello, ${SAID}`, cat)
-  await restart()
+  await restart('SIGTERM', { AGENT_MODEL: '' })
   await onPage(id, async page => {
     assert.deepEqual(page.said(), [`designer: Hello, ${SAID}`])
     assert.deepEqual(page.agent(), { listening: false, working: false, delivered: 0 })
@@ -352,6 +351,7 @@ test('a designer without Claude has a chat that\'s kept, and can be cleared, but
     assert.deepEqual((await waiting).messages.map(({ text }) => text), [`1, ${SAID}`])
     assert.deepEqual(page.sent('introduction'), [])
   }, cat)
+  await restart()
 })
 
 test('deleting a prototype deletes its chat for good, and restoring it doesn\'t bring it back', async () => {
@@ -408,6 +408,8 @@ test('the latest 200 messages are kept, and older ones are deleted', async () =>
   fromStore(opened => {
     for (let number = 1; number <= KEPT; number++) opened.addMessage({ prototype: id, id: number, from: number % 2 ? 'designer' : 'agent', text: name(number), at, keep: KEPT })
   })
+  // Claude never answers, so nothing else is added.
+  script(() => new Promise(() => {}))
   assert.equal((await say(id, name(KEPT + 1), cat)).status, 201)
   await onPage(id, async page => {
     const messages = page.sent('message').map(({ text }) => text)

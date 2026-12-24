@@ -104,7 +104,8 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/notify.js` | Sends sign-in links by email, through GOV.UK Notify's API, with a token made with `node:crypto` |
 | `src/adapters/api.js` | The API agents change prototypes through, by editing their drafts, under `/api/` |
 | `src/use-cases/tools.js` | The tools an agent changes a prototype with, each calling its use case: one list, for the MCP server and the built-in agent |
-| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. It says so if a restart stopped it. `src/domain/built-in-agent.js` is who has it, its limits, what it's told, and what it's told again of the chat after a restart, how it introduces itself, and what the designer is told when it stops. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
+| `src/use-cases/built-in-agent.js` | The built-in agent's loop: asks the model, uses the tools it asks for, says its reply, and counts the tokens each answer used. It says so if a restart stopped it. `src/domain/built-in-agent.js` is its limits, what it's told, and what it's told again of the chat after a restart, how it introduces itself, and what the designer is told when it stops. `src/domain/reply.js` splits a long reply into messages, without breaking its Markdown, which it reads with `viewer/message.js` |
+| `src/use-cases/spending.js` | Keeps the count of what the built-in agent uses, and says whether the model may be asked, by the limits on what it costs |
 | `src/adapters/mcp.js` | The MCP server agents change prototypes through, as tools, at `/mcp`: the API's work, through the same use cases. MCP's Streamable HTTP transport, written here, stateless |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, where how rough it looks is chosen, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
@@ -352,9 +353,8 @@ form to invite people, a button to open it on its Build page, at
   holds it to that, down to 320 pixels wide.
 - **The cost estimate is what the built-in agent has cost on it.** David
   asked for it here, not on a prototype's own page, on 23 December 2026.
-  The column is there only for a designer who has that agent, or has a
-  prototype in the list it's been used on. To anyone else, nothing says
-  there's such an agent. See "The built-in agent", below, for its words.
+  On a server with no model for that agent, the column is there only for a
+  designer with a prototype in the list it's been used on before. See "The built-in agent", below, for its words.
 - **Designers aren't shown a prototype's versions**, in the list or on its
   page, as they can't open or restore one there. David decided this on 16
   December 2026. Every version is still kept, and agents still save them:
@@ -419,7 +419,9 @@ way. Never put an address anywhere else in the repo.
 - **An admin sees all prototypes**, at `/account/all-prototypes/`, linked
   from their account: every designer's, newest first, with whose each is,
   and its cost estimate, what the built-in agent has cost on it, deleted
-  ones marked. Above them is the same for this month, by UTC, for everyone.
+  ones marked. Above them is the same for this month, by UTC, for everyone,
+  out of the month's limit, with a warning from 80% of it, `monthWarning` in
+  `src/domain/built-in-agent.js`. Nobody else sees that.
 - **An admin may open any prototype that isn't deleted**, as its designer
   would: its page, which says who made it, the viewer, the prototype it
   loads, and the Build page. They can invite people to it, withdraw its
@@ -472,7 +474,7 @@ token after `#token=`, made by the same use case and `linkFor` as
   `/preview/`, in a new tab, as it's in `/templates.json`.
   Their title replaces the template's, and it's saved as version 1, through
   the same checks as the API's. The page that answers gives, once, a link
-  for their agent, unless they have the built-in agent, below: a new token,
+  for their agent, unless there's a built-in agent, below: a new token,
   labelled with the title, and the prototype's id,
   `/agents.md#token=<token>&prototype=<id>`. The agent works on that
   prototype, as `site/agents.md` and the skills say.
@@ -487,10 +489,9 @@ token after `#token=`, made by the same use case and `linkFor` as
   may open the prototype's page, by `mayOpen`. It says what's happening in a live region,
   so a screen reader hears it, and stops after 10 minutes, saying what to
   do. Without the script, the page's button goes to the Build page.
-- **A designer with the built-in agent goes straight to the Build page,**
+- **With the built-in agent, a designer goes straight to the Build page,**
   with a `303`, and no token is made: one nobody uses is a needless risk.
-  The form says so to them. `hasAgent` decides it, by way of `hasBuiltIn` in
-  `src/main.js`. They can still use an agent of their own, with a link from
+  The form says so. They can still use an agent of their own, with a link from
   `/account/agents`: it names no prototype, so their agent finds it by its
   title, in the list the API and MCP give. "About this page", on the Build
   page, says so.
@@ -605,7 +606,7 @@ lists its addresses.
   forget them and introduce itself again. It's for the prototype's designer
   alone, by `mayTalk`, by `POST` to `/build/<id>/clear`, checked for `Origin`
   and then the session, as their messages are. It changes nothing about what
-  the prototype has cost, the day's limit, or how many messages may be sent a
+  the prototype has cost, the limits on that, or how many messages may be sent a
   minute.
 - **Deleting the prototype deletes its chat,** for good, in the same
   transaction, and answers an agent waiting for a message with a `404`, as
@@ -673,21 +674,18 @@ lists its addresses.
 ## The built-in agent
 
 Claude, built in to the Build page, so a designer needs no agent of their
-own. It's a trial, on the hosted site, for the few designers on a list, as
-David decided on 23 December 2026. It's switched on, by `built_in_agent` in
-`infra/variables.tf`: to switch it on or off, see "Hosting", below. David
-reported that day that it had answered him, through the real Bedrock. No one
-has yet checked in the log that the cache works.
+own. It began on 23 December 2026 as a trial, for the few designers on a list.
+The next day David made it every designer's: "the bedrock chat works much
+better than bring your own agent. lets make it the default". It's switched on
+by `built_in_agent` in `infra/variables.tf`: see "Hosting", below. No one has
+yet checked in the log that the cache works.
 
-- **Only designers on the list have it**, signed in, on their own
-  prototypes: `AGENT_DESIGNERS`, their addresses. `hasAgent`, in
-  `src/domain/built-in-agent.js`, decides it, asked in one place, `agentOn`
-  in `src/main.js`. To anyone else, the Build page is as it is without it,
-  and nothing says there's such an agent. An admin watching a listed
-  designer's page sees Claude work, and can't talk to it. With no list, or
-  one that names no one, nobody has it.
-- **The list is never in this repo**, which is public. It's a parameter made
-  by hand in Parameter Store.
+- **Every designer has it, if the server has a model**, on their own
+  prototypes. That's the one rule: `hasBuiltIn`, in `src/main.js`. An admin
+  watching sees Claude work, and can't talk to it.
+- **Without a model, as on your own machine, the Build page says so**, first
+  in the conversation, with how to connect an agent of their own, until one
+  is. So nobody's left waiting for an answer that isn't coming.
 - **What's said stays in London.** Bedrock's address is London's, and the
   model is asked for by its own name, which Bedrock answers in that Region
   or not at all. An inference profile, such as `eu.anthropic.…` or
@@ -739,14 +737,27 @@ has yet checked in the log that the cache works.
 - **If an agent of the designer's is connected, that one answers**, and Claude
   doesn't. Connected is what the panel calls it: listening, or working in the
   last minute. The panel says who answers, by name.
-- **It spends real money, so it's limited**: one turn at a time on each
-  prototype, 40 requests to the model in a turn, 10 million tokens on each
-  prototype's conversation, and 50 million a day, by UTC, for everyone. The
-  day's is counted in the store, so a restart, as on each deploy, doesn't
-  start it again. The conversation's is in memory, with the model's side of
-  it, so it starts again after a restart, and when the designer clears the
-  chat, which is what Claude says to do when it's reached. Each is
-  checked before a request, so those under way go past it.
+- **It spends real money, so it's limited**, by the constants together in
+  `src/domain/built-in-agent.js`: $5 a day for each designer, on all their
+  prototypes, and $500 a calendar month for everyone, both by UTC, as David
+  decided on 24 December 2026; 40 requests to the model in a turn; and 10
+  million tokens on each prototype's conversation. There's one turn at a time
+  on each prototype.
+- **The two in dollars are worked out from the store**, by `costOf`, as every
+  cost shown is, so they can't disagree. Deleted prototypes count. A restart,
+  or clearing the chat, doesn't start them again. The conversation's is in
+  memory, with the model's side of it, so it does start again, which is what
+  Claude says to do when it's reached.
+- **They're checked before each request**, by `whyNotAsk` in
+  `src/use-cases/spending.js`, so those under way go past them. A designer
+  may have three under way, `MAX_AT_ONCE`, counting ones they've stopped,
+  which are still paid for. Each is usually a few cents. The most one could
+  be is about $3, if it filled the million tokens the model can read.
+- **If a limit can't be checked, Claude isn't asked.** That's when the model
+  has no price in `src/domain/cost.js`, or one used this month hasn't, so
+  keep a model's price when another replaces it; or when the store can't be
+  read, or can't keep a count. An answer that doesn't say what it used isn't
+  used. Each is in the log, and the designer is told.
 - **What it uses is kept, as tokens, never money**, in the store's
   `model_usage` table: for each prototype, day, by UTC, and model, how many
   of each kind, in, written to the cache, read from it, and out. Only
@@ -758,12 +769,12 @@ has yet checked in the log that the cache works.
   One that never comes, as it took too long, or the server stopped first,
   can't be counted, as only the answer says what it used. The log has a line
   for each.
-- **If the store can't keep a count**, the designer still gets the reply, and
-  the log says those tokens are missing from costs and the day's limit, with
-  how many on the next line. The conversation's limit still counts them.
-  Until the server restarts, the prototype's Build page says its total has
-  "some missing", or is "not known" if there's no other. The lists don't.
-- **What it costs is worked out only when it's shown**, by
+- **If the store can't keep a count**, the designer still gets that reply, and
+  nothing more is asked until it can. The count waits in memory, and is kept
+  before the next request. Until then, the prototype's Build page says its
+  total has "some missing", or is "not known" if there's no other. The lists
+  don't. If the server stops first, it's lost: the log has its numbers.
+- **What it costs is worked out only when it's needed**, by
   `src/domain/cost.js`, so correcting a price there corrects what came before
   too. The prices are AWS's own for London, from its public price list,
   whose address is there. It's still an estimate, and always called one: they
@@ -786,8 +797,8 @@ has yet checked in the log that the cache works.
   stream opens and after each answer is counted, one that comes after Stop
   too. Clearing the chat leaves it as it was, as it's the prototype's.
   `costSoFar`, in `src/use-cases/prototypes.js`, decides who's sent it, by
-  the list's rule, but for this prototype alone: if it has the agent, or it's
-  been used on it. To anyone else, no event is sent. It's one line, so the
+  the list's rule, but for this prototype alone: if there's a model, or it's
+  been used on it. Otherwise, no event is sent. It's one line, so the
   conversation doesn't move as it changes, and isn't in a live region, so a
   screen reader can read it, and isn't told each time.
 - **Each answer logs its tokens**, never what was said, whose it was, or
@@ -991,8 +1002,7 @@ says otherwise.
 
 For the built-in agent: `AGENT_MODEL` is the model, by its own name on
 Bedrock, such as `anthropic.claude-sonnet-5-5`. Without it, there's no such
-agent. `AGENT_DESIGNERS` are the addresses of the designers who have it, comma
-separated, none unless it says otherwise. `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`
+agent. `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`
 is set by ECS, for a task with a role. `AGENT_TEST_URL` is only for tests: an
 address on this machine to use in place of AWS's.
 
@@ -1084,12 +1094,16 @@ Terraform for it, and `tests/infra.test.js` checks it agrees with the
   its default in a pull request: see "Admins", above.
 - **The built-in agent is one switch**, `built_in_agent` in
   `infra/variables.tf`. Off, neither the task nor its roles have anything of
-  it. On, the server is given the model's name, and the list of designers, as
-  a secret, from a SecureString in Parameter Store,
-  `/govuk-mobile-prototype-system/agent-designers`. The execution role may
-  read it, and the task's role may use `bedrock:InvokeModel` on the one model,
-  in London. The roles' boundary, in `infra/bootstrap/`, allows the same and no
-  more, and a role may do only what both it and its boundary allow.
+  it. On, the server is given the model's name, and the task's role may use
+  `bedrock:InvokeModel` on the one model, in London. The roles' boundary, in
+  `infra/bootstrap/`, allows no other, and a role may do only what both it and
+  its boundary allow.
+- **The old list of who had the built-in agent is still in Parameter Store**,
+  at `/govuk-mobile-prototype-system/agent-designers`. The server doesn't use
+  it. ECS may still read it, in `infra/ecs.tf`, only so that a deploy which
+  fails can be put back to the task before, which needs it. Take that out in
+  the next change, once this one is live. The boundary allows it too, until
+  `infra/bootstrap/` is next changed.
 - **Tagged as the account's other resources are**: `Product`, `Service`,
   `Component`, `Environment`, `Owner` and `Source`, in each `provider`.
 
@@ -1142,30 +1156,20 @@ it there too, and have an admin apply it before merging.
 5. Set `notify_template_id`'s default, in `infra/variables.tf`, to the
    template's id, in a pull request, and merge it.
 
-**To switch the built-in agent on**, in this order. If it's switched on
-before the second and third are done, the server can't start, and the site
-is down until ECS puts the last one back:
+**To switch the built-in agent on**, in this order:
 
 1. In the AWS console, with Europe (London) selected, open Amazon Bedrock,
    then Settings, and check model invocation logging is off. If it's on, the
    account keeps what designers say.
-2. Have an admin apply `infra/bootstrap/`, as below, so the server's roles
-   may read the list and ask the model.
-3. In Systems Manager, open Parameter Store, and create a parameter named
-   `/govuk-mobile-prototype-system/agent-designers`. Choose SecureString, with
-   the default key, `alias/aws/ssm`. Its value is the designers' addresses,
-   separated by commas. Never put them in the repo.
-4. Set `built_in_agent`'s default to `true`, in `infra/variables.tf`, in a
+2. Have an admin apply `infra/bootstrap/`, as below, so the server's role may
+   ask the model.
+3. Set `built_in_agent`'s default to `true`, in `infra/variables.tf`, in a
    pull request, and merge it.
-5. Sign in as a designer on the list, open a prototype's Build page, and ask
+4. Sign in, open a prototype's Build page, and ask
    for a change. In CloudWatch, the log group
    `/ecs/govuk-mobile-prototype-system` has a line starting `Built-in agent:`
    for each request, or `The built-in agent couldn't ask the model:`, with
    what Bedrock answered.
-
-To change who has it, edit the parameter, then, in ECS, open the service,
-choose Update service, tick Force new deployment, and choose Update. The
-server reads it only when it starts, so this is a short outage, as a deploy is.
 
 **To switch it off**, set `built_in_agent` back to `false`, in a pull request,
 and merge it. To stop it sooner, in IAM, open the role
@@ -1211,8 +1215,8 @@ against the server as `npm run serve` runs it.
 - **What a designer and their agent say is theirs.** It's kept in the store
   until they clear it, but never logged,
   and goes only to the designer's own Build pages, an admin's watching, and
-  the agent with their token, or, for a designer with the built-in agent, to Claude on Amazon
-  Bedrock, in London, with their draft.
+  the agent with their token, or Claude on Amazon Bedrock, in London, with
+  their draft.
 - **Every response carries a strict Content Security Policy**, set in one
   place no handler can bypass. No `unsafe-inline`, no inline script or style.
   The one inline script allowed is GOV.UK Frontend's, by the hash its

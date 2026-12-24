@@ -24,7 +24,7 @@ let token
 before(async () => {
   model = await startModel()
   token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
-  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', ...agentSettings(model, 'ada@dsit.gov.uk'), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
 })
 
 after(async () => {
@@ -61,6 +61,7 @@ const panel = page => page.evaluate(`({
   status: document.querySelector('.viewer-build__status').textContent,
   told: getComputedStyle(document.querySelector('.viewer-build__to-claude')).display !== 'none',
   stop: getComputedStyle(document.querySelector('.viewer-build__stop')).display !== 'none',
+  notSetUp: document.querySelector('.viewer-build__no-claude') !== null,
 })`)
 
 const say = (page, text) => page.evaluate(`(() => {
@@ -78,7 +79,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     try {
       await open(page, 'ada@dsit.gov.uk', id)
       await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is connected'`, 'Claude being there')
-      assert.deepEqual(await panel(page), { label: 'Message Claude', status: 'Claude is connected', told: true, stop: false })
+      assert.deepEqual(await panel(page), { label: 'Message Claude', status: 'Claude is connected', told: true, stop: false, notSetUp: false })
 
       let release
       const answers = [
@@ -109,7 +110,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // Their own agent connects: the panel says it's that one's now.
       const waiting = fetch(`${running.base}/api/prototypes/${id}/messages?wait=1`, { headers: { Authorization: `Bearer ${token}` } })
       await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is connected'`, 'their agent being there')
-      assert.deepEqual(await panel(page), { label: 'Message your agent', status: 'Your agent is connected', told: false, stop: false })
+      assert.deepEqual(await panel(page), { label: 'Message your agent', status: 'Your agent is connected', told: false, stop: false, notSetUp: false })
       await waiting
     } finally {
       await close()

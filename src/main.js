@@ -29,10 +29,8 @@
  *
  * An agent built in to the Build page, Claude on Amazon Bedrock:
  * AGENT_MODEL is the model it uses, such as anthropic.claude-sonnet-5-5.
- * Without one, there's no such agent, and nothing about the Build page
- * changes. AGENT_DESIGNERS are the addresses of the designers who have it,
- * comma separated, and nobody if not set: to anyone else there's no such
- * agent. The server signs in to AWS as its ECS task's role, from
+ * With one, every designer has it on their prototypes. Without one, there's
+ * no such agent, and the Build page says so. The server signs in to AWS as its ECS task's role, from
  * AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, which ECS sets, so it has no key.
  * AGENT_TEST_URL is only for tests: an address on this machine to use in
  * place of both ECS's, for credentials, and Bedrock's.
@@ -66,7 +64,7 @@ import { invite, linkToShare, listInvitations, lookForKey, prototypeForKey, with
 import { nightlyCopy } from './use-cases/nightly-copy.js'
 import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
-import { REFERENCES, hasAgent, systemPrompt } from './domain/built-in-agent.js'
+import { REFERENCES, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
 import { PROTOTYPE_ID, mayTalk } from './domain/prototype.js'
 
@@ -78,11 +76,11 @@ const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || 'dsit.gov.uk').spli
 // prototypes, signed in. None unless ADMINS names some.
 const admins = (process.env.ADMINS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
 const sendLink = linkSender()
-// The designers who have the agent built in to the Build page, by their
-// addresses. None unless AGENT_DESIGNERS names some.
-const agentDesigners = (process.env.AGENT_DESIGNERS ?? '').split(',').map(email => email.trim().toLowerCase()).filter(email => email !== '')
 const agentModel = process.env.AGENT_MODEL
 const askModel = modelAsker(agentModel)
+// Whether there's an agent built in to the Build page: on every designer's
+// prototypes, or, without a model, on none.
+const hasBuiltIn = askModel !== undefined
 
 const storeName = process.env.STORE ?? 'system.db'
 const store = openStore(storePath(storeName))
@@ -106,22 +104,17 @@ const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
 const ports = {
   store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, newToken, newTokenId, hash, now,
-  newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, linkFor: secret => `${origin()}/sign-in/${secret}`,
+  newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, hasBuiltIn, linkFor: secret => `${origin()}/sign-in/${secret}`,
   // The Build pages open on each prototype, in memory: so one server task.
   watching: watching(),
   // When each draft was last edited, to cap how often it may be, in memory.
   edits: edits(),
-  // The prototypes with tokens the store couldn't keep the count of, since
-  // this server started, so their total is said to be missing some, in memory.
-  uncounted: new Set(),
+  // What the built-in agent has used that the store couldn't keep the count
+  // of yet, in memory: nothing more is asked of the model until it can.
+  uncounted: [],
 }
-// Whether a designer has the agent built in to the Build page, and whether
-// there's one on a prototype's page: the one place that's decided.
-const hasBuiltIn = of => askModel !== undefined && hasAgent(of, agentDesigners)
-ports.hasBuiltIn = hasBuiltIn
-const agentOn = id => hasBuiltIn(store.prototype(id))
 // What's said on each, in the store, and what each agent is doing, in memory.
-ports.conversations = conversations({ store, builtIn: agentOn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent), logError: line => console.error(line) })
+ports.conversations = conversations({ store, builtIn: hasBuiltIn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent), logError: line => console.error(line) })
 
 // Whether the designer signed in with a session may open a prototype: it's
 // theirs, or they're an admin. The one place that's decided, for the
@@ -158,6 +151,8 @@ const builtIn = askModel && {
   ...ports,
   askModel,
   model: agentModel,
+  // The requests the model hasn't answered yet, in memory.
+  underWay: new Set(),
   useCases: agentUseCases,
   system: systemPrompt(skillFile('SKILL')),
   references: Object.fromEntries(REFERENCES.map(name => [name, skillFile(`references/${name}`)])),
@@ -166,13 +161,13 @@ const builtIn = askModel && {
 }
 
 // Before any page opens, or anything's asked of it.
-sayInterrupted(agentOn, ports)
+sayInterrupted(ports)
 
-/** The designer says something on the Build page. The built-in agent, if they have it, starts on it, and carries on after this has answered. */
+/** The designer says something on the Build page. The built-in agent, if there is one, starts on it, and carries on after this has answered. */
 function sayFrom(session, id, asked) {
   const designer = designerFor(session)
   const result = say(designer, id, asked, ports)
-  if (result.sent && agentOn(id)) {
+  if (result.sent && builtIn) {
     // Asked again at each step, so signing out stops it.
     const mayGoOn = () => mayTalk(store.prototype(id), designerFor(session))
     answer(designer, id, mayGoOn, builtIn).catch(error => console.error(`The built-in agent couldn't say it had stopped: ${error.name}`))
@@ -236,7 +231,7 @@ const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: sayFrom,
-  stop: builtIn && ((session, id) => agentOn(id) ? stopAnswering(designerFor(session), id, ports) : { notFound: true }),
+  stop: builtIn && ((session, id) => stopAnswering(designerFor(session), id, ports)),
   clear: (session, id) => clearChat(designerFor(session), id, ports),
   linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
   chooseLook: (session, id, asked) => chooseLook(designerFor(session), id, asked, ports),

@@ -75,10 +75,10 @@ test('an agent is working from when it does something, or reads a message, until
 
 test('the built-in agent works for as long as its turn takes, one at a time, and can be stopped', async () => {
   const told = []
-  const held = conversations({ store: fakeStore(), builtIn: id => id !== 'p3', workingFor: 50, onChange: (id, agent) => told.push([agent.working, agent.answers]) })
+  const held = conversations({ store: fakeStore(), builtIn: true, workingFor: 50, onChange: (id, agent) => told.push([agent.working, agent.answers]) })
   assert.deepEqual(held.agent('p1'), { listening: false, working: false, delivered: 0, answers: 'built-in' })
-  // Only on a prototype whose designer has it.
-  assert.deepEqual(held.agent('p3'), { listening: false, working: false, delivered: 0 })
+  // Only if there is one.
+  assert.deepEqual(conversations({ store: fakeStore() }).agent('p1'), { listening: false, working: false, delivered: 0 })
   const turn = held.begin('p1')
   assert.equal(held.begin('p1'), undefined)
   // What it does, and says, as any agent, doesn't end its turn, and nor does time.
@@ -109,7 +109,7 @@ test('the built-in agent works for as long as its turn takes, one at a time, and
 
 test('a conversation that\'s cleared stops the built-in agent, whose next turn starts afresh, and isn\'t ended by the last', async () => {
   const store = fakeStore()
-  const held = conversations({ store, builtIn: () => true })
+  const held = conversations({ store, builtIn: true })
   const { id } = held.add('p1', { from: 'designer', text: 'Make it blue', at })
   const first = held.begin('p1')
   first.history.tokens = 7
@@ -130,7 +130,7 @@ test('a conversation that\'s cleared stops the built-in agent, whose next turn s
 })
 
 test('an agent of the designer\'s own is who answers, while it\'s listening or working', async () => {
-  const held = conversations({ store: fakeStore(), builtIn: () => true, workingFor: 50 })
+  const held = conversations({ store: fakeStore(), builtIn: true, workingFor: 50 })
   held.worked('p1')
   assert.equal(held.outside('p1'), true)
   assert.equal(held.agent('p1').answers, 'outside')

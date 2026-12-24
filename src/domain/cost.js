@@ -20,7 +20,14 @@
  * any discount, and not every token paid for can be counted (AGENTS.md).
  */
 export const PRICES = {
+  // Keep a model's price when another replaces it: what it was used for still
+  // counts towards the month's limit (built-in-agent.js).
   'anthropic.claude-sonnet-5-5': { input: 2.2, cacheWrite: 2.75, cacheRead: 0.11, output: 11 },
+}
+
+/** Whether a model has a price here, so what it uses can be counted towards the limits. */
+export function hasPrice(model) {
+  return Object.hasOwn(PRICES, model)
 }
 
 /**
@@ -33,7 +40,7 @@ export function costOf(used) {
   const cost = { dollars: 0, priced: 0, unpriced: 0 }
   for (const { model, input, cacheWrite, cacheRead, output } of used) {
     const tokens = input + cacheWrite + cacheRead + output
-    if (!Object.hasOwn(PRICES, model)) {
+    if (!hasPrice(model)) {
       cost.unpriced += tokens
       continue
     }
@@ -64,7 +71,7 @@ export function costWords({ dollars, priced, unpriced }) {
 /**
  * The line on a prototype's Build page that says what it's cost so far.
  * `missing` is whether the store couldn't keep the count of some of its
- * tokens, so its total isn't given as if it were right.
+ * tokens yet, so its total isn't given as if it were right.
  */
 export function costLine(cost, missing) {
   const none = cost.priced + cost.unpriced === 0

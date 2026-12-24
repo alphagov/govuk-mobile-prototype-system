@@ -1,6 +1,6 @@
-// When the agent built in to the Build page is there, and when it isn't:
-// only with a model to ask, and only for the designers on its list. And that
-// the server stops cleanly while it's working.
+// When the agent built in to the Build page is there, for every designer,
+// and when it isn't: only without a model to ask. And that the server stops
+// cleanly while it's working.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { MODEL, SECRET, TOKEN, agentSettings, startModel } from './helpers/model.js'
@@ -21,11 +21,25 @@ after(() => {
 
 const post = (running, path, cookie, body) => fetch(`${running.base}${path}`, { method: 'POST', headers: { Origin: running.base, Cookie: cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
 
-test('without a model, there\'s no such agent: nothing answers, and there\'s nothing to stop', async () => {
-  const running = await startServer({ STORE: store, ...agentSettings(model, email), AGENT_MODEL: '', ...NO_NOTIFY })
+/** What a Build page that opens is sent at once: each event, and what's in it. */
+async function opened(running, id, cookie) {
+  const response = await fetch(`${running.base}/build/${id}/events`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(500) })
+  let text = ''
+  try {
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) text += chunk
+  } catch { /* That was all of it. */ }
+  return [...text.matchAll(/^event: (\w+)\ndata: (.*)$/gm)].map(([, event, data]) => [event, JSON.parse(data)])
+}
+
+test('without a model, there\'s no such agent: nothing answers, nothing says there\'s one, and there\'s nothing to stop', async () => {
+  const running = await startServer({ STORE: store, ...agentSettings(model), AGENT_MODEL: '', ...NO_NOTIFY })
   try {
     const cookie = await signIn(running, email)
     const id = startPrototype(store, email, PROTOTYPE)
+    // Neither its introduction nor its cost, nor who would answer.
+    const events = await opened(running, id, cookie)
+    assert.deepEqual(events.map(([event]) => event), ['talk', 'version', 'draft', 'look', 'agent'])
+    assert.deepEqual(events.at(-1)[1], { listening: false, working: false, delivered: 0 })
     assert.equal((await post(running, `/build/${id}/messages`, cookie, { text: 'Hello?' })).status, 201)
     // Answered as an address there isn't.
     assert.equal((await post(running, `/build/${id}/stop`, cookie)).status, (await post(running, `/build/${id}/nothing`, cookie)).status)
@@ -48,7 +62,7 @@ async function refuses(settings, why) {
 }
 
 test('with settings that can\'t be right, the server won\'t start, and says why', async () => {
-  const right = agentSettings(model, email)
+  const right = agentSettings(model)
   await Promise.all([
     // An inference profile, which could send what designers say outside London.
     refuses({ ...right, AGENT_MODEL: 'eu.anthropic.claude-sonnet-5-5' }, /AGENT_MODEL must be one of Claude's own names/),
@@ -71,33 +85,29 @@ test('what\'s set here for AWS, or the agent, never reaches a server a test star
   }
 })
 
-test('with a model but nobody on the list, or no list, nobody has it, and the server starts, over HTTPS too', async () => {
-  for (const designers of ['', ' , ', 'nobody']) {
-    const running = await startServer({ STORE: store, ...agentSettings(model, designers), ...NO_NOTIFY })
-    try {
-      const cookie = await signIn(running, email)
-      const id = startPrototype(store, email, PROTOTYPE)
-      assert.equal((await post(running, `/build/${id}/messages`, cookie, { text: 'Hello?' })).status, 201)
-      await new Promise(resolve => setTimeout(resolve, 200))
-      assert.equal(model.requests.length, 0)
-    } finally {
-      running.stop()
-      await running.exited
-    }
+test('with a model, a designer has it, over HTTPS too, and a list of designers left over from before is ignored', async () => {
+  const running = await startServer({ STORE: store, ...agentSettings(model), AGENT_DESIGNERS: 'bob@dsit.gov.uk', ...NO_NOTIFY })
+  try {
+    const cookie = await signIn(running, email)
+    const id = startPrototype(store, email, PROTOTYPE)
+    assert.deepEqual((await opened(running, id, cookie)).find(([event]) => event === 'agent')[1], { listening: false, working: false, delivered: 0, answers: 'built-in' })
+  } finally {
+    running.stop()
+    await running.exited
   }
-  const hosted = await startServer({ STORE: store, ORIGIN: 'https://prototypes.example', ...agentSettings(model, email), ...NO_NOTIFY })
+  const hosted = await startServer({ STORE: store, ORIGIN: 'https://prototypes.example', ...agentSettings(model), ...NO_NOTIFY })
   hosted.stop()
   await hosted.exited
 })
 
 test('the server stops at once, cleanly, while it\'s working', async () => {
-  const running = await startServer({ STORE: store, ...agentSettings(model, email), ...NO_NOTIFY })
+  const running = await startServer({ STORE: store, ...agentSettings(model), ...NO_NOTIFY })
   try {
     const cookie = await signIn(running, email)
     const id = startPrototype(store, email, PROTOTYPE)
     const asked = new Promise(resolve => { model.answer = () => { resolve(); return new Promise(() => {}) } })
     await post(running, `/build/${id}/messages`, cookie, { text: 'Hello?' })
-    await asked
+    await Promise.race([asked, new Promise((resolve, reject) => setTimeout(reject, 5000, new Error('the model was never asked')).unref())])
   } catch (error) {
     running.stop()
     throw error
