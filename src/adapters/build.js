@@ -46,7 +46,9 @@
  * - `talk`, `{ talk, claude }`: first, whether they may talk to Claude, as an
  *   admin watching may not, and whether Claude is here, which it isn't on a
  *   server with no model
- * - `images`, `{ add: true }`: next, if they may add images to what they say
+ * - `images`, `{ add }`: next, whether they may add images to what they say,
+ *   and again as an admin turns them off, or on, for everyone. An admin
+ *   watching isn't sent it, nor is anyone where there's nowhere to keep one
  * - `version`, `{ version, savedAt }`: the latest version, as soon as the
  *   stream opens, and each new one as it's saved, which starts the draft
  *   again from it
@@ -212,7 +214,7 @@ export function build({ owns, watch, say, allowUpload, showImage, linkToShare, c
           return () => {}
         }
         message('talk', { talk: watched.talk, claude: watched.claude })
-        if (watched.images) message('images', { add: true })
+        if (watched.images) message('images', watched.images)
         message('version', watched.latest)
         message('draft', watched.draft)
         message('look', { look: watched.look })

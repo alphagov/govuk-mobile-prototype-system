@@ -4,8 +4,8 @@
  * with their keys,
  * the hashes of sign-in links and sessions, how many tokens the built-in
  * agent has used on each prototype, what's been said on its Build page, each
- * person's role and budget, the month's limit, and the record of changes to
- * those, in one SQLite file, with node:sqlite.
+ * person's role and budget, the month's limit, whether images in the chat are
+ * on, and the record of changes to those, in one SQLite file, with node:sqlite.
  *
  * node:sqlite obeys Node's permission model since Node 26.15.1, which lets it
  * reach only `data/`. It's kept to its one file there too. The path comes
@@ -189,6 +189,13 @@ export const MIGRATIONS = [
   // nothing if it has none. The images themselves are never here: they're in
   // a bucket, for a day (src/adapters/image-bucket.js).
   'ALTER TABLE messages ADD COLUMN images TEXT;',
+  // Whether images in the chat are on, for everyone, in one row, as an admin
+  // has turned them. They were on before they could be turned off.
+  `CREATE TABLE chat_images (
+    only_row INTEGER PRIMARY KEY CHECK (only_row = 1),
+    setting TEXT NOT NULL
+  );
+  INSERT INTO chat_images (only_row, setting) VALUES (1, 'on');`,
 ]
 
 /**
@@ -235,6 +242,8 @@ export function openStore(path) {
     endSessionsOf: db.prepare('UPDATE sessions SET ended_at = ? WHERE designer = ? AND ended_at IS NULL'),
     monthLimit: db.prepare('SELECT dollars FROM month_limit'),
     setMonthLimit: db.prepare('INSERT INTO month_limit (only_row, dollars) VALUES (1, ?) ON CONFLICT (only_row) DO UPDATE SET dollars = excluded.dollars'),
+    chatImages: db.prepare('SELECT setting FROM chat_images'),
+    setChatImages: db.prepare('INSERT INTO chat_images (only_row, setting) VALUES (1, ?) ON CONFLICT (only_row) DO UPDATE SET setting = excluded.setting'),
     addChange: db.prepare('INSERT INTO changes (changed_at, changed_by, person, what, was, became) VALUES (?, ?, ?, ?, ?, ?)'),
     changesBefore: db.prepare(`
       SELECT changes.id, changed_at AS at, by.email AS "by", person.email AS person, what, was, became
@@ -380,7 +389,16 @@ export function openStore(path) {
         statements.addChange.run(at, by, null, 'monthLimit', was, became)
       })
     },
-    /** The latest `count` changes before the one with the id `before`, newest first: each `{ id, at, by, person, what, was, became }`, `by` and `person` addresses, and `person` null for the month's limit. */
+    /** Whether images in the chat are on, for everyone, for `chatImagesFrom` to read, or undefined. */
+    chatImages: () => statements.chatImages.get()?.setting,
+    /** Changes that, and records it, at once. */
+    changeChatImages: ({ was, became, by, at }) => {
+      together(() => {
+        statements.setChatImages.run(became)
+        statements.addChange.run(at, by, null, 'chatImages', was, became)
+      })
+    },
+    /** The latest `count` changes before the one with the id `before`, newest first: each `{ id, at, by, person, what, was, became }`, `by` and `person` addresses, and `person` null for what's for everyone: the month's limit, and images in the chat. */
     changesBefore: (before, count) => statements.changesBefore.all(before, count).map(row),
     addPrototype: ({ id, designer, createdAt }) => { statements.addPrototype.run(id, designer, createdAt) },
     /** A prototype, deleted or not, with its designer's id, and its look, null for the app's own. */

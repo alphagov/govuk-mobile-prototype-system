@@ -24,7 +24,7 @@ import { personFrom } from '../domain/people.js'
 import { mayTalk } from '../domain/prototype.js'
 import { readShow } from '../domain/show.js'
 import { draftOnShow, draftState } from './drafts.js'
-import { checkSent, deleteImages, imagesOf } from './images.js'
+import { checkSent, deleteImages, imagesOf, whyNoImages } from './images.js'
 import { costSoFar, mayOpenPrototype } from './prototypes.js'
 
 /**
@@ -37,8 +37,9 @@ import { costSoFar, mayOpenPrototype } from './prototypes.js'
  * version and passes the checks, how rough it looks, the last message
  * cleared, by its id, or 0, what's been said since, what Claude is doing now,
  * `{ working, delivered }`, whether they may talk to it: an admin only
- * watches; whether it's here; whether they may add images to what they say;
- * and what it says first, to who may talk to it,
+ * watches; whether it's here; whether they may add images to what they say,
+ * `{ add }`, which the watcher's told again as an admin turns them off or on,
+ * or undefined if they never may; and what it says first, to who may talk to it,
  * if it's here and nothing's been said, which it says again when the chat's
  * cleared: its introduction, or that it's off for them. And `cost`, what Claude has cost on it so far, if they're to be
  * told: the watcher is told of each change to that, too. Or `{ notFound }`.
@@ -55,7 +56,14 @@ export function watch(designer, id, watcher, ports) {
     if (!talk || !hasBuiltIn) return undefined
     return personFrom(store.person(designer.id), rootAdmin)?.claude === 'on' ? INTRODUCTION : WHY.claudeOff
   }
+  // An admin never may, nor anyone where there's no bucket.
+  const mayAdd = () => talk && hasBuiltIn && images !== undefined ? { add: whyNoImages(ports) === undefined } : undefined
   const tell = (event, data) => {
+    if (event === 'images') {
+      const may = mayAdd()
+      if (may) watcher.tell(event, may)
+      return
+    }
     watcher.tell(event, data)
     const text = event === 'cleared' ? introduction() : undefined
     if (text !== undefined) watcher.tell('introduction', { text })
@@ -70,7 +78,7 @@ export function watch(designer, id, watcher, ports) {
     agent: conversations.agent(id),
     talk,
     claude: hasBuiltIn,
-    images: talk && hasBuiltIn && images !== undefined,
+    images: mayAdd(),
     introduction: messages.length === 0 ? introduction() : undefined,
     stop: watching.add(id, { designer: designer.id, tell, end: watcher.end }),
   }

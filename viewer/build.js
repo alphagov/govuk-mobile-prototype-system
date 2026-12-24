@@ -464,11 +464,19 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       back.href = talk ? '/account/prototypes/' : '/admin/prototypes/'
     },
 
-    /** They may add images to what they say, as there's somewhere to keep them. */
-    images({ add: may }) {
+    /**
+     * Whether they may add images to what they say, as there's somewhere to
+     * keep them, and an admin hasn't turned them off, which can be at any time.
+     */
+    async images({ add: may }) {
+      // Where the keyboard is mustn't go with it.
+      if (!may && images.element.contains(document.activeElement)) box.focus()
       images.element.hidden = !may
       aboutImages.hidden = !may
-      sureImages.hidden = !may
+      // There may be some in the chat, even once they're off.
+      sureImages.hidden = false
+      const dropped = may ? undefined : await images.drop()
+      if (dropped !== undefined) wrong(dropped)
     },
 
     /**

@@ -78,7 +78,7 @@ import { answer, sayInterrupted, stopAnswering } from './use-cases/built-in-agen
 import { changeMonthLimit, costsIn, findMonthLimit } from './use-cases/costs.js'
 import { changePerson, findPerson, listChanges, listPeople } from './use-cases/people.js'
 import { chooseLook, clearChat, say, watch } from './use-cases/build.js'
-import { allowUpload, showImage } from './use-cases/images.js'
+import { allowUpload, changeChatImages, findChatImages, showImage } from './use-cases/images.js'
 import { invite, linkToShare, listInvitations, lookForKey, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
 import { allPrototypes, deletePrototype, deletedTitle, findPrototype, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
@@ -217,6 +217,8 @@ const handleAdmin = adminPages({
   shell: adminShell,
   origin: () => origin(),
   designerForSession: designerFor,
+  findChatImages: person => findChatImages(person, ports),
+  changeChatImages: (person, given) => changeChatImages(person, given, ports),
   peoplePages: peoplePages({
     shell: adminShell,
     listPeople: designer => listPeople(designer, ports),

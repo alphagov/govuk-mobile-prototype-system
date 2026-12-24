@@ -17,7 +17,7 @@
 export const ROLES = {
   designer: { title: 'Designer', can: 'can work on their own prototypes' },
   manager: { title: 'Manager', can: 'can see costs and people, but cannot change anything' },
-  admin: { title: 'Admin', can: 'can open and manage everyone\'s prototypes, and change people\'s roles and budgets' },
+  admin: { title: 'Admin', can: 'can open and manage everyone\'s prototypes, change people\'s roles and budgets, and turn images in the chat on or off' },
   root: { title: 'Root admin', can: 'can do everything an admin can, and change the monthly limit' },
 }
 
@@ -54,6 +54,11 @@ export function monthLimitFrom(kept) {
   return isAmount(kept) ? kept : undefined
 }
 
+/** Whether images in the chat are `on` or `off`, for everyone, from what the store keeps. Anything but `on`, as if it can't be read, is `off`. */
+export function chatImagesFrom(kept) {
+  return onOrOff(kept)
+}
+
 const hasRole = (person, ...roles) => roles.includes(person?.role)
 
 /** Whether someone may see what Claude costs, everyone and their budgets, the titles of everyone's prototypes, and the record of changes. */
@@ -88,6 +93,11 @@ export function mayChangeMonthLimit(person) {
   return hasRole(person, 'root')
 }
 
+/** Whether someone may turn images in the chat on and off, for everyone. Whoever `maySeePeople` says sees which they are. */
+export function mayChangeChatImages(person) {
+  return hasRole(person, 'admin', 'root')
+}
+
 /**
  * Reads what a form asks to change, `what`, to: text. Returns `{ value }`, or
  * `{ error }`, a sentence to show them.
@@ -98,6 +108,7 @@ export function readChange(what, given) {
   if (what === 'budget') return readDollars(text, 'Daily budget', MAX_BUDGET)
   if (what === 'monthLimit') return readDollars(text, 'Monthly limit', MAX_MONTH_LIMIT)
   if (['on', 'off'].includes(text)) return { value: text }
+  if (what === 'chatImages') return { error: 'Select whether images can be added to the chat' }
   return { error: what === 'claude' ? 'Select whether they can use Bedrock' : 'Select whether they can sign in' }
 }
 

@@ -225,6 +225,9 @@ export function warning(text) {
     </div>`
 }
 
+/** GOV.UK's tag, in red, for something turned off. */
+export const IS_OFF = html`<strong class="govuk-tag govuk-tag--red">Off</strong>`
+
 /** What fits the Admin section's pages to a phone. */
 export const MANAGING_STYLES = html`<link rel="stylesheet" href="/assets/managing.css">`
 

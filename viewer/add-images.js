@@ -59,8 +59,10 @@ async function redrawn(document, file) {
  * The control, for the prototype `id`: `element`, hidden until the server
  * says images can be added; `upload()`, which sends each image chosen, and
  * resolves to their ids, or to undefined, having said what's wrong;
- * `again()`, which has them all uploaded again the next time; and `clear()`,
- * which takes them all out, once they've been sent. `make` makes an element,
+ * `again()`, which has them all uploaded again the next time; `clear()`,
+ * which takes them all out, once they've been sent; and `drop()`, which does
+ * too, as an admin has turned images off, and resolves to words saying so, or
+ * to undefined if there were none. `make` makes an element,
  * as build.js does.
  */
 export function createImages(document, { id, make }) {
@@ -168,7 +170,8 @@ export function createImages(document, { id, make }) {
         for (const image of sending) image.uploaded ??= await send(image.blob)
         return sending.map(({ uploaded }) => uploaded)
       } catch (error) {
-        wrong(error instanceof Wrong ? error.message : 'Your images could not be sent. Check your connection, then try again.')
+        // Hidden, they've been turned off as these were sent, which drop() says.
+        if (!element.hidden) wrong(error instanceof Wrong ? error.message : 'Your images could not be sent. Check your connection, then try again.')
         return undefined
       }
     },
@@ -176,6 +179,14 @@ export function createImages(document, { id, make }) {
       for (const image of chosen) image.uploaded = undefined
     },
     clear: () => change([]),
+    async drop() {
+      await adding
+      const any = chosen.length > 0
+      change([])
+      wrong(undefined)
+      status.textContent = ''
+      return any ? 'Images have been turned off for everyone on this site. The ones you chose have been taken out, so you can send your message without them.' : undefined
+    },
   }
 }
 

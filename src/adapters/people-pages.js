@@ -19,14 +19,12 @@
  */
 import { costWords } from '../domain/cost.js'
 import { MAX_BUDGET, ROLES, ROLES_TO_GIVE, dollars } from '../domain/people.js'
-import { ADMIN, MANAGING_STYLES, breadcrumbs, column, dollarsInput, html, oneQuestion, pagesIn, radios, readForm, scrolls, successBanner, time } from './pages.js'
+import { ADMIN, IS_OFF, MANAGING_STYLES, breadcrumbs, column, dollarsInput, html, oneQuestion, pagesIn, radios, readForm, scrolls, successBanner, time } from './pages.js'
 
 const PEOPLE = ['People', '/admin/people/']
 
 /** What can be changed, by the end of its address. */
 const WHAT = { role: 'role', budget: 'budget', claude: 'claude', 'sign-in': 'signIn' }
-
-const isOff = html`<strong class="govuk-tag govuk-tag--red">Off</strong>`
 
 /** A value from the record, in words. */
 const inWords = (what, value) => {
@@ -36,7 +34,7 @@ const inWords = (what, value) => {
 }
 
 /** What a change was to, in words. */
-const CHANGED = { role: 'role', budget: 'daily budget', claude: 'Bedrock', signIn: 'signing in', monthLimit: 'monthly limit' }
+const CHANGED = { role: 'role', budget: 'daily budget', claude: 'Bedrock', signIn: 'signing in', monthLimit: 'monthly limit', chatImages: 'images in the chat' }
 
 /**
  * The handler, for a request and `who()`, which finds the person signed in
@@ -104,8 +102,8 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
           row('Daily budget', dollars(budget), 'budget'),
           row('Cost today', costWords(today)),
           row('Cost this month', costWords(month)),
-          row('Bedrock', claude === 'on' ? 'On' : isOff, 'claude'),
-          row('Signing in', signIn === 'on' ? 'On' : isOff, 'sign-in'),
+          row('Bedrock', claude === 'on' ? 'On' : IS_OFF, 'claude'),
+          row('Signing in', signIn === 'on' ? 'On' : IS_OFF, 'sign-in'),
         ]}
         </dl>
         ${role === 'root' ? html`<p class="govuk-body">The root admin is chosen by whoever hosts this site. Only their daily budget can be changed here.</p>` : ''}
@@ -160,7 +158,7 @@ export function peoplePages({ shell, listPeople, findPerson, changePerson, listC
       ${breadcrumbs(ADMIN, PEOPLE)}
       ${column(html`
         <h1 class="govuk-heading-l">Who changed what</h1>
-        <p class="govuk-body">Every change to someone's role, budget or access, and to the monthly limit. Nothing here can be changed or deleted.</p>
+        <p class="govuk-body">Every change to someone's role, budget or access, to the monthly limit, and to images in the chat. Nothing here can be changed or deleted.</p>
         ${found.length === 0 ? html`<p class="govuk-body">Nothing has been changed yet.</p>` : ''}`)}
       ${found.length === 0 ? '' : scrolls('Changes', html`
       <table class="govuk-table govuk-table--small-text-until-tablet app-managing">

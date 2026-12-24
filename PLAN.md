@@ -242,7 +242,8 @@ Each step is one pull request, reviewed before the next.
       Claude, on the Build page. Decided by David, 24 December 2026.
 - [x] **Can Claude be sent an image?** Yes. A designer can add up to 3 to a
       message, such as a screenshot or a sketch. Each is kept for a day.
-      Decided by David, 24 December 2026.
+      Decided by David, 24 December 2026. An admin can turn this off, and on
+      again, for everyone.
 - [ ] **Can Claude be sent a Figma design?** Not yet. A designer adds a
       screenshot of it, or describes it.
 - [ ] **Where is it hosted, and at what address?** It now needs a server, so
