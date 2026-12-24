@@ -254,6 +254,21 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `[...document.querySelectorAll('.viewer-build__message--designer img')].filter(image => image.naturalWidth > 0).length === 3`, 'the images')
       await page.settle()
       assert.equal(await page.evaluate(`(({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight < 2)(document.querySelector('.viewer-build__messages'))`), true, 'the end of the conversation is out of sight')
+      // And if an image grows before the page hears it's been scrolled there, unless they've scrolled up themselves.
+      const grown = (to, height) => page.evaluate(`(async () => {
+        const log = document.querySelector('.viewer-build__messages')
+        const image = log.querySelector('.viewer-build__message--designer img')
+        const frames = async () => { for (let count = 0; count < 3; count++) await new Promise(requestAnimationFrame) }
+        image.style.height = '${height / 2}px'
+        log.scrollTop = ${to}
+        image.style.height = '${height}px'
+        await frames()
+        image.dispatchEvent(new Event('load'))
+        await frames()
+        return log.scrollHeight - log.scrollTop - log.clientHeight < 2
+      })()`)
+      assert.equal(await grown('log.scrollHeight', 900), true, 'the end is out of sight once an image has grown')
+      assert.equal(await grown('10', 1200), false, 'it was scrolled to the end from where they were reading')
     } finally {
       await close()
     }

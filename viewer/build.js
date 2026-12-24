@@ -270,12 +270,20 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (working.isConnected) log.insertBefore(item, working)
     else log.append(item)
     log.scrollTop = log.scrollHeight
+    atEnd = true
   }
 
   // Whether the conversation's end is in sight, so it can be kept there as the box grows.
+  // Only scrolling up leaves it: an image can grow before the page hears it's
+  // been scrolled there, which puts the end further away, but moves nothing.
   let atEnd = true
-  const see = () => { atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 2 }
-  log.addEventListener('scroll', see)
+  let top = 0
+  const seesEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 2
+  log.addEventListener('scroll', () => {
+    if (seesEnd()) atEnd = true
+    else if (log.scrollTop < top) atEnd = false
+    top = log.scrollTop
+  })
   // An image in it can take more room once it's loaded.
   log.addEventListener('load', () => {
     if (atEnd) log.scrollTop = log.scrollHeight
@@ -594,7 +602,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       // From its start, if it's longer than there's room for.
       if (alone) {
         log.scrollTop = 0
-        see()
+        atEnd = seesEnd()
       }
     },
 
