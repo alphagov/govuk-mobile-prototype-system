@@ -37,8 +37,24 @@ const edited = edits()
  * Calls `run(designer, ports)` with the designer with the address `email`,
  * added if they're new, and the ports use cases need, on the store `store`,
  * which a server may be running on. Returns what it does.
+ *
+ * SQLite lets one program write at a time, and gives up at once if another
+ * is. The server can be, for a moment after a page has heard Claude's reply.
+ * So this tries again, for up to a second. `run` must write only once, as a
+ * use case does.
  */
 export function onStore(store, email, run) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return onceOnStore(store, email, run)
+    } catch (error) {
+      if (error.errstr !== 'database is locked' || tries === 50) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
+}
+
+function onceOnStore(store, email, run) {
   const opened = openStore(storePath(store))
   try {
     const designer = opened.designerByEmail(email) ?? opened.addDesigner({ email, createdAt: now() })
