@@ -1,7 +1,5 @@
 # Screens and components
 
-The guide's [Screens](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/screens/) page is the full story. This is what to reach for.
-
 ## A prototype
 
 The smallest there can be: its `version`, always `"0"`; an `id` and a `title`; the screen it starts on; and its screens, by name.
@@ -44,7 +42,7 @@ A screen has its `components`, top to bottom, and may have:
 
 - `attributes`: `{ "background": "modal" }` for a white screen, as the app's questions and sheets are. `green` and `chat` are the others. Without it, the screen is the app's pale blue.
 - `"status-bar": "light"`: a white status bar, for a screen that's dark at its top, such as Home.
-- `next`, where submitting it leads ([moving.md](moving.md)); `after` and `scroll`, for a screen that goes on by itself, as Chat's replies arrive (the guide's [Timing](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/timing/)).
+- `next`, where submitting it leads ([moving.md](moving.md)); `after` and `scroll`, for a screen that goes on by itself, as Chat's replies arrive: the app template's Chat screens show how.
 - `note`: a note about the whole screen, for the people looking at the prototype.
 
 A `nav-bar` goes first and sticks to the top. A `tab-bar` goes last and floats at the bottom. Anything with `"slot": "footer"`, such as a `button-stack`, is pinned below the content.
@@ -69,11 +67,11 @@ The rest make the prototype work, and are written beside `attributes`, never ins
 
 ### Finding what a component takes
 
-The components schema is the only list of what's allowed, and it's made from the app's component library, so don't work from memory. It's a big file: fetch it to a file once, then read only the entries you need, by type, under `$defs`. Each has the component's `description`, its `attributes` with their allowed values, and whether it takes `text`, `children`, an `action` or a `name`. `$defs.component` lists every type that can go straight on a screen. A part, such as a `grouped-list-row`, goes only inside its component: `$defs.inside-grouped-list` lists what a grouped list may hold.
+You can't read the full list of what each component takes. The checker has it, and it's strict. So:
 
-The library's own definition of a component says what the schema can't: what it's for, its rules, and when to use something else. It's at `<site>/node_modules/govuk-mobile-prototype-components/src/components/<type>/<type>.json`, under `purpose`, `rules` and `avoid`, and on a page at <https://alphagov.github.io/govuk-mobile-prototype-components/components/>. Read it for any component you haven't used before. Its examples are HTML: `<govuk-app-button variant="destructive">Sign out</govuk-app-button>` is written `{ "type": "button", "attributes": { "variant": "destructive" }, "text": "Sign out" }`.
-
-Don't read every one. The few a journey needs, and how the template uses them, is enough.
+- Copy how the draft writes a component, or the examples here, before trying one you haven't seen.
+- For anything else, write what's likely, and read the errors: they name what can't be there, what's missing, and, for an attribute with set values, every one it may have.
+- A part goes only inside its component: a `grouped-list-row` in a `grouped-list`, a `button` in a `button-stack` or on its own.
 
 ## Which screen is it?
 
@@ -107,7 +105,7 @@ A list screen, pushed from another:
 }
 ```
 
-A grouped list's rows each have a `type`, which says what's on its right: `navigation` (the default, a chevron, to another screen), `link` (an arrow out, to a web page), `information` (a value in grey, that can't be pressed), `detail` (a value in the link colour, changed on another screen), `toggle` (a switch), `selectable` (one of several to choose) and a few more the schema lists.
+A grouped list's rows each have a `type`, which says what's on its right: `navigation` (the default, a chevron, to another screen), `link` (an arrow out, to a web page), `information` (a value in grey, that can't be pressed), `detail` (a value in the link colour, changed on another screen), `toggle` (a switch), `selectable` (one of several to choose) and a few more.
 
 ## The tab bar
 
@@ -124,11 +122,11 @@ The tab bar moves between the app's sections, and is the app's own: Home, Chat a
 }
 ```
 
-Each `tab` names the screen its tab starts on, so the prototype needs a screen of each name. A journey about one section still keeps all three, so the app looks whole: start from the app template, or the empty screen template, which have them.
+Each `tab` names the screen its tab starts on, so the prototype needs a screen of each name. A journey about one section still keeps all three, so the app looks whole: both templates have them.
 
 ## Look-alikes
 
-The pairs most often mixed up. The library's definitions say the same, at more length.
+The pairs most often mixed up.
 
 - **A button, or a row?** A row on a card opens another screen, a web page, or adds to a list. A `button` moves a journey on, and lives in a `button-stack` in the screen's footer, the main action first, and no more than two. A `compact` button is a lighter action inside the content.
 - **The button stack, or the navigation bar?** Continue, Confirm, Sign out: the button stack. Close, Done, Edit, for the whole screen: a `nav-bar-item` in the navigation bar.
@@ -156,7 +154,7 @@ A row or card with an `href` is drawn as a link, but no link in a prototype goes
 
 ## Icons
 
-Icons are Material Symbols, by name, such as `check`, `directions_car`, `calendar_month` or `notifications`. The app draws SF Symbols, which can only be used on Apple's platforms, so pick the Material Symbol closest to the one in the design. <https://fonts.google.com/icons> lists them.
+Icons are Material Symbols, by name, such as `check`, `directions_car`, `calendar_month` or `notifications`. The app draws SF Symbols, which can only be used on Apple's platforms, so pick the Material Symbol closest to what's wanted.
 
 ## When nothing fits
 

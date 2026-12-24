@@ -1,20 +1,19 @@
-// The skills a designer's agent builds prototypes with, in skills/, in the
-// Agent Skills format: a directory each, with a SKILL.md, and references it
-// reads when it needs them, served as written at /skills/. An agent writes
-// what a skill shows it, so every example in one must pass the checks a
+// Claude's guidance for building prototypes, in src/guidance/: what it's told
+// first, building.md, and references it reads when it needs them. It writes
+// what the guidance shows it, so every example must pass the checks a
 // prototype has to, with the schema's checker as pinned: moving the pin to a
-// release that changes the language fails here until the skill follows.
-import { test, before, after } from 'node:test'
+// release that changes the language fails here until the guidance follows.
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
-
 import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from 'govuk-mobile-prototype-schema/src/domain/check.js'
 import { createValidator } from 'govuk-mobile-prototype-schema/src/domain/validate.js'
 import { examples, parse, parts } from './helpers/examples.js'
-import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
+import { REFERENCES } from '../src/domain/built-in-agent.js'
+import { ROOT } from './helpers/run.js'
 
-// Paths here are from the repository's root, as the skills' own are.
+// Paths here are from the repository's root.
 process.chdir(ROOT)
 const SCHEMA = 'node_modules/govuk-mobile-prototype-schema/'
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -23,33 +22,12 @@ const { validate, validateTable } = createChecker(schemas)
 const validatePart = createValidator(schemas)
 const bank = Object.fromEntries(TABLES.map(name => [name, read(`${SCHEMA}bank/${name}.json`)]))
 
-const skills = readdirSync('skills')
-const markdown = readdirSync('skills', { recursive: true }).filter(file => file.endsWith('.md')).map(file => join('skills', file))
-
-const store = testStore()
-let running
-
-before(async () => {
-  running = await startServer({ STORE: store })
-})
-
-after(() => {
-  running.stop()
-  removeStore(store)
-})
-
-test('the site serves every file of every skill, as written, to anyone', async () => {
-  assert.ok(markdown.length > 5)
-  for (const file of markdown) {
-    const response = await fetch(`${running.base}/${file}`)
-    assert.equal(response.status, 200, file)
-    assert.equal(response.headers.get('content-type'), 'text/markdown; charset=utf-8', file)
-    assert.equal(await response.text(), readFileSync(file, 'utf8'), file)
-  }
-})
+const GUIDANCE = 'src/guidance/'
+const BUILDING = `${GUIDANCE}building.md`
+const markdown = readdirSync(GUIDANCE, { recursive: true }).filter(file => file.endsWith('.md')).map(file => join(GUIDANCE, file))
 
 /**
- * What's wrong with a skill's examples, each `{ file, marked, source }`. One
+ * What's wrong with examples, each `{ file, marked, source }`. One
  * opened ```json is a whole prototype, and gets every check the viewer makes.
  * One opened ```json fragment is a piece of one, checked as what it is.
  * Nothing is skipped: an example that can't be checked is wrong.
@@ -82,26 +60,26 @@ function wrong(given) {
   return errors
 }
 
-test('every example in the skills passes the checks', () => {
-  const all = examples('skills')
+test('every example in the guidance passes the checks', () => {
+  const all = examples(GUIDANCE)
   assert.deepEqual(wrong(all), [])
   assert.ok(all.some(({ marked }) => marked === ''), 'no whole prototype among them')
   assert.ok(all.length >= 20, `only ${all.length} examples checked`)
 })
 
 test('an example that can\'t be checked fails, naming its file', () => {
-  const file = 'skills/example/SKILL.md'
+  const file = 'src/guidance/example.md'
   const failed = (marked, source, why) => assert.match(wrong([{ file, marked, source }])[0] ?? '', why, source)
   const prototype = { version: '0', id: 'small', title: 'Small', start: 'one', screens: { one: { components: [{ type: 'text', text: 'One' }] } } }
   assert.deepEqual(wrong([{ file, marked: '', source: JSON.stringify(prototype) }]), [])
   assert.deepEqual(wrong([{ file, marked: 'fragment', source: '"next": [{ "go": "two" }]' }]), [])
 
-  failed('', '{ "version": "0", … }', /^skills\/example\/SKILL\.md: isn't JSON/)
+  failed('', '{ "version": "0", … }', /^src\/guidance\/example\.md: isn't JSON/)
   failed('', '{ "type": "text", "text": "One" }', /isn't a whole prototype/)
   failed('', JSON.stringify({ ...prototype, start: 'two' }), /the prototype has no screen called "two"/)
   failed('', JSON.stringify({ ...prototype, uses: { weather: '0' } }), /no table called "weather"/)
   failed('fragment', '"components": [ … ]', /isn't a piece of JSON/)
-  failed('fragment', '{ "type": "text", "words": "One" }', /^skills\/example\/SKILL\.md: /)
+  failed('fragment', '{ "type": "text", "words": "One" }', /^src\/guidance\/example\.md: /)
   failed('fragment', '"sometimes": { "go": "two" }', /Don't know what sometimes is/)
   failed('screen', '"one": { "components": [] }', /isn't a kind of example/)
 })
@@ -115,7 +93,7 @@ const PATTERNS = [
   'national-insurance-numbers', 'navigate-a-service', 'page-not-found-pages', 'passwords', 'payment-card-details', 'phone-numbers',
   'problem-with-the-service-pages', 'question-pages', 'service-unavailable-pages', 'start-using-a-service', 'step-by-step-navigation', 'validation',
 ]
-const BUILD = 'skills/prototype-build/references/'
+const BUILD = `${GUIDANCE}references/`
 
 test('the guide to GOV.UK\'s patterns has each of them once, by the name in its address', () => {
   const guide = readFileSync(`${BUILD}patterns.md`, 'utf8')
@@ -131,7 +109,7 @@ test('what\'s from the Design System says so, as its licence asks, and when it w
   }
 })
 
-test('each reference is short, as all an agent reads stays in its conversation, and is paid for', () => {
+test('each reference is short, as all Claude reads stays in its conversation, and is paid for', () => {
   for (const file of markdown.filter(file => file.includes('/references/'))) {
     const size = Buffer.byteLength(readFileSync(file))
     assert.ok(size <= 12 * 1024, `${file} is ${size} bytes, and may be ${12 * 1024}: split it in two`)
@@ -141,7 +119,7 @@ test('each reference is short, as all an agent reads stays in its conversation, 
 // A field that's wrong here is wrong in every prototype it's copied to, and
 // the checks can't tell: any pattern passes them.
 test('the fields the guide gives take an answer however it\'s typed, and refuse one that can\'t be right', () => {
-  const fields = examples('skills').filter(({ file }) => file === `${BUILD}patterns.md`).flatMap(({ source }) => parse(source)).filter(({ type }) => type === 'text-field')
+  const fields = examples(GUIDANCE).filter(({ file }) => file === `${BUILD}patterns.md`).flatMap(({ source }) => parse(source)).filter(({ type }) => type === 'text-field')
   const tried = {
     'full-name': [['Alex Morgan', 'Zoë O’Neill-Smith 3rd'], []],
     email: [['alex.morgan@example.com', ' alex@example.com '], ['alex.morgan', 'alex@example', 'alex morgan@example.com']],
@@ -159,7 +137,7 @@ test('the fields the guide gives take an answer however it\'s typed, and refuse 
   }
 })
 
-test('every National Insurance and phone number in the skills is one set aside for examples', () => {
+test('every National Insurance and phone number in the guidance is one set aside for examples', () => {
   let found = 0
   for (const file of markdown) {
     const words = readFileSync(file, 'utf8')
@@ -170,36 +148,6 @@ test('every National Insurance and phone number in the skills is one set aside f
   assert.ok(found >= 6, `only ${found} found`)
 })
 
-/** A skill's front matter, as its keys and values: each on a line of its own, as `key: value`. */
-function frontMatter(file) {
-  const [, block] = readFileSync(file, 'utf8').match(/^---\n([^]*?)\n---\n/) ?? []
-  assert.ok(block, `${file} doesn't start with front matter, between two lines of ---`)
-  return Object.fromEntries(block.split('\n').map(line => {
-    const [, key, value] = line.match(/^([a-z-]+): (.+)$/) ?? []
-    assert.ok(key, `${file}: its front matter's line isn't "key: value": ${line}`)
-    return [key, value]
-  }))
-}
-
-test('each skill\'s front matter is what the Agent Skills format asks for', () => {
-  assert.ok(skills.length > 0)
-  for (const skill of skills) {
-    const file = join('skills', skill, 'SKILL.md')
-    const { name, description, ...others } = frontMatter(file)
-    // Its name is its directory's: lower case letters, digits and single hyphens, up to 64.
-    assert.equal(name, skill, file)
-    assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/, file)
-    assert.ok(name.length <= 64, file)
-    // Its description is how an agent decides whether to use it: what it does, and when.
-    assert.ok(description.length <= 1024, `${file}: its description is ${description.length} characters, and may be 1024`)
-    assert.match(description, /\bUse (it|this) /, `${file}: its description doesn't say when to use it`)
-    assert.doesNotMatch(description, /[<>]/, file)
-    // A value YAML would read as anything but text must be quoted, and isn't here.
-    assert.doesNotMatch(description, /^["'[{|>&*!%@`]|: | #/, `${file}: its description isn't plain YAML text`)
-    assert.deepEqual(Object.keys(others).filter(key => !['license', 'compatibility', 'metadata', 'allowed-tools'].includes(key)), [], file)
-  }
-})
-
 /** The files a Markdown file links to, beside it: not a page on the web, or a place in itself. */
 function linked(file) {
   return [...readFileSync(file, 'utf8').matchAll(/\]\(([^)\s]+)\)/g)]
@@ -208,17 +156,21 @@ function linked(file) {
     .map(to => normalize(join(dirname(file), to)))
 }
 
-test('every file a skill names exists', () => {
+test('every file the guidance names exists', () => {
   for (const file of markdown) {
     for (const to of linked(file)) assert.ok(existsSync(to), `${file} links to ${to}, which isn't there`)
   }
 })
 
-test('a skill names each of its references, so an agent can find it', () => {
-  for (const skill of skills) {
-    const named = linked(join('skills', skill, 'SKILL.md'))
-    const references = readdirSync(join('skills', skill, 'references')).map(file => join('skills', skill, 'references', file))
-    assert.ok(references.length > 0, skill)
-    for (const reference of references) assert.ok(named.includes(reference), `skills/${skill}/SKILL.md doesn't name ${reference}`)
+test('the guidance names each of its references, by the name Claude reads it with', () => {
+  const files = readdirSync(BUILD)
+  assert.deepEqual(files.map(file => file.replace(/\.md$/, '')).sort(), [...REFERENCES].sort())
+  const named = linked(BUILDING)
+  for (const file of files) assert.ok(named.includes(join(BUILD, file)), `${BUILDING} doesn't name ${file}`)
+})
+
+test('the guidance is for Claude on the Build page: nothing in it is for an agent outside, or needs what Claude can\'t do', () => {
+  for (const file of markdown) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /\/api\/|\/mcp|\bcurl\b|Bearer|agents\.md|SKILL|\bskills?\b|node_modules|\bfetch\b.*https?:/i, file)
   }
 })

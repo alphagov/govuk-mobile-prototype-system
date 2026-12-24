@@ -1,7 +1,5 @@
 # Values, `set` and `when`
 
-The guide's [Values and conditions](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/values/) page is the full story. This is what to reach for.
-
 ## Where values come from
 
 A prototype remembers values by name, until it's opened again. A value is:

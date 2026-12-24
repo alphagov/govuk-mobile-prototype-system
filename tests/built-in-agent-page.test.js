@@ -9,7 +9,7 @@ import { WHY } from '../src/domain/built-in-agent.js'
 import { needs, shown } from './helpers/browsers.js'
 import { agentSettings, says, startModel, using } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
-import { askForLink, removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { askForLink, removeStore, startServer, testStore } from './helpers/run.js'
 
 const PROTOTYPE = `{
   "version": "0", "id": "licence", "title": "Fishing licence", "start": "home",
@@ -19,11 +19,9 @@ const PROTOTYPE = `{
 const store = testStore()
 let model
 let running
-let token
 
 before(async () => {
   model = await startModel()
-  token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
   running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
 })
 
@@ -49,10 +47,10 @@ async function until(page, expression, what) {
 }
 
 /** Opens the Build page of the prototype `id`, signed in as `email`. */
-async function open(page, email, id) {
-  await page.open(await askForLink(running, email))
+async function open(page, email, id, site = running) {
+  await page.open(await askForLink(site, email))
   await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => response.status)`)
-  await shown(page, `${running.base}/build/${id}`)
+  await shown(page, `${site.base}/build/${id}`)
 }
 
 /** What the panel says, and whether it shows a Stop button. */
@@ -61,7 +59,6 @@ const panel = page => page.evaluate(`({
   status: document.querySelector('.viewer-build__status').textContent,
   told: getComputedStyle(document.querySelector('.viewer-build__to-claude')).display !== 'none',
   stop: getComputedStyle(document.querySelector('.viewer-build__stop')).display !== 'none',
-  notSetUp: document.querySelector('.viewer-build__no-claude') !== null,
 })`)
 
 const say = (page, text) => page.evaluate(`(() => {
@@ -79,7 +76,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     try {
       await open(page, 'ada@dsit.gov.uk', id)
       await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is connected'`, 'Claude being there')
-      assert.deepEqual(await panel(page), { label: 'Message Claude', status: 'Claude is connected', told: true, stop: false, notSetUp: false })
+      assert.deepEqual(await panel(page), { label: 'Message Claude', status: 'Claude is connected', told: true, stop: false })
 
       let release
       const answers = [
@@ -106,17 +103,34 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await page.evaluate(`document.querySelector('.viewer-build__stop').click()`)
       await until(page, `${lastMessage} === ${JSON.stringify(WHY.asked)}`, 'Claude stopping')
       await until(page, `getComputedStyle(document.querySelector('.viewer-build__stop')).display === 'none'`, 'the Stop button going')
-
-      // Their own agent connects: the panel says it's that one's now.
-      const waiting = fetch(`${running.base}/api/prototypes/${id}/messages?wait=1`, { headers: { Authorization: `Bearer ${token}` } })
-      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is connected'`, 'their agent being there')
-      assert.deepEqual(await panel(page), { label: 'Message your agent', status: 'Your agent is connected', told: false, stop: false, notSetUp: false })
-      await waiting
     } finally {
       await close()
     }
   })
 }
+
+test('in Chrome, without a model, the page says Claude isn\'t set up, and has no box, so nobody waits for an answer', needs('Chrome', CHROME), async () => {
+  const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  const without = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  const { page, close } = await chrome()
+  try {
+    for (const email of ['ada@dsit.gov.uk', 'admin@dsit.gov.uk']) {
+      await open(page, email, id, without)
+      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is not set up on this site'`, 'the panel saying so')
+      assert.deepEqual(await page.evaluate(`({
+        light: document.querySelector('.viewer-build__status').dataset.agent,
+        box: document.querySelector('.viewer-build__say').checkVisibility(),
+        why: document.querySelector('.viewer-build__watching').checkVisibility() && document.querySelector('.viewer-build__watching').textContent,
+        said: document.querySelectorAll('.viewer-build__message').length,
+        sentToClaude: !document.querySelector('.viewer-build__to-claude').hidden,
+      })`), { light: 'not-connected', box: false, why: 'Nothing here can change this prototype.', said: 0, sentToClaude: false }, email)
+    }
+  } finally {
+    await close()
+    without.stop()
+    await without.exited
+  }
+})
 
 test('in Chrome, an admin watches Claude work, with no way to talk to it or stop it', needs('Chrome', CHROME), async () => {
   const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)

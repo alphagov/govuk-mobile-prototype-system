@@ -1,18 +1,19 @@
 // Admins: the people ADMINS names. Signed in, an admin sees every designer's
 // prototypes, deleted ones too, and can open any, manage its invitations,
 // delete it, and restore one deleted. To anyone else, every admin address is
-// a page that doesn't exist. The API stays each designer's own, admins'
-// too. Against the server as `npm start` runs it, with a fake GOV.UK Notify
-// to sign in through.
+// a page that doesn't exist. Against the server as `npm start` runs it, with
+// fakes of GOV.UK Notify, to sign in through, and of Amazon Bedrock.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { assertGovukPage, browser } from './helpers/browser.js'
+import { finished } from './helpers/claude.js'
+import { agentSettings, says, startModel } from './helpers/model.js'
 import { API_KEY, TEMPLATE_ID, startNotify } from './helpers/notify.js'
 import { startPrototype } from './helpers/prototypes.js'
-import { removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
 const ORIGIN = 'https://prototypes.example.gov.uk'
@@ -20,13 +21,15 @@ const ORIGIN = 'https://prototypes.example.gov.uk'
 const ADMINS = ' Admin@DSIT.gov.uk , second-admin@dsit.gov.uk'
 let running
 let notify
+let model
 let admin
 let ada
 let grace
 
 before(async () => {
   notify = await startNotify()
-  running = await startServer({ STORE: store, ORIGIN, ADMINS, NOTIFY_API_KEY: API_KEY, NOTIFY_TEMPLATE_ID: TEMPLATE_ID, NOTIFY_URL: notify.url })
+  model = await startModel()
+  running = await startServer({ STORE: store, ORIGIN, ADMINS, ...agentSettings(model), NOTIFY_API_KEY: API_KEY, NOTIFY_TEMPLATE_ID: TEMPLATE_ID, NOTIFY_URL: notify.url })
   admin = await person('admin@dsit.gov.uk')
   ada = await person('ada@dsit.gov.uk')
   grace = await person('grace@dsit.gov.uk')
@@ -35,24 +38,15 @@ before(async () => {
 after(() => {
   running.stop()
   notify.stop()
+  model.stop()
   removeStore(store)
 })
 
 const { send, get, signIn } = browser({ origin: ORIGIN, base: () => running.base, notify: () => notify })
 const db = () => new DatabaseSync(storePath(store))
 
-/** Someone signed in, with a token for their agent. */
-async function person(email) {
-  const cookie = await signIn(email)
-  const { token } = await runToken({ STORE: store, ORIGIN }, email)
-  return { email, cookie, token }
-}
-
-function api(method, path, token, body) {
-  const headers = { Authorization: `Bearer ${token}` }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  return fetch(`${running.base}/api/prototypes${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
-}
+/** Someone signed in. */
+const person = async email => ({ email, cookie: await signIn(email) })
 
 const prototype = title => ({ version: '0', id: 'hello', title, start: 'home', screens: { home: { components: [{ type: 'text', text: title }] } } })
 
@@ -179,10 +173,10 @@ async function firstEvent(id, who) {
   return { event: field('event'), data: JSON.parse(field('data')) }
 }
 
-test('an admin watches anyone\'s Build page, but can\'t talk to their agent: the agent would take it as the designer\'s', async () => {
+test('an admin watches anyone\'s Build page, but can\'t talk to Claude, which would take it as the designer\'s', async () => {
   const id = await saved(ada, 'Ada\'s to watch')
-  assert.deepEqual(await firstEvent(id, admin), { event: 'talk', data: { talk: false } })
-  assert.deepEqual(await firstEvent(id, ada), { event: 'talk', data: { talk: true } })
+  assert.deepEqual(await firstEvent(id, admin), { event: 'talk', data: { talk: false, claude: true } })
+  assert.deepEqual(await firstEvent(id, ada), { event: 'talk', data: { talk: true, claude: true } })
 
   const said = await fetch(`${running.base}/build/${id}/messages`, {
     method: 'POST',
@@ -191,9 +185,8 @@ test('an admin watches anyone\'s Build page, but can\'t talk to their agent: the
   })
   assert.equal(said.status, 404)
   assert.deepEqual(await said.json(), { errors: ['There\'s no such prototype of yours'] })
-  // The agent hears nothing.
-  const heard = await (await fetch(`${running.base}/api/prototypes/${id}/messages`, { headers: { Authorization: `Bearer ${ada.token}` } })).json()
-  assert.deepEqual(heard.messages, [])
+  // Claude hears nothing.
+  assert.equal(model.requests.length, 0)
 
   // On their own, an admin talks, as any designer does.
   const own = await saved(admin, 'The admin\'s to talk on')
@@ -202,6 +195,7 @@ test('an admin watches anyone\'s Build page, but can\'t talk to their agent: the
     headers: { Cookie: admin.cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'From the admin' }),
   })).status, 201)
+  await finished(store, own)
 })
 
 test('an admin invites people to anyone\'s prototype, and withdraws invitations, as its designer would', async () => {
@@ -230,7 +224,7 @@ test('an admin deletes anyone\'s prototype, and goes back to all prototypes, whe
   const html = await page(`/account/all-prototypes/?deleted=${id}`, admin)
   assert.match(html, /You have deleted <strong>Ada&#39;s to delete<\/strong>\./)
   assert.equal(rows(html).find(row => row.id === id).cells[4], 'Deleted')
-  assert.equal((await api('GET', `/${id}`, ada.token)).status, 404)
+  assert.equal((await get(`/account/prototypes/${id}`, { cookie: ada.cookie })).status, 404)
   assert.doesNotMatch(await page('/account/prototypes/', ada), /Ada&#39;s to delete/)
 })
 
@@ -259,7 +253,7 @@ test('an admin restores a deleted prototype: it\'s its designer\'s again, as it 
   assert.equal(row.cells[4], 'Live')
   assert.doesNotMatch(row.html, /<button/)
 
-  assert.equal((await api('GET', `/${id}`, ada.token)).status, 200)
+  assert.equal((await get(`/account/prototypes/${id}`, { cookie: ada.cookie })).status, 200)
   assert.match(await page('/account/prototypes/', ada), /Back again/)
   assert.equal((await fetch(`${running.base}/prototypes/${key}.json`)).status, 200)
 
@@ -278,32 +272,13 @@ test('a banner says nothing for a prototype that isn\'t deleted, or isn\'t resto
   }
 })
 
-test('the API is each designer\'s own, admins\' too: an admin\'s token reaches only their own prototypes', async () => {
-  const id = await saved(ada, 'Ada\'s, through the API')
-  const own = await saved(admin, 'The admin\'s, through the API')
-  for (const [method, path, body] of [
-    ['GET', `/${id}`],
-    ['GET', `/${id}/draft`],
-    ['POST', `/${id}/draft/replace`, { old: 'Ada', new: 'The admin' }],
-    ['POST', `/${id}/draft/save`],
-    ['GET', `/${id}/invitations`],
-    ['POST', `/${id}/invitations`, {}],
-    ['POST', `/${id}/show`, { screen: 'home' }],
-  ]) {
-    assert.equal((await api(method, path, admin.token, body)).status, 404, `${method} ${path}`)
-  }
-  const listed = (await (await api('GET', '', admin.token)).json()).map(each => each.id)
-  assert.ok(listed.includes(own))
-  assert.ok(!listed.includes(id))
-})
-
 test('a restore from another site, or one that doesn\'t say where it\'s from, does nothing', async () => {
   const id = await saved(ada, 'Stays deleted')
   await deleteAs(ada, id)
   for (const origin of ['https://evil.example.com', 'null', false]) {
     assert.equal((await restoreAs(admin, id, { origin })).status, 403, String(origin))
   }
-  assert.equal((await api('GET', `/${id}`, ada.token)).status, 404)
+  assert.equal((await get(`/account/prototypes/${id}`, { cookie: ada.cookie })).status, 404)
 })
 
 test('all prototypes is a GOV.UK page, never cached, and takes only GET; restoring only POST', async () => {
@@ -319,8 +294,8 @@ test('all prototypes is a GOV.UK page, never cached, and takes only GET; restori
   assert.equal(restoring.headers.get('allow'), 'POST')
 })
 
-test('logs no address, token or key, all the while', () => {
+test('logs no address or key, all the while', () => {
   const logged = running.output()
   assert.doesNotMatch(logged, /@dsit\.gov\.uk/i)
-  assert.doesNotMatch(logged, /k[a-z2-7]{52}|#token=/)
+  assert.doesNotMatch(logged, /k[a-z2-7]{52}/)
 })

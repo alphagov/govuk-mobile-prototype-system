@@ -1,10 +1,10 @@
 /**
- * A prototype's draft: the text an agent edits on the server, a piece at a
+ * A prototype's draft: the text Claude edits on the server, a piece at a
  * time, so the designer watches each change on the Build page, before it's
- * saved as a version. How it's shown to an agent, as numbered lines, and
+ * saved as a version. How it's shown to Claude, as numbered lines, and
  * how it's changed: one exact piece of text replaced, or lines inserted.
  *
- * Edits are only ever operations on strings. Nothing an agent sends is run.
+ * Edits are only ever operations on strings. Nothing Claude sends is run.
  *
  * Pure: the time is given, never read.
  */
@@ -28,27 +28,20 @@ export function linesOf(text) {
 }
 
 /**
- * Reads which lines an agent asked to see, from a query, as
- * URLSearchParams: `from` and `to`, both counted from 1, of a draft of
- * `count` lines. Without `from`, from the first. Without `to`, or past the
- * last, to the last. At most MAX_LINES_SHOWN. Returns `{ from, to }`, or
- * `{ errors }`.
+ * Reads which lines Claude asked to see: `{ from, to }`, both optional, and
+ * counted from 1, of a draft of `count` lines. Without `from`, from the
+ * first. Without `to`, or past the last, to the last. At most
+ * MAX_LINES_SHOWN. Returns `{ from, to }`, or `{ errors }`.
  */
-export function readRange(query, count) {
-  const errors = []
-  for (const key of query.keys()) {
-    if (key !== 'from' && key !== 'to') errors.push(`Ask with from and to, not ${JSON.stringify(key)}`)
-  }
-  const number = name => {
-    const given = query.get(name)
-    return given === null ? undefined : /^[1-9]\d{0,8}$/.test(given) ? Number(given) : NaN
-  }
-  const from = number('from') ?? 1
-  const asked = number('to')
-  if (Number.isNaN(from) || from > Math.max(count, 1)) errors.push(`from must be a line of the draft, from 1 to ${Math.max(count, 1)}`)
-  if (Number.isNaN(asked) || asked < from) errors.push('to must be a line of the draft, no earlier than from')
+export function readRange(asked, count) {
+  const errors = keys(asked, ['from', 'to']) ?? []
   if (errors.length > 0) return { errors }
-  return { from, to: Math.min(asked ?? count, count, from + MAX_LINES_SHOWN - 1) }
+  const { from = 1, to = count } = asked
+  const isLine = number => Number.isSafeInteger(number) && number >= 1
+  if (!isLine(from) || from > Math.max(count, 1)) errors.push(`from must be the number of a line of the draft, from 1 to ${Math.max(count, 1)}`)
+  if (asked.to !== undefined && (!isLine(to) || to < from)) errors.push('to must be the number of a line of the draft, no earlier than from')
+  if (errors.length > 0) return { errors }
+  return { from, to: Math.min(to, count, from + MAX_LINES_SHOWN - 1) }
 }
 
 /**
@@ -66,7 +59,7 @@ export function numbered(text, { from, to }) {
     return `${String(from + index).padStart(width)}\t${cut}`
   })
   const every = from === 1 && to === lines.length
-  const more = to < lines.length ? ` Ask from=${to + 1} for the next.` : ''
+  const more = to < lines.length ? ` View from ${to + 1} for the next.` : ''
   return `${shown.join('\n')}\n${every ? '' : `\nThese are lines ${from} to ${to} of ${lines.length}.${more}\n`}`
 }
 
@@ -75,7 +68,7 @@ export function numbered(text, { from, to }) {
  * to put in its place. Returns `{ old, new }`, or `{ errors }`.
  */
 export function readReplace(asked) {
-  const errors = keys(asked, ['old', 'new'], '{ "old": "\\"title\\": \\"Hello\\"", "new": "\\"title\\": \\"Renew a passport\\"" }')
+  const errors = keys(asked, ['old', 'new'])
   if (errors) return { errors }
   const wrong = []
   if (typeof asked.old !== 'string' || asked.old === '') wrong.push('old must be the text to replace, exactly as it is in the draft')
@@ -105,7 +98,7 @@ export function replaceOnce(text, old, replacement) {
  * `{ errors }`.
  */
 export function readInsert(asked) {
-  const errors = keys(asked, ['after', 'text'], '{ "after": 12, "text": "      { \\"type\\": \\"text\\", \\"text\\": \\"Hello\\" }," }')
+  const errors = keys(asked, ['after', 'text'])
   if (errors) return { errors }
   const wrong = []
   if (!Number.isSafeInteger(asked.after) || asked.after < 0) wrong.push('after must be the number of the line to insert after, or 0 for the top')
@@ -194,9 +187,8 @@ function count(text, character) {
   return text.split(character).length - 1
 }
 
-/** What's wrong with the keys of an object asked for, if anything: it must have only `names`, as `example` does. */
-function keys(asked, names, example) {
-  if (asked === null || typeof asked !== 'object' || Array.isArray(asked)) return [`Send a JSON object, such as ${example}`]
+/** What's wrong with the keys of what was asked, if anything: it must have only `names`. */
+function keys(asked, names) {
   const extra = Object.keys(asked).filter(key => !names.includes(key))
   return extra.length > 0 ? extra.map(key => `Send ${names.join(' and ')}, not ${JSON.stringify(key)}`) : undefined
 }

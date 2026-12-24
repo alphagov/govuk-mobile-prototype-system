@@ -27,11 +27,12 @@
  * printed here, on this machine; hosted, over HTTPS, signing in isn't
  * available yet.
  *
- * An agent built in to the Build page, Claude on Amazon Bedrock:
- * AGENT_MODEL is the model it uses, such as anthropic.claude-sonnet-5-5.
- * With one, every designer has it on their prototypes. Without one, there's
- * no such agent, and the Build page says so. The server signs in to AWS as its ECS task's role, from
- * AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, which ECS sets, so it has no key.
+ * Claude, on Amazon Bedrock, is built in to the Build page, and is what
+ * changes prototypes. AGENT_MODEL is the model, such as
+ * anthropic.claude-sonnet-5-5. Without one, nothing can change a prototype,
+ * and the Build page says so. The server signs in to AWS as its ECS task's
+ * role, from AWS_CONTAINER_CREDENTIALS_RELATIVE_URI, which ECS sets, so it
+ * has no key.
  * AGENT_TEST_URL is only for tests: an address on this machine to use in
  * place of both ECS's, for credentials, and Bedrock's.
  */
@@ -41,14 +42,12 @@ import { SCHEMA_FILES, TABLES, checkPrototype, checkTables, createChecker } from
 import { account } from './adapters/account.js'
 import { bedrock } from './adapters/bedrock.js'
 import { prototypePages } from './adapters/prototype-pages.js'
-import { api } from './adapters/api.js'
-import { SERVER_NAME, mcp } from './adapters/mcp.js'
 import { build } from './adapters/build.js'
 import { guests, isDesigners } from './adapters/guests.js'
 import { server } from './adapters/http.js'
 import { nightlyFiles } from './adapters/nightly-files.js'
 import { notify } from './adapters/notify.js'
-import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret, newToken, newTokenId } from './adapters/secrets.js'
+import { hash, newInvitationId, newInvitationKey, newLinkSecret, newPrototypeId, newSessionSecret } from './adapters/secrets.js'
 import { openStore, storePath } from './adapters/sqlite.js'
 import { staticFiles } from './adapters/static.js'
 import { viewer } from './adapters/viewer.js'
@@ -56,13 +55,12 @@ import { conversations } from './adapters/conversations.js'
 import { taskCredentials } from './adapters/task-credentials.js'
 import { watching } from './adapters/watching.js'
 import { edits } from './adapters/edits.js'
-import { draftFor, insertInDraft, replaceInDraft, resetDraft, saveDraft, viewDraft } from './use-cases/drafts.js'
+import { draftFor } from './use-cases/drafts.js'
 import { answer, sayInterrupted, stopAnswering } from './use-cases/built-in-agent.js'
-import { chooseLook, clearChat, hear, hearUnread, reply, say, show, watch, worked } from './use-cases/build.js'
-import { authenticate, linkFor, makeToken, mcpCommandFor, tokensOf, withdrawOwnToken } from './use-cases/designers.js'
+import { chooseLook, clearChat, say, watch } from './use-cases/build.js'
 import { invite, linkToShare, listInvitations, lookForKey, prototypeForKey, withdraw } from './use-cases/invitations.js'
 import { nightlyCopy } from './use-cases/nightly-copy.js'
-import { agentConnected, allPrototypes, deletePrototype, deletedTitle, findPrototype, getPrototype, listPrototypes, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
+import { allPrototypes, deletePrototype, deletedTitle, findPrototype, listPrototypesWithCosts, mayOpenPrototype, restorePrototype, startPrototype } from './use-cases/prototypes.js'
 import { askForLink, designerForSession, findLink, signIn, signOut } from './use-cases/sign-in.js'
 import { REFERENCES, systemPrompt } from './domain/built-in-agent.js'
 import { INVITATION_KEY, readInvitationForm } from './domain/invitation.js'
@@ -78,8 +76,7 @@ const admins = (process.env.ADMINS ?? '').split(',').map(email => email.trim().t
 const sendLink = linkSender()
 const agentModel = process.env.AGENT_MODEL
 const askModel = modelAsker(agentModel)
-// Whether there's an agent built in to the Build page: on every designer's
-// prototypes, or, without a model, on none.
+// Whether Claude is on every designer's Build pages: not without a model.
 const hasBuiltIn = askModel !== undefined
 
 const storeName = process.env.STORE ?? 'system.db'
@@ -103,18 +100,18 @@ const check = prototype => {
 const invitationUrl = key => `${origin()}/viewer/?prototype=${key}`
 
 const ports = {
-  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, newToken, newTokenId, hash, now,
+  store, check, newId: newPrototypeId, newInvitationId, newInvitationKey, invitationUrl, hash, now,
   newLinkSecret, newSessionSecret, allowedDomains, admins, sendLink, hasBuiltIn, linkFor: secret => `${origin()}/sign-in/${secret}`,
   // The Build pages open on each prototype, in memory: so one server task.
   watching: watching(),
   // When each draft was last edited, to cap how often it may be, in memory.
   edits: edits(),
-  // What the built-in agent has used that the store couldn't keep the count
+  // What Claude has used that the store couldn't keep the count
   // of yet, in memory: nothing more is asked of the model until it can.
   uncounted: [],
 }
-// What's said on each, in the store, and what each agent is doing, in memory.
-ports.conversations = conversations({ store, builtIn: hasBuiltIn, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent), logError: line => console.error(line) })
+// What's said on each, in the store, and what Claude is doing, in memory.
+ports.conversations = conversations({ store, onChange: (id, agent) => ports.watching.tell(id, 'agent', agent), logError: line => console.error(line) })
 
 // Whether the designer signed in with a session may open a prototype: it's
 // theirs, or they're an admin. The one place that's decided, for the
@@ -122,60 +119,35 @@ ports.conversations = conversations({ store, builtIn: hasBuiltIn, onChange: (id,
 const designerFor = session => designerForSession(session, ports)
 const owns = (session, id) => mayOpenPrototype(designerFor(session), id, store)
 
-// What an agent can do, with a token: through the API, and as the MCP
-// server's tools, the same use cases.
-const agentUseCases = {
-  authenticate: token => authenticate(token, ports),
-  getPrototype: (designer, id) => getPrototype(designer, id, ports),
-  listPrototypes: designer => listPrototypes(designer, ports),
-  viewDraft: (designer, id, query) => viewDraft(designer, id, query, ports),
-  replaceInDraft: (designer, id, asked) => replaceInDraft(designer, id, asked, ports),
-  insertInDraft: (designer, id, asked) => insertInDraft(designer, id, asked, ports),
-  saveDraft: (designer, id) => saveDraft(designer, id, ports),
-  resetDraft: (designer, id) => resetDraft(designer, id, ports),
-  invite: (designer, id, asked) => invite(designer, id, asked, ports),
-  listInvitations: (designer, id) => listInvitations(designer, id, ports),
-  withdraw: (designer, id, invitation) => withdraw(designer, id, invitation, ports),
-  show: (designer, id, asked) => show(designer, id, asked, ports),
-  reply: (designer, id, asked) => reply(designer, id, asked, ports),
-  hear: (designer, id, query, signal) => hear(designer, id, query, signal, ports),
-  hearUnread: (designer, id, wait, signal) => hearUnread(designer, id, wait, signal, ports),
-  worked: (designer, id) => worked(designer, id, ports),
-}
-
-// The agent built in to the Build page, if there's a model for it: the
-// same use cases again, and what the prototype-build skill says, from the
-// built site.
-const skillFile = path => readFileSync(new URL(`../_site/skills/prototype-build/${path}.md`, import.meta.url), 'utf8')
+// Claude, if there's a model for it: what its tools and its loop need, and
+// its guidance, from this repository.
+const guidance = path => readFileSync(new URL(`./guidance/${path}.md`, import.meta.url), 'utf8')
 const builtIn = askModel && {
   ...ports,
   askModel,
   model: agentModel,
   // The requests the model hasn't answered yet, in memory.
   underWay: new Set(),
-  useCases: agentUseCases,
-  system: systemPrompt(skillFile('SKILL')),
-  references: Object.fromEntries(REFERENCES.map(name => [name, skillFile(`references/${name}`)])),
+  system: systemPrompt(guidance('building')),
+  references: Object.fromEntries(REFERENCES.map(name => [name, guidance(`references/${name}`)])),
   log: line => console.log(line),
   logError: line => console.error(line),
 }
 
-// Before any page opens, or anything's asked of it.
+// Before any page opens, or anything's asked of Claude.
 sayInterrupted(ports)
 
-/** The designer says something on the Build page. The built-in agent, if there is one, starts on it, and carries on after this has answered. */
+/** The designer says something on the Build page. Claude starts on it, and carries on after this has answered. */
 function sayFrom(session, id, asked) {
   const designer = designerFor(session)
   const result = say(designer, id, asked, ports)
-  if (result.sent && builtIn) {
+  if (result.sent) {
     // Asked again at each step, so signing out stops it.
     const mayGoOn = () => mayTalk(store.prototype(id), designerFor(session))
     answer(designer, id, mayGoOn, builtIn).catch(error => console.error(`The built-in agent couldn't say it had stopped: ${error.name}`))
   }
   return result
 }
-const handleApi = api(agentUseCases)
-const handleMcp = mcp({ ...agentUseCases, origin: () => origin() })
 // The site's shell for the account's pages, and the one for a designer's
 // prototypes, under /account/prototypes/, whose navigation marks Prototypes.
 const shell = readFileSync(new URL('../_site/account/shell.html', import.meta.url), 'utf8')
@@ -193,27 +165,20 @@ const handleAccount = account({
   origin: () => origin(),
   available: sendLink !== undefined,
   allowedDomains,
-  agentLink: token => linkFor(token, origin()),
   askForLink: email => askForLink(email, ports),
   findLink: secret => findLink(secret, ports),
   signIn: secret => signIn(secret, ports),
   designerForSession: secret => designerForSession(secret, ports),
   signOut: secret => signOut(secret, ports),
-  makeToken: (designer, label) => makeToken(designer.email, label, ports),
-  tokensOf: designer => tokensOf(designer, ports),
-  withdrawToken: (designer, id) => withdrawOwnToken(designer, id, ports),
   prototypePages: prototypePages({
     shell: prototypesShell,
     accountShell: shell,
     readInvitationForm,
     templates: startingPoints,
-    agentLink: (token, id) => linkFor(token, origin(), id),
-    mcpCommand: token => mcpCommandFor(token, origin(), SERVER_NAME),
     hasBuiltIn,
     listPrototypes: designer => listPrototypesWithCosts(designer, ports),
     deletedTitle: (designer, id) => deletedTitle(designer, id, ports),
     startPrototype: (designer, asked) => startPrototype(designer, asked, startPorts),
-    agentConnected: (designer, id) => agentConnected(designer, id, ports),
     allPrototypes: designer => allPrototypes(designer, ports),
     restorePrototype: (designer, id) => restorePrototype(designer, id, ports),
     findPrototype: (designer, id) => findPrototype(designer, id, ports),
@@ -231,7 +196,7 @@ const handleBuild = build({
   owns,
   watch: (session, id, watcher) => watch(designerFor(session), id, watcher, ports),
   say: sayFrom,
-  stop: builtIn && ((session, id) => stopAnswering(designerFor(session), id, ports)),
+  stop: (session, id) => stopAnswering(designerFor(session), id, ports),
   clear: (session, id) => clearChat(designerFor(session), id, ports),
   linkToShare: (session, id) => linkToShare(designerFor(session), id, ports),
   chooseLook: (session, id, asked) => chooseLook(designerFor(session), id, asked, ports),
@@ -298,8 +263,18 @@ const handle = request => {
     const well = store.answers()
     return { status: well ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: well ? 'OK\n' : 'The store isn\'t answering\n' }
   }
-  if (pathname.split('/')[1] === 'api') return handleApi(request)
-  if (pathname === '/mcp') return handleMcp(request)
+  // Until 24 December 2026, designers could bring an agent of their own,
+  // through these addresses, which agents still have. This says what to do
+  // instead, to an agent, and sends a person somewhere useful. It can go
+  // after March 2027.
+  if (/^\/(api|mcp|skills|agents\.md)(\/|$)/.test(pathname)) {
+    request.resume()
+    return { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: `Agents from outside this site can no longer change prototypes, so ask the designer to go to ${origin()}/get-started/ and work on theirs with Claude there.\n` }
+  }
+  if (/^\/(account\/)?agents\/?$/.test(pathname)) {
+    request.resume()
+    return { status: 303, headers: { Location: '/get-started/', 'Cache-Control': 'no-store' } }
+  }
   if (['sign-in', 'sign-out', 'account'].includes(pathname.split('/')[1])) return handleAccount(request)
   // Where the templates were listed, before a designer's prototypes took
   // its place in the navigation, on 17 December 2026. A 303, as a 301
@@ -381,8 +356,8 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     })
     listening.closeIdleConnections()
     // A Build page's stream never ends by itself. Ended, the page opens
-    // another, to whichever server is there by then. An agent waiting for
-    // a message is answered, and asks again, likewise.
+    // another, to whichever server is there by then. Claude stops, and says
+    // so when the next server starts.
     ports.watching.endAll()
     ports.conversations.endAll()
   })

@@ -7,8 +7,8 @@
  * http:// or https://, written out. Punctuation after it, such as the full
  * stop ending a sentence, or a bracket closing around it, isn't part of it.
  *
- * An agent's messages can have a little Markdown, `blocksOf`, as agents
- * write it whatever they're told: paragraphs, headings, bulleted and numbered
+ * Claude's messages can have a little Markdown, `blocksOf`, as it writes it
+ * whatever it's told: paragraphs, headings, bulleted and numbered
  * lists, code blocks, bold, italics, code and links. That's all there is.
  * Anything else, such as a table, a quote, a rule, an image or HTML, is the
  * text it's written as. It follows CommonMark, but for these, which suit a
@@ -97,7 +97,7 @@ function skipBlank(lines, at) {
 const linesOf = text => text.replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/^[ \t]+/, space => space.replaceAll('\t', '    ')))
 
 /**
- * The blocks of an agent's message, `text`, in order, each one of:
+ * The blocks of one of Claude's messages, `text`, in order, each one of:
  *
  * - `{ paragraph }` or `{ heading }`, a list of pieces. Its level isn't kept
  * - `{ code }`, a code block's text

@@ -1,10 +1,10 @@
 /**
- * What a designer, through their agent, can do with their prototypes: check
- * one without saving it, save a new one, save a new version of one, read
- * one, and list them. And, in their account, start one from a template, find
- * one to share it, and delete one.
+ * What a designer can do with their prototypes: start one from a template,
+ * list them, find one to share it, and delete one. And what Claude can, as it
+ * works on one with them: check its draft without saving it, and save it as a
+ * new version.
  *
- * Each takes the designer, as `authenticate` found them, and the ports it
+ * Each takes the designer, as their session found them, and the ports it
  * needs:
  *
  * - `store`: where prototypes and their versions are kept
@@ -19,8 +19,6 @@
  */
 import { costLine, costOf } from '../domain/cost.js'
 import { isAdmin, mayOpen, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../domain/prototype.js'
-import { hasConnected } from '../domain/token.js'
-import { makeToken } from './designers.js'
 import { costThisMonth } from './spending.js'
 
 /**
@@ -44,43 +42,22 @@ export function createPrototype(designer, text, { store, check, newId, now }) {
 
 /**
  * Starts a new prototype for the designer, in their account, from one of the
- * site's templates, with the title they give it in place of the template's,
- * and makes a token for their agent to work on it with, labelled with the
- * title, unless there's an agent built in to the Build page, which needs
- * none: one nobody uses is a needless risk. `asked` is the form: `{ template, title }`. Ports, besides
- * `createPrototype`'s and `makeToken`'s:
+ * site's templates, with the title they give it in place of the template's.
+ * `asked` is the form: `{ template, title }`. Ports, besides
+ * `createPrototype`'s:
  *
  * - `templates`: the names of the templates it may start from
  * - `templateText(name)`: a template's text
- * - `hasBuiltIn`: whether there's an agent built in to the Build page
  *
- * Returns `{ started: { id, title, token } }`, the token, if there's one,
- * shown once and never kept, or `{ errors }`, each `{ field, text }`.
+ * Returns `{ started: { id } }`, or `{ errors }`, each `{ field, text }`.
  */
 export function startPrototype(designer, asked, ports) {
   const read = readStart(asked, ports.templates)
   if (read.errors) return read
   const { template, title } = read.asked
-  const created = fromTemplate(designer, template, title, ports)
+  const created = createPrototype(designer, titled(ports.templateText(template), title), ports)
   if (created.errors) return { errors: [{ field: 'template', text: 'That template cannot be started at the moment. Select another' }] }
-  const { id } = created.saved
-  if (ports.hasBuiltIn) return { started: { id, title } }
-  return { started: { id, title, token: makeToken(designer.email, title, ports, id).token } }
-}
-
-/** Saves a template, `template`, by its name, with `title` in place of its own, as the designer's new prototype. */
-function fromTemplate(designer, template, title, ports) {
-  return createPrototype(designer, titled(ports.templateText(template), title), ports)
-}
-
-/**
- * Whether an agent has connected to one of the designer's prototypes, with
- * a token made for it when they started it: `{ connected }`, or
- * `{ notFound }`.
- */
-export function agentConnected(designer, id, { store }) {
-  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
-  return { connected: store.tokensFor(id).some(hasConnected) }
+  return { started: { id: created.saved.id } }
 }
 
 /**
@@ -98,12 +75,6 @@ export function savePrototype(designer, id, text, { store, check, now, watching 
   return { saved: { id, version } }
 }
 
-/** The latest version of one of the designer's prototypes, as it was saved. */
-export function getPrototype(designer, id, { store }) {
-  if (!mayOpenPrototype(designer, id, store)) return { notFound: true }
-  return { found: store.latestVersion(id) }
-}
-
 /**
  * A prototype the designer may open, for its page in their account: its id,
  * its latest version's title, and its designer's address, `madeBy`.
@@ -118,8 +89,7 @@ export function findPrototype(designer, id, { store }) {
  * Deletes one of the designer's prototypes. It's hidden, not removed: it
  * leaves every list, its invitations stop working at once, and it's answered
  * everywhere as one that doesn't exist. A Build page open on it stops
- * hearing anything at once, and an agent waiting for a message about it is
- * told it doesn't exist. Every version and invitation of it is kept, so it
+ * hearing anything at once, and Claude stops. Every version and invitation of it is kept, so it
  * can be restored, but not its conversation: that's deleted for good.
  * Returns `{ deleted }`, its id.
  */
@@ -213,8 +183,7 @@ function details(text, prototype) {
  * it: it's theirs, or they're an admin, signed in. Every use case asks
  * this, and the viewer's gate, the prototype it loads and the Build page do
  * too. A deleted one is no one's, by `mayOpen`, so deleting closes
- * everything at once. A token never makes an admin, so the API stays each
- * designer's own.
+ * everything at once.
  */
 export function mayOpenPrototype(designer, id, store) {
   return mayOpen(store.prototype(id), designer)

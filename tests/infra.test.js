@@ -195,7 +195,7 @@ test('the built-in agent is off unless it\'s switched on, and then all it needs 
   // Nothing to do with it is anywhere else, but where it's named: so with it
   // off, neither the task nor its roles have anything of it.
   const rest = ecs.replace(/^\s*#.*$/gm, '').split('\n').filter(line => /agent|bedrock/i.test(line) && !line.includes('var.built_in_agent ? ')).map(line => line.trim())
-  assert.deepEqual(rest.map(line => line.split(/\s+= /)[0]), ['agent_model', 'agent_model_arn', 'resources', 'actions'])
+  assert.deepEqual(rest.map(line => line.split(/\s+= /)[0]), ['agent_model', 'agent_model_arn', 'actions'])
   // The settings are the server's.
   assert.ok(main.includes('process.env.AGENT_MODEL'))
   assert.ok(!ecs.includes('AGENT_TEST_URL'))
@@ -221,12 +221,10 @@ test('the boundary allows the same model, and no more of Bedrock', () => {
   ])
 })
 
-test('the server isn\'t given the old list of who has the built-in agent, but ECS may still read it, for a deploy that\'s put back', () => {
-  assert.doesNotMatch(ecs, /AGENT_DESIGNERS/)
-  assert.doesNotMatch(variables, /agent_designers/)
-  const execution = /^data "aws_iam_policy_document" "execution" {\n([\s\S]*?)^}$/m.exec(ecs)[1]
-  assert.match(execution, /statement {\s*actions\s*= \["ssm:GetParameters"\]\s*resources = \["arn:aws:ssm:\$\{var\.region\}:\$\{data\.aws_caller_identity\.current\.account_id\}:parameter\/\$\{var\.project_name\}\/agent-designers"\]\s*}/)
-  // Those two parameters are all the server's roles may ever read.
+test('nothing but the boundary names the old list of who has the built-in agent, or lets anything read it', () => {
+  for (const file of [ecs, variables]) assert.doesNotMatch(file, /agent[-_]designers/i)
+  // The most the server's roles may ever read. The list is left in it until
+  // infra/bootstrap/, which an admin applies by hand, is next changed.
   const reads = boundary.filter(statement => statement.actions.some(action => /^(ssm:|\*)/i.test(action)))
   assert.deepEqual(reads.map(({ actions, resources }) => ({ actions, resources })), ['notify-api-key', 'agent-designers'].map(parameter => (
     { actions: ['ssm:GetParameters'], resources: [`"arn:aws:ssm:\${var.region}:\${local.account_id}:parameter/\${var.project_name}/${parameter}"`] })))

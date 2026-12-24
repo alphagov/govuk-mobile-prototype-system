@@ -54,7 +54,7 @@ variable "allowed_email_domains" {
 }
 
 variable "admins" {
-  description = "The addresses of the admins, who, signed in, may see and change every designer's prototypes, and restore deleted ones. Only a session makes an admin: their agents' tokens reach only their own prototypes."
+  description = "The addresses of the admins, who, signed in, may see and change every designer's prototypes, and restore deleted ones."
   type        = list(string)
   default     = []
 }

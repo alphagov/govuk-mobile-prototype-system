@@ -266,12 +266,10 @@ test('without a model, a designer is sent nothing of what it cost, nor is an adm
   usedBefore(used, 300_000)
   for (const who of [cat, admin]) {
     const [without, withIt] = [await watch(id, who), await watch(used, who)]
-    await say(id, cat)
-    await eventually(() => without.events.some(([event]) => event === 'message'), 'the message')
     without.close()
     withIt.close()
     assert.ok(!without.events.some(([event]) => event === 'cost'), who.email)
-    assert.doesNotMatch(JSON.stringify(without.events), /cost|Claude|\$/i)
+    assert.doesNotMatch(JSON.stringify(without.events), /cost|\$/i)
     assert.deepEqual(withIt.costs(), [{ text: 'Estimated cost: $3.30' }], who.email)
   }
 }))
@@ -360,7 +358,7 @@ test('in Chrome, without a model, a designer sees no cost', needs('Chrome', CHRO
   const { page, close } = await chrome()
   try {
     await open(page, cat.email, fresh(cat))
-    await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is not connected'`, 'the stream opening')
+    await until(page, `document.querySelector('.viewer-build__status').textContent === 'Claude is not set up on this site'`, 'the stream opening')
     assert.equal(await page.evaluate(`${COST}.checkVisibility()`), false)
     assert.doesNotMatch(await page.evaluate(`document.querySelector('.viewer-build').innerText`), /cost/i)
   } finally {

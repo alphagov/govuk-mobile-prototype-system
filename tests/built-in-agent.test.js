@@ -1,15 +1,15 @@
 // The agent built in to the Build page, against the server as it's really
 // run, with a fake of Amazon Bedrock (tests/helpers/model.js) for it to
-// ask. The designer says something on the page, and the prototype changes,
-// with no agent of theirs. It has never been tried with the real model
+// ask. The designer says something on the page, and the prototype changes.
+// It has never been tried with the real model
 // here: a test never has credentials.
 import { test, before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { MAX_STEPS, MAX_TOKENS, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY } from '../src/domain/built-in-agent.js'
+import { MAX_STEPS, MAX_TOKENS, REFERENCES, WAS_STOPPED, WHILE_WORKING, WHY } from '../src/domain/built-in-agent.js'
 import { SECRET, TOKEN, agentSettings, says, startModel, using } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { ROOT, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 // In everything said here, by either side, so a test can find it's nowhere it shouldn't be.
 const SAID = 'marmalade'
@@ -38,7 +38,6 @@ const admin = { email: 'admin@dsit.gov.uk' }
 
 before(async () => {
   model = await startModel()
-  ada.token = (await runToken({ STORE: store }, ada.email)).token
   running = await startServer({ STORE: store, ADMINS: admin.email, ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   for (const who of [ada, bob, cat, admin]) who.cookie = await signIn(running, who.email)
 })
@@ -84,7 +83,6 @@ const post = (path, who, { origin = running.base, body } = {}) => fetch(`${runni
 })
 const say = (id, text, who = ada) => post(`/build/${id}/messages`, who, { body: { text } })
 const stop = (id, who = ada, more) => post(`/build/${id}/stop`, who, more)
-const api = (path, options = {}) => fetch(`${running.base}/api/prototypes/${path}`, { ...options, headers: { Authorization: `Bearer ${ada.token}` } })
 const draftOf = async (id, who = ada) => (await fetch(`${running.base}/build/${id}/draft`, { headers: { Cookie: who.cookie } })).text()
 
 /** A Build page open on a prototype: what it's been sent, and `until`, which waits for something in it. */
@@ -157,7 +155,7 @@ test('it changes the prototype as asked: an edit that fails the checks, a fix, a
   assert.equal(sent.status, 201)
   assert.equal(await page.reply(), `The home screen says Welcome now, ${SAID}.`)
 
-  // The edit that broke it was made, and what the checks said came back, as any agent hears it.
+  // The edit that broke it was made, and what the checks said came back.
   assert.equal(failed.is_error, false)
   assert.ok(JSON.parse(failed.content).errors.length > 0)
   assert.match(await draftOf(id), /"text": "Welcome"/)
@@ -169,11 +167,11 @@ test('it changes the prototype as asked: an edit that fails the checks, a fix, a
   assert.deepEqual(resultsIn(last()).map(({ is_error }) => is_error), [false, false])
   assert.equal(JSON.parse(resultsIn(last())[1].content).watching, 1)
   // The page was told it was working, and that it read the message.
-  assert.ok(page.events.some(({ event, data }) => event === 'agent' && data.working && data.answers === 'built-in'))
+  assert.ok(page.events.some(({ event, data }) => event === 'agent' && data.working))
   assert.equal(page.agent().delivered, (await sent.json()).id)
 }))
 
-test('what it sends: the model, the skill, its tools and no more, and the cache asked for', () => onPage(async (id, page) => {
+test('what it sends: the model, the guidance, its tools and no more, and the cache asked for', () => onPage(async (id, page) => {
   script(says(`Hello, ${SAID}`))
   await say(id, `What can you do, ${SAID}?`)
   await page.reply()
@@ -183,10 +181,9 @@ test('what it sends: the model, the skill, its tools and no more, and the cache 
   assert.deepEqual(body.system.map(({ cache_control }) => cache_control), [{ type: 'ephemeral' }])
   assert.deepEqual(body.messages.at(-1).content.at(-1).cache_control, { type: 'ephemeral' })
   assert.equal(body.thinking, undefined)
-  // All of the skill, but for its front matter, which is for the agent choosing it.
-  const skill = readFileSync(`${ROOT}skills/prototype-build/SKILL.md`, 'utf8')
-  assert.ok(body.system[0].text.includes(skill.slice(skill.indexOf('\n---\n') + 5).trim()))
-  assert.deepEqual(body.tools.map(({ name }) => name), [...TOOL_NAMES, 'read_reference'])
+  // All of the guidance, but for its references, which it's told are there.
+  assert.ok(body.system[0].text.includes(readFileSync(`${ROOT}src/guidance/building.md`, 'utf8').trim()))
+  assert.deepEqual(body.tools.map(({ name }) => name), ['view_draft', 'replace_text', 'insert_lines', 'save_draft', 'restart_draft', 'show', 'read_reference'])
   // It's never told the prototype's id, and no tool takes one.
   assert.ok(!JSON.stringify(body).includes(id))
   for (const { input_schema: { properties } } of body.tools) assert.equal(properties.prototype ?? properties.id, undefined)
@@ -205,15 +202,15 @@ test('it carries on the same conversation, with everything before it as it was, 
   ])
 }))
 
-test('it reads the skill\'s references by name, and nothing else', () => onPage(async (id, page) => {
+test('it reads the guidance\'s references by name, and nothing else', () => onPage(async (id, page) => {
   script(
     using(...REFERENCES.map(name => ['read_reference', { name }])),
     body => {
       for (const [index, { content, is_error }] of resultsIn(body).entries()) {
         assert.equal(is_error, false)
-        assert.equal(content, readFileSync(`${ROOT}skills/prototype-build/references/${REFERENCES[index]}.md`, 'utf8'))
+        assert.equal(content, readFileSync(`${ROOT}src/guidance/references/${REFERENCES[index]}.md`, 'utf8'))
       }
-      return using(...['../SKILL', 'references/screens.md', '/etc/hosts', 'constructor', '__proto__', '', 7, null, ['screens']].map(name => ['read_reference', { name }]), ['read_reference', {}])
+      return using(...['../building', 'references/screens.md', '/etc/hosts', 'constructor', '__proto__', '', 7, null, ['screens']].map(name => ['read_reference', { name }]), ['read_reference', {}])
     },
     says(`Read, ${SAID}`),
   )
@@ -232,9 +229,8 @@ test('it\'s told to follow GOV.UK\'s patterns, and reads them', () => onPage(asy
   await page.reply()
   const { system, tools } = last()
   const told = system.map(({ text }) => text).join('')
-  assert.match(told, /Read patterns with read_reference before you plan, add or change a question/)
-  // The skill points to it too, and it may ask for it by name.
-  assert.match(told, /references\/patterns\.md/)
+  assert.match(told, /Read \[patterns\]\(references\/patterns\.md\) before you plan, add or change a question/)
+  // It may ask for it by name.
   assert.ok(tools.find(({ name }) => name === 'read_reference').input_schema.properties.name.enum.includes('patterns'))
   const [patterns, equality] = resultsIn(last())
   assert.equal(patterns.is_error, false)
@@ -311,7 +307,7 @@ test('two designers\' conversations are apart, at the same time', () => onPage((
 test('only the prototype\'s designer can ask it, or stop it: an admin only watches', () => onPage((id, page) => onPage(async (_, adminsPage) => {
   const working = held(says(`Done, ${SAID}`))
   script(working.answer)
-  assert.deepEqual(adminsPage.events.find(({ event }) => event === 'talk')?.data ?? (await adminsPage.until(({ events }) => events.length > 0, 'anything'), adminsPage.events[0].data), { talk: false })
+  assert.deepEqual(adminsPage.events.find(({ event }) => event === 'talk')?.data ?? (await adminsPage.until(({ events }) => events.length > 0, 'anything'), adminsPage.events[0].data), { talk: false, claude: true })
   for (const who of [admin, bob, null]) {
     assert.equal((await say(id, `Mine now, ${SAID}`, who)).status, 404)
     assert.equal((await stop(id, who)).status, 404)
@@ -375,33 +371,6 @@ test('deleting the prototype stops it, and it says nothing', async () => {
   assert.equal(model.requests.length, 1)
   assert.equal((await say(id, `Hello, ${SAID}?`)).status, 404)
 })
-
-test('while an agent of the designer\'s is connected, it answers, and Claude doesn\'t', () => onPage(async (id, page) => {
-  script(says(`Mine, ${SAID}`))
-  await page.until(() => page.agent(), 'the page knowing')
-  assert.equal(page.agent().answers, 'built-in')
-  const waiting = api(`${id}/messages?wait=20`)
-  await page.until(() => page.agent().listening, 'their agent listening')
-  assert.equal(page.agent().answers, 'outside')
-  await say(id, `Who's there, ${SAID}?`)
-  assert.deepEqual((await (await waiting).json()).messages.map(({ text }) => text), [`Who's there, ${SAID}?`])
-  // Their agent is working on it, so the next is for it too.
-  await say(id, `And now, ${SAID}?`)
-  await new Promise(resolve => setTimeout(resolve, 200))
-  assert.equal(model.requests.length, 0)
-  assert.equal(page.agent().answers, 'outside')
-}))
-
-test('it leaves the designer\'s message to an agent of theirs that\'s working, though not listening', () => onPage(async (id, page) => {
-  script(says(`Mine, ${SAID}`))
-  assert.equal((await api(`${id}/draft`)).status, 200)
-  await page.until(() => page.agent()?.working, 'their agent working')
-  assert.deepEqual([page.agent().listening, page.agent().answers], [false, 'outside'])
-  await say(id, `Who's there, ${SAID}?`)
-  await new Promise(resolve => setTimeout(resolve, 200))
-  assert.equal(model.requests.length, 0)
-  assert.deepEqual(page.replies(), [])
-}))
 
 // How the model can stop, and what the designer hears. After each, it can
 // be asked again, and either goes on with the conversation or starts again.
@@ -496,7 +465,7 @@ test('everyone who can sign in has it, without being named anywhere, and an admi
       assert.equal((await say(id, `Hello, ${SAID}`, admin)).status, 404)
       assert.equal((await say(id, `Anyone there, ${SAID}?`, who)).status, 201)
       assert.equal(await page.reply(), `Here, ${SAID}`)
-      for (const each of [page, watching]) assert.equal(each.agent().answers, 'built-in')
+      assert.equal(await watching.reply(), `Here, ${SAID}`)
       assert.deepEqual(await (await stop(id, who)).json(), { stopped: false })
     }, id, admin), fresh(who), who)
   }

@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
-import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { inviteTo, startPrototype, withdrawFrom } from './helpers/prototypes.js'
+import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
 const SCHEMA = `${ROOT}node_modules/govuk-mobile-prototype-schema/`
 const APP = `${ROOT}viewer/`
@@ -16,10 +16,8 @@ const store = testStore()
 const EMAIL = 'ada@example.gov.uk'
 let running
 let base
-let token
 
 before(async () => {
-  token = (await runToken({ STORE: store }, EMAIL)).token
   running = await startServer({ STORE: store })
   base = running.base
 })
@@ -143,11 +141,8 @@ test('an address written any way but the plain one is refused, before anything e
 
 test('an invitation opens the designer\'s prototype in the viewer', async () => {
   const prototype = readFileSync(`${SCHEMA}prototypes/app.json`, 'utf8')
-  const saved = { id: startPrototype(store, EMAIL, prototype) }
-  const made = await (await fetch(`${base}/api/prototypes/${saved.id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' })).json()
-
-  const link = new URL(made.url)
-  assert.equal(link.pathname, '/viewer/')
+  const { key } = inviteTo(store, EMAIL, startPrototype(store, EMAIL, prototype))
+  const link = new URL(`${base}/viewer/?prototype=${key}`)
   assert.equal((await fetch(link)).status, 200)
 
   // Where the viewer loads it from: ../prototypes/<name>.json, from /viewer/.
@@ -175,9 +170,8 @@ test('added to a home screen, a template opens itself, named for its title', asy
 
 test('added to a home screen, a designer\'s prototype opens itself, named for it while its invitation is live', async () => {
   const prototype = JSON.parse(readFileSync(`${SCHEMA}prototypes/app.json`, 'utf8'))
-  const saved = { id: startPrototype(store, EMAIL, { ...prototype, title: 'Bin collections' }) }
-  const made = await (await fetch(`${base}/api/prototypes/${saved.id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' })).json()
-  const key = new URL(made.url).searchParams.get('prototype')
+  const id = startPrototype(store, EMAIL, { ...prototype, title: 'Bin collections' })
+  const { id: invitation, key } = inviteTo(store, EMAIL, id)
   const manifest = name => fetch(`${base}/viewer/manifest.webmanifest?prototype=${name}`).then(response => response.json())
 
   const invited = await manifest(key)
@@ -185,8 +179,8 @@ test('added to a home screen, a designer\'s prototype opens itself, named for it
   assert.equal(invited.name, 'Bin collections')
 
   const viewers = JSON.parse(readFileSync(`${APP}manifest.webmanifest`, 'utf8'))
-  assert.equal((await manifest(saved.id)).name, viewers.name, 'by the prototype\'s id: not its title')
-  await fetch(`${base}/api/prototypes/${saved.id}/invitations/${made.invitation.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
+  assert.equal((await manifest(id)).name, viewers.name, 'by the prototype\'s id: not its title')
+  withdrawFrom(store, EMAIL, id, invitation)
   assert.equal((await manifest(key)).name, viewers.name, 'withdrawn: not its title')
 })
 
@@ -217,15 +211,16 @@ function go(path, mode = 'navigate') {
   })
 }
 
-async function invited(title) {
+/** A prototype with an invitation: its id, the invitation's, and its key. */
+function invited(title) {
   const prototype = JSON.parse(readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8'))
-  const saved = { id: startPrototype(store, EMAIL, { ...prototype, title }) }
-  const made = await (await fetch(`${base}/api/prototypes/${saved.id}/invitations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' })).json()
-  return { id: saved.id, invitation: made.invitation.id, key: new URL(made.url).searchParams.get('prototype') }
+  const id = startPrototype(store, EMAIL, { ...prototype, title })
+  const { id: invitation, key } = inviteTo(store, EMAIL, id)
+  return { id, invitation, key }
 }
 
 test('going to the viewer opens it only with a live invitation\'s key', async () => {
-  const { key } = await invited('Open')
+  const { key } = invited('Open')
   for (const mode of ['navigate', null]) {
     assert.equal((await go(`/viewer/?prototype=${key}`, mode)).status, 200, `${mode ?? 'a crawler'}, with a key`)
     for (const path of ['/viewer/', '/viewer/index.html', '/viewer/?prototype=app', '/viewer/?prototype=empty-screen', `/viewer/?prototype=k${'a'.repeat(52)}`, '/viewer/index.html?prototype=app']) {
@@ -238,9 +233,9 @@ test('going to the viewer opens it only with a live invitation\'s key', async ()
 })
 
 test('once an invitation is withdrawn, its link no longer opens the viewer', async () => {
-  const { id, invitation, key } = await invited('Withdrawn')
+  const { id, invitation, key } = invited('Withdrawn')
   assert.equal((await go(`/viewer/?prototype=${key}`)).status, 200)
-  await fetch(`${base}/api/prototypes/${id}/invitations/${invitation}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
+  withdrawFrom(store, EMAIL, id, invitation)
   assert.equal((await go(`/viewer/?prototype=${key}`)).status, 404)
 })
 
@@ -264,7 +259,7 @@ test('under /preview/, the viewer opens any template, with everything it loads',
 })
 
 test('/preview/ is only the viewer and what it loads', async () => {
-  for (const path of ['/preview', '/preview/', '/preview/templates/', '/preview/api/prototypes', '/preview/health', '/preview/agents.md']) {
-    assert.equal((await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } })).status, 404, path)
+  for (const path of ['/preview', '/preview/', '/preview/templates/', '/preview/api/prototypes', '/preview/mcp', '/preview/health', '/preview/account/']) {
+    assert.equal((await fetch(`${base}${path}`)).status, 404, path)
   }
 })

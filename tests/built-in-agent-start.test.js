@@ -31,18 +31,17 @@ async function opened(running, id, cookie) {
   return [...text.matchAll(/^event: (\w+)\ndata: (.*)$/gm)].map(([, event, data]) => [event, JSON.parse(data)])
 }
 
-test('without a model, there\'s no such agent: nothing answers, nothing says there\'s one, and there\'s nothing to stop', async () => {
+test('without a model, there\'s no Claude: a message is refused, as nothing would answer it, and there\'s nothing to stop', async () => {
   const running = await startServer({ STORE: store, ...agentSettings(model), AGENT_MODEL: '', ...NO_NOTIFY })
   try {
     const cookie = await signIn(running, email)
     const id = startPrototype(store, email, PROTOTYPE)
-    // Neither its introduction nor its cost, nor who would answer.
+    // Neither its introduction nor its cost, and the page is told it isn't here.
     const events = await opened(running, id, cookie)
     assert.deepEqual(events.map(([event]) => event), ['talk', 'version', 'draft', 'look', 'agent'])
-    assert.deepEqual(events.at(-1)[1], { listening: false, working: false, delivered: 0 })
-    assert.equal((await post(running, `/build/${id}/messages`, cookie, { text: 'Hello?' })).status, 201)
-    // Answered as an address there isn't.
-    assert.equal((await post(running, `/build/${id}/stop`, cookie)).status, (await post(running, `/build/${id}/nothing`, cookie)).status)
+    assert.deepEqual([events[0][1], events.at(-1)[1]], [{ talk: true, claude: false }, { working: false, delivered: 0 }])
+    assert.equal((await post(running, `/build/${id}/messages`, cookie, { text: 'Hello?' })).status, 503)
+    assert.deepEqual(await (await post(running, `/build/${id}/stop`, cookie)).json(), { stopped: false })
     await new Promise(resolve => setTimeout(resolve, 300))
     assert.equal(model.requests.length, 0)
   } finally {
@@ -90,7 +89,7 @@ test('with a model, a designer has it, over HTTPS too, and a list of designers l
   try {
     const cookie = await signIn(running, email)
     const id = startPrototype(store, email, PROTOTYPE)
-    assert.deepEqual((await opened(running, id, cookie)).find(([event]) => event === 'agent')[1], { listening: false, working: false, delivered: 0, answers: 'built-in' })
+    assert.deepEqual((await opened(running, id, cookie)).find(([event]) => event === 'talk')[1], { talk: true, claude: true })
   } finally {
     running.stop()
     await running.exited

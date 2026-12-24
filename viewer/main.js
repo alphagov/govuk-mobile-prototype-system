@@ -61,7 +61,7 @@ if (errors) {
 }
 document.title = `${prototype.title} – Prototype viewer`
 
-// The Build page: the designer's own prototype, changing as their agent
+// The Build page: the designer's own prototype, changing as Claude
 // works on it. Only when the server says so (build.js).
 const building = document.querySelector('meta[name="viewer-build"]') !== null
 // The version on show, and the bank's tables it uses: on the Build page, a
@@ -118,7 +118,7 @@ const display = createDisplay(document.getElementById('app'), {
   frame: document.querySelector('govuk-prototype-frame'),
   notes: notes.show,
   // On the Build page, each component is marked with where it's written,
-  // so the agent can point at one.
+  // so Claude can point at one.
   sandbox: building && sandbox ? markFrames(sandbox) : sandbox,
 })
 const show = building ? view => display(markWhere(view)) : display

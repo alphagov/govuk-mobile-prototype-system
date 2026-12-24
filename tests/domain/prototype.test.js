@@ -1,8 +1,7 @@
 // What a saved prototype must be, before the schema's checker looks at it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_DEPTH, MAX_TITLE, MAX_VALUES, PROTOTYPE_ID, mayOpen, mayTalk, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../../src/domain/prototype.js'
-import { MAX_LABEL } from '../../src/domain/token.js'
+import { MAX_DEPTH, MAX_VALUES, PROTOTYPE_ID, mayOpen, mayTalk, readPrototype, readStart, schemaVersionOf, titleOf, titled } from '../../src/domain/prototype.js'
 
 const nested = levels => `${'{"a":'.repeat(levels - 1)}{}${'}'.repeat(levels - 1)}`
 
@@ -91,8 +90,6 @@ test('starting a prototype takes one of the templates named, and a title, trimme
   assert.deepEqual(readStart({ template: 'APP', title: 'A' }, names).errors.map(({ field }) => field), ['template'])
   assert.deepEqual(readStart({ template: 'toString', title: 'A' }, names).errors.map(({ field }) => field), ['template'])
   assert.deepEqual(readStart({}, names).errors.map(({ field }) => field), ['template', 'title'])
-  // The agent's link it's given is labelled with the title.
-  assert.ok(MAX_TITLE <= MAX_LABEL)
 })
 
 test('a template, titled, is the same, with the title in its own place', () => {

@@ -1,4 +1,4 @@
-// The skill's examples, run: tests/skills.test.js holds that each passes the
+// The guidance's examples, run: tests/guidance.test.js holds that each passes the
 // checks, but the checks don't know where Back goes, or that a table that's
 // looked up isn't named in `uses`. So these run them through the schema's own
 // engine, as the viewer does, pressing what a person would.
@@ -10,7 +10,7 @@ import { back, change, press, showing, start, view } from 'govuk-mobile-prototyp
 import { examples, parse } from './helpers/examples.js'
 import { ROOT } from './helpers/run.js'
 
-const REFERENCES = `${ROOT}skills/prototype-build/references`
+const REFERENCES = `${ROOT}src/guidance/references`
 const bank = Object.fromEntries(TABLES.map(name => [name, JSON.parse(readFileSync(`${ROOT}node_modules/govuk-mobile-prototype-schema/bank/${name}.json`, 'utf8'))]))
 const from = file => examples(REFERENCES).filter(example => example.file.endsWith(`/${file}`))
 
@@ -65,7 +65,7 @@ function answered(kind, prototype = form) {
   return person
 }
 
-test('in the skill\'s form, Back from the answers goes to the last question, whichever answer is changed first', () => {
+test('in the guidance\'s form, Back from the answers goes to the last question, whichever answer is changed first', () => {
   const person = answered('Hedge')
   const before = ['height', 'hedge-length', 'kind', 'start']
   assert.deepEqual(person.behind(), before)
@@ -86,7 +86,7 @@ test('in the skill\'s form, Back from the answers goes to the last question, whi
   }
 })
 
-test('in the skill\'s form, a question asked only because of a change isn\'t left behind the answers', () => {
+test('in the guidance\'s form, a question asked only because of a change isn\'t left behind the answers', () => {
   const person = answered('Topiary')
   person.press('What you’re planting')
   person.press('Hedge')
@@ -98,7 +98,7 @@ test('in the skill\'s form, a question asked only because of a change isn\'t lef
   assert.deepEqual(person.behind(), ['height', 'kind', 'start'])
 })
 
-test('the skill\'s form ends where it started, and Back from there goes where it did before, wherever the form is put', () => {
+test('the guidance\'s form ends where it started, and Back from there goes where it did before, wherever the form is put', () => {
   const home = { components: [{ type: 'button', text: 'Plant a shrub', action: { go: 'start' } }] }
   for (const [prototype, behind] of [[form, []], [{ ...form, start: 'home', screens: { home, ...form.screens } }, ['home']]]) {
     const person = answered('Hedge', prototype)
@@ -112,7 +112,7 @@ test('the skill\'s form ends where it started, and Back from there goes where it
   }
 })
 
-/** The skill's date question, from patterns.md, with what data.md says to add to show it in words. */
+/** The guidance's date question, from patterns.md, with what data.md says to add to show it in words. */
 function dateQuestion() {
   const fields = from('patterns.md').map(({ source }) => parse(source)).find(pieces => Array.isArray(pieces) && pieces.some(({ name }) => name === 'birth-day'))
   const pieces = from('data.md').filter(({ source }) => /typed-(day|month)/.test(source)).map(({ source }) => parse(source))
@@ -126,12 +126,12 @@ function dateQuestion() {
   }
 }
 
-test('a date typed as the skill asks for it is shown in words', () => {
+test('a date typed as the guidance asks for it is shown in words', () => {
   for (const [typed, words] of [
     [['19', '11', '2027'], '19 November 2027'],
     [['03', '03', '1980'], '3 March 1980'],
     [[' 1 ', 'sept', '1980'], '1 September 1980'],
-    // As the skill says: nothing here can tell that this isn't a date.
+    // As the guidance says: nothing here can tell that this isn't a date.
     [['31', '2', '1980'], '31 February 1980'],
   ]) {
     const person = open(dateQuestion())

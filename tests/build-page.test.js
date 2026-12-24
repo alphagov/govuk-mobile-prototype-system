@@ -1,15 +1,17 @@
 // The Build page in a browser, Chrome and Firefox, as a designer uses it:
-// signed in, with their prototype open, while their agent edits its draft,
-// saves it as a new version, and shows them something on it, and they
-// talk. And as an admin
-// watches it, without talking.
+// signed in, with their prototype open, while Claude edits its draft, saves
+// it as a new version, and shows them something on it, and they talk. And as
+// an admin watches it, without talking. The model is a fake.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHROME, launch as chrome } from '../tools/chrome.js'
 import { FIREFOX, launch as firefox } from '../tools/firefox.js'
+import { listInvitations } from '../src/use-cases/invitations.js'
 import { needs, shown } from './helpers/browsers.js'
-import { startPrototype } from './helpers/prototypes.js'
-import { askForLink, removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { askClaude } from './helpers/claude.js'
+import { agentSettings, startModel } from './helpers/model.js'
+import { onStore, startPrototype } from './helpers/prototypes.js'
+import { askForLink, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const PROTOTYPE = {
   version: '0', id: 'details', title: 'Your details', start: 'home',
@@ -30,24 +32,25 @@ const PROTOTYPE = {
   },
 }
 
-
 const store = testStore()
+let model
 let running
-let token
-let id
+let cookie
 
 before(async () => {
-  token = (await runToken({ STORE: store }, 'ada@dsit.gov.uk')).token
-  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  model = await startModel()
+  running = await startServer({ STORE: store, ADMINS: 'admin@dsit.gov.uk', ...agentSettings(model), NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  cookie = await signIn(running, 'ada@dsit.gov.uk')
 })
 
 after(async () => {
   running.stop()
   await running.exited
+  model.stop()
   removeStore(store)
 })
 
-const api = (method, path, body) => fetch(`${running.base}/api/prototypes${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const invitations = id => onStore(store, 'ada@dsit.gov.uk', (ada, ports) => listInvitations(ada, id, ports)).invitations
 
 /** Waits until `expression` is true in the page, for up to 10 seconds. */
 async function until(page, expression, what) {
@@ -70,8 +73,8 @@ const apart = `(() => {
 const press = (page, text) => page.evaluate(`[...document.querySelectorAll('#app button')].find(button => button.textContent.includes(${JSON.stringify(text)})).click()`)
 
 for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', FIREFOX, firefox]]) {
-  test(`in ${browser}, a new version appears in place, and what the agent shows is opened and said`, needs(browser, path), async () => {
-    id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+  test(`in ${browser}, a new version appears in place, and what Claude shows is opened and said`, needs(browser, path), async () => {
+    const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
     const { page, close } = await launch()
     try {
       // Signed in, as a designer does, from the link's page.
@@ -85,23 +88,17 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.deepEqual(await page.evaluate(`[document.querySelector('.viewer-build__back').textContent, document.querySelector('.viewer-build__back').getAttribute('href')]`), ['Your prototypes', '/account/prototypes/'])
       assert.equal(await page.evaluate(`fetch(document.querySelector('.viewer-build__back').href).then(response => response.status)`), 200)
 
-      // No agent has asked for anything yet: it's not connected.
-      await until(page, `document.querySelector('.viewer-build__status').dataset.agent === 'not-connected'`, 'the panel saying the agent isn\'t connected')
-      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status').textContent`), 'Your agent is not connected')
-      // This server has no model for Claude, so it says so, and what to do
-      // instead, rather than leave the designer waiting for an answer.
-      const noClaude = `document.querySelector('.viewer-build__no-claude')`
-      assert.equal(await page.evaluate(`${noClaude}.checkVisibility()`), true)
-      assert.equal(await page.evaluate(`${noClaude}.textContent`), 'Claude is not set up on this site, so nothing will answer you here until you connect an agent of your own: make a link for it (opens in new tab), and tell it this prototype’s title.')
-      assert.equal(await page.evaluate(`${noClaude}.querySelector('a').getAttribute('href')`), '/account/agents')
+      // Claude is there, before anything's said.
+      await until(page, `document.querySelector('.viewer-build__status').dataset.agent === 'connected'`, 'the panel saying Claude is connected')
+      assert.equal(await page.evaluate(`document.querySelector('.viewer-build__status').textContent`), 'Claude is connected')
 
-      // The panel is mostly the conversation: the title and what the agent
-      // is doing above it, and the box to write in below.
+      // The panel is mostly the conversation: the title and whether
+      // Claude is connected above it, and the box to write in below.
       const { conversation, panel } = await page.evaluate(`({
         conversation: document.querySelector('.viewer-build__messages').getBoundingClientRect().height,
         panel: document.querySelector('.viewer-build').getBoundingClientRect().height,
       })`)
-      assert.ok(conversation > panel * 0.7, `the conversation is ${conversation}px of the panel's ${panel}px`)
+      assert.ok(conversation > panel * 2 / 3, `the conversation is ${conversation}px of the panel's ${panel}px`)
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__about').open`), false, 'what\'s useful only now and then folded away')
 
       // The designer goes to a screen, and types.
@@ -113,9 +110,15 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })()`)
 
-      // The agent edits the draft: each change is drawn in place, on the
-      // same screen, with what was typed, before it's saved.
-      const edit = async (old, replacement) => assert.equal((await api('POST', `/${id}/draft/replace`, { old, new: replacement })).status, 200)
+      // They ask Claude for something, and it edits the draft: each change is
+      // drawn in place, on the same screen, with what was typed, before it's saved.
+      const claude = await askClaude(model, { store, base: running.base, cookie }, id)
+      const use = async (name, input) => {
+        const { text, isError } = await claude.use(name, input)
+        assert.equal(isError, false, text)
+        return text
+      }
+      const edit = (old, replacement) => use('replace_text', { old, new: replacement })
       await edit('"level":"1"},"text":"Your details"', '"level":"1"},"text":"Tell us who you are"')
       await until(page, `document.getElementById('app').textContent.includes('Tell us who you are')`, 'the change being drawn')
       assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'Ada Lovelace')
@@ -125,7 +128,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // Part-way through a change, the draft doesn't pass the checks: the
       // panel says so, and the phone keeps the last change that did.
       await edit('"name":"name"}', '"name":"name"},{"type":"txet","text":"We use your name on your licence"}')
-      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Part-way through a change'`, 'the panel saying the agent is part-way through')
+      await until(page, `document.querySelector('.viewer-build__draft').textContent === 'Part-way through a change'`, 'the panel saying Claude is part-way through')
       assert.ok(await page.evaluate(`document.getElementById('app').textContent.includes('Tell us who you are') && !document.getElementById('app').textContent.includes('licence')`))
       assert.equal(await page.evaluate(`document.getElementById('notice').hidden`), true, 'no notice that it can\'t be shown')
       await edit('"type":"txet"', '"type":"text"')
@@ -133,16 +136,15 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.equal(await page.evaluate(`document.querySelector('#app input').value`), 'Ada Lovelace')
 
       // Saved, it's a new version, and the conversation says so.
-      assert.equal((await api('POST', `/${id}/draft/save`)).status, 200)
+      await use('save_draft')
       await until(page, `document.querySelector('.viewer-build__draft').hidden`, 'the panel no longer saying it isn\'t saved')
       assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__notice')].map(notice => notice.textContent)`), ['Saved as version 2'])
       assert.match(await page.evaluate(`document.querySelector('.viewer-build__version').textContent`), /^Latest version: 2, saved at .+\.$/)
 
-      // The agent shows the new sentence, from the home screen.
+      // Claude shows the new sentence, from the home screen.
       await page.evaluate(`document.querySelector('#app govuk-app-nav-bar button[name="back"]').click()`)
       await until(page, `!document.querySelector('#app input')`, 'going back home')
-      const answer = await (await api('POST', `/${id}/show`, { component: '/screens/details/components/3', caption: 'I added this line' })).json()
-      assert.deepEqual(answer, { watching: 1 })
+      assert.equal(await use('show', { component: '/screens/details/components/3', caption: 'I added this line' }), '{"watching":1}')
       await until(page, `document.querySelector('.viewer-build__caption')?.textContent === 'I added this line'`, 'the caption')
       await until(page, `document.querySelector('#app input')?.value === 'Ada Lovelace'`, 'opening the details screen, with what was typed')
       await page.settle()
@@ -158,22 +160,17 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       // that stayed until dismissed looked broken.
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build-outline, .viewer-build__dismiss')`), null)
 
-      // The agent has been working, saving and showing: the conversation
-      // ends with it working, with dots, where its reply will be, until it
-      // replies.
+      // The conversation ends with Claude working, with dots, where its reply
+      // will be, until it replies.
       const lastIsWorking = `document.querySelector('.viewer-build__messages').lastElementChild?.matches('.viewer-build__working')`
-      await until(page, lastIsWorking, 'the agent working, last in the conversation')
+      await until(page, lastIsWorking, 'Claude working, last in the conversation')
       assert.deepEqual(await page.evaluate(`[
         document.querySelector('.viewer-build__working').textContent,
         document.querySelector('.viewer-build__working .viewer-build__dots').getAttribute('aria-hidden'),
         document.querySelector('.viewer-build__status').textContent,
-        document.querySelector('.viewer-build__status').dataset.agent,
         document.querySelector('.viewer-build__light').getAttribute('aria-hidden'),
-      ]`), ['Your agent is working', 'true', 'Your agent is connected', 'connected', 'true'])
-      assert.equal(await page.evaluate(`${noClaude} === null`), true, 'it says nothing will answer, with an agent connected')
-      assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
-      await until(page, `!document.querySelector('.viewer-build__working')`, 'the agent working going when it replies')
-      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to the agent hidden')
+      ]`), ['Claude is working', 'true', 'Claude is connected', 'true'])
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.viewer-build__say')).display`), 'grid', 'the box to talk to Claude hidden')
 
       // The box grows as the designer writes, line by line, to two-fifths
       // of the window, then scrolls.
@@ -188,38 +185,34 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       assert.ok(six > empty + 60, `six lines are ${six}px, empty ${empty}px`)
       assert.ok(await heightWith(100) <= await page.evaluate('innerHeight * 0.4') + 1, 'the box no taller than two-fifths of the window')
 
-      // The designer writes, on two lines, and presses Enter, with no agent
-      // waiting: it waits to be read. The browser says it comes from this
-      // site, or the server would refuse it.
+      // The designer writes, on two lines, and presses Enter, while Claude is
+      // busy: it waits to be read. The browser says it comes from this site,
+      // or the server would refuse it.
       await page.evaluate(`(() => {
         const box = document.querySelector('.viewer-build__box')
         box.value = 'Make the heading shorter\\nPlease'
         box.dispatchEvent(new Event('input', { bubbles: true }))
         box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
       })()`)
-      await until(page, `document.querySelector('.viewer-build__box').value === '' && document.querySelectorAll('.viewer-build__message').length === 2`, 'the message appearing')
+      await until(page, `document.querySelector('.viewer-build__box').value === '' && document.querySelectorAll('.viewer-build__message--designer').length === 2`, 'the message appearing')
       // Sent, it's as small as it was empty.
       assert.equal(await page.evaluate(`document.querySelector('.viewer-build__box').getBoundingClientRect().height`), empty)
-      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.viewer-build__message')].map(item => [item.className, item.querySelector('.viewer-build__text').textContent, item.querySelector('.viewer-build__state')?.textContent ?? 'none'])`), [
-        ['viewer-build__message viewer-build__message--agent', 'I made the details screen', 'none'],
-        ['viewer-build__message viewer-build__message--designer', 'Make the heading shorter\nPlease', 'Not read yet'],
-      ])
+      const theirs = `[...document.querySelectorAll('.viewer-build__message--designer')].at(-1)`
+      assert.deepEqual(await page.evaluate(`[${theirs}.querySelector('.viewer-build__text').textContent, ${theirs}.querySelector('.viewer-build__state').textContent]`), ['Make the heading shorter\nPlease', 'Not read yet'])
 
-      // The agent reads it: it's read, and the agent is working on it.
-      const { messages, next } = await (await fetch(`${running.base}/api/prototypes/${id}/messages?wait=20`, { headers: { Authorization: `Bearer ${token}` } })).json()
-      assert.deepEqual(messages.filter(({ from }) => from === 'designer').map(({ text }) => text), ['Make the heading shorter\nPlease'])
-      await until(page, `document.querySelector('.viewer-build__message--designer .viewer-build__state').textContent === 'Read' && ${lastIsWorking} && document.querySelector('.viewer-build__working').previousElementSibling.matches('.viewer-build__message--designer')`, 'the message read, and the agent working beneath it')
+      // Claude reads it as it takes its next step: it's read, and Claude is working on it.
+      await use('view_draft')
+      await until(page, `${theirs}.querySelector('.viewer-build__state').textContent === 'Read' && ${lastIsWorking} && document.querySelector('.viewer-build__working').previousElementSibling === ${theirs}`, 'the message read, and Claude working beneath it')
 
-      // The agent's reply takes the place of it working, beneath the
-      // designer's message. It's drawn in paragraphs, with its address as a
-      // link, and everything else as text, whatever it says.
-      assert.equal((await api('POST', `/${id}/messages`, { text: 'Done. <b>Have a look</b>\nIt\'s shorter.\n\nIt\'s at https://www.gov.uk/example.' })).status, 201)
-      await until(page, `document.querySelectorAll('.viewer-build__message').length === 3 && !document.querySelector('.viewer-build__working')`, 'the reply')
+      // Claude's reply takes the place of it working, beneath the designer's
+      // message. It's drawn in paragraphs, with its address as a link, and
+      // everything else as text, whatever it says.
+      await claude.reply('Done. <b>Have a look</b>\nIt\'s shorter.\n\nIt\'s at https://www.gov.uk/example.')
+      await until(page, `${theirs}.nextElementSibling?.matches('.viewer-build__message--agent') && !document.querySelector('.viewer-build__working')`, 'the reply')
       assert.deepEqual(await page.evaluate(`(() => {
-        const item = document.querySelectorAll('.viewer-build__message')[2]
+        const item = document.querySelector('.viewer-build__messages').lastElementChild
         const link = item.querySelector('a')
         return {
-          last: item === document.querySelector('.viewer-build__messages').lastElementChild,
           className: item.className,
           who: item.querySelector('.viewer-build__who').textContent,
           paragraphs: [...item.querySelectorAll('.viewer-build__text > p')].map(paragraph => paragraph.textContent),
@@ -227,19 +220,12 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
           link: [link.getAttribute('href'), link.target, link.rel, link.firstChild.textContent],
         }
       })()`), {
-        last: true,
         className: 'viewer-build__message viewer-build__message--agent',
-        who: 'Your agent',
+        who: 'Claude',
         paragraphs: ['Done. <b>Have a look</b>\nIt\'s shorter.', 'It\'s at https://www.gov.uk/example (opens in new tab).'],
         bold: false,
         link: ['https://www.gov.uk/example', '_blank', 'noopener noreferrer', 'https://www.gov.uk/example'],
       })
-      assert.ok(next > 0)
-
-      // Waiting for the next message, it's listening, and not working: still connected.
-      const waiting = fetch(`${running.base}/api/prototypes/${id}/messages?after=${next}&wait=2`, { headers: { Authorization: `Bearer ${token}` } })
-      await until(page, `document.querySelector('.viewer-build__status').textContent === 'Your agent is connected' && !document.querySelector('.viewer-build__working')`, 'the page saying the agent is connected while it listens')
-      await waiting
 
       // An empty message isn't sent: the page says so.
       await page.evaluate(`document.querySelector('.viewer-build__send').click()`)
@@ -249,31 +235,32 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
     }
   })
 
-  test(`in ${browser}, an admin watches the designer's Build page, and reads what's said, but has no box to talk to their agent`, needs(browser, path), async () => {
-    id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
-    assert.equal((await api('POST', `/${id}/messages`, { text: 'I made the details screen' })).status, 201)
+  test(`in ${browser}, an admin watches the designer's Build page, and reads what's said, but has no box to talk to Claude`, needs(browser, path), async () => {
+    const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+    const claude = await askClaude(model, { store, base: running.base, cookie }, id)
+    await claude.reply('I made the details screen')
     const { page, close } = await launch()
     try {
       await page.open(await askForLink(running, 'admin@dsit.gov.uk'))
       assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/prototypes/')
       await shown(page, `${running.base}/build/${id}`)
-      await until(page, `document.querySelectorAll('.viewer-build__message').length === 1`, 'the agent\'s message')
+      await until(page, `document.querySelectorAll('.viewer-build__message').length === 2`, 'what they\'ve said')
       assert.deepEqual(await page.evaluate(`[
         getComputedStyle(document.querySelector('.viewer-build__say')).display,
         document.getElementById('viewer-build-chat').textContent,
-        document.querySelector('.viewer-build__who').textContent,
+        [...document.querySelectorAll('.viewer-build__who')].map(who => who.textContent).join(),
         getComputedStyle(document.querySelector('.viewer-build__watching')).display,
         document.querySelector('.viewer-build__back').textContent,
         document.querySelector('.viewer-build__back').getAttribute('href'),
-        document.querySelector('.viewer-build__no-claude') !== null,
-      ]`), ['none', 'The designer and their agent', 'Their agent', 'block', 'All prototypes', '/account/all-prototypes/', false])
+        document.querySelector('.viewer-build__watching').textContent,
+      ]`), ['none', 'The designer and Claude', 'The designer,Claude', 'block', 'All prototypes', '/account/all-prototypes/', 'Only the designer can talk to Claude.'])
     } finally {
       await close()
     }
   })
 
   test(`in ${browser}, Share, beside Notes, gives the prototype's link, an invitation, the same each time, which opens it without Share`, needs(browser, path), async () => {
-    id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
+    const id = startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
     const { page, close } = await launch()
     try {
       await page.open(await askForLink(running, 'ada@dsit.gov.uk'))
@@ -297,7 +284,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await until(page, `document.querySelector('.viewer-share__link').value !== ''`, 'the link')
       const url = await page.evaluate(`document.querySelector('.viewer-share__link').value`)
       assert.match(url, new RegExp(`^${running.base}/viewer/\\?prototype=`))
-      assert.equal((await (await api('GET', `/${id}/invitations`)).json()).length, 1)
+      assert.equal(invitations(id).length, 1)
 
       // On the page opened again, it gives the same link, and makes no other.
       await shown(page, `${running.base}/build/${id}`)
@@ -307,7 +294,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await page.evaluate(`document.querySelector('.viewer-share__button').click()`)
       await until(page, `document.querySelector('.viewer-share__link').value !== ''`, 'the link again')
       assert.equal(await page.evaluate(`document.querySelector('.viewer-share__link').value`), url)
-      assert.equal((await (await api('GET', `/${id}/invitations`)).json()).length, 1)
+      assert.equal(invitations(id).length, 1)
 
       // Copying it says whether it worked: a headless browser may not let it.
       await page.evaluate(`[...document.querySelectorAll('.viewer-share__button')].find(button => button.textContent === 'Copy link')?.click()`)

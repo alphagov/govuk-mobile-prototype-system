@@ -12,8 +12,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CHROME, launch } from '../tools/chrome.js'
 import { needs, shown } from './helpers/browsers.js'
-import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { inviteTo, startPrototype, withdrawFrom } from './helpers/prototypes.js'
+import { ROOT, removeStore, startServer, testStore } from './helpers/run.js'
 
 const emptyScreen = JSON.parse(readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8'))
 
@@ -37,7 +37,6 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
   // The browser first, so a server is never left running if it can't start.
   const { page, close } = await launch()
   const store = testStore()
-  const { token } = await runToken({ STORE: store }, 'ada@example.gov.uk')
   const server = await startServer({ STORE: store })
   let stopped
   const stop = () => {
@@ -45,10 +44,9 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
     return stopped
   }
   try {
-    const send = (method, path, body) => fetch(`${server.base}/api/${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body })
-    const saved = { id: startPrototype(store, 'ada@example.gov.uk', invited) }
-    const made = await (await send('POST', `prototypes/${saved.id}/invitations`, '{}')).json()
-    const link = made.url
+    const id = startPrototype(store, 'ada@example.gov.uk', invited)
+    const { id: invitation, key } = inviteTo(store, 'ada@example.gov.uk', id)
+    const link = `${server.base}/viewer/?prototype=${key}`
     const viewer = new URL('./', link).href
 
     // Once, for the worker to install and take the page; then again, as a
@@ -63,12 +61,11 @@ test('a withdrawn prototype can\'t be opened offline, and the viewer\'s own stil
 
     const addresses = await kept(page)
     assert.ok(addresses.includes(viewer), 'the viewer\'s page is kept')
-    const key = new URL(link).searchParams.get('prototype')
-    assert.deepEqual(addresses.filter(address => address.includes(key) || address.includes(saved.id)), [])
+    assert.deepEqual(addresses.filter(address => address.includes(key) || address.includes(id)), [])
 
     // Withdrawn, then no connection: the server stops, which is what having
     // none is to the browser.
-    await send('DELETE', `prototypes/${saved.id}/invitations/${made.invitation.id}`)
+    withdrawFrom(store, 'ada@example.gov.uk', id, invitation)
     await stop()
 
     await shown(page, link)

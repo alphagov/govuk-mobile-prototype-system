@@ -1,22 +1,23 @@
 /**
- * The Build page: the viewer, on a designer's own prototype, as their agent
- * works on it. A panel beside the phone is mostly their conversation with
- * the agent. Above it, a link back to the list of prototypes, the
- * prototype's title, and whether the agent is connected: listening for a message, or working. In it, between the messages, a
- * short notice of each version saved, and what the agent shows them: its
- * caption. While the agent works, the
- * conversation ends with it working, with dots, as in any chat, until it
- * replies. Each message is drawn in paragraphs, with its addresses as
- * links, and the agent's from a little Markdown (message.js). Below it, whether the agent has changed the prototype since
- * the latest version, and the box to write to the agent in. What's useful
- * only now and then, such as when the latest version was saved, is behind
- * "About this page". So is clearing the conversation, which is kept until
- * the designer does: it asks first, in a dialog of the browser's own.
+ * The Build page: the viewer, on a designer's own prototype, as Claude works
+ * on it. A panel beside the phone is mostly their conversation with Claude.
+ * Above it, a link back to the list of prototypes, the prototype's title,
+ * whether Claude is connected, and what it's cost on the prototype so far. In
+ * it, between the messages, a short notice of each version saved, and what
+ * Claude shows them: its caption. While Claude works, the conversation ends
+ * with it working, with dots, as in any chat, until it replies, and a button
+ * stops it. Each message is drawn in paragraphs, with its addresses as links,
+ * and Claude's from a little Markdown (message.js). Below it, whether Claude
+ * has changed the prototype since the latest version, and the box to write
+ * in. What's useful only now and then, such as when the latest version was
+ * saved, is behind "About this page". So is clearing the conversation, which
+ * is kept until the designer does: it asks first, in a dialog of the
+ * browser's own.
  *
- * The phone runs the prototype's draft, as the agent edits it: each change
+ * The phone runs the prototype's draft, as Claude edits it: each change
  * that passes the checks appears in place, on the same screen, keeping
- * what's been typed. One that doesn't is the agent part-way through a
- * change, and the phone keeps the last that did. The agent can open a
+ * what's been typed. One that doesn't is Claude part-way through a
+ * change, and the phone keeps the last that did. Claude can open a
  * screen, scroll to a component on it, and say something about it, in a
  * caption. Nothing is drawn over the component, for now: an outline that
  * stayed until dismissed looked broken.
@@ -27,28 +28,23 @@
  *
  * What happens comes from the server as Server-Sent Events, from
  * /build/<id>/events (src/adapters/build.js), each named: `talk`, first,
- * `version`, `draft`, `cost`, `show`, `message`, `cleared`, `agent` and `introduction`. Any other is ignored,
- * so more can be added. They're handled one at a time, in the order they
- * came, so a screen shown in a new draft is shown once that draft is.
+ * `version`, `draft`, `look`, `cost`, `show`, `message`, `cleared`, `agent`
+ * and `introduction`. Any other is ignored, so more can be added. They're
+ * handled one at a time, in the order they came, so a screen shown in a new
+ * draft is shown once that draft is.
  *
- * The box to talk to the agent shows only once `talk` says they may: an
- * admin, on someone else's prototype, only watches, and reads what the
- * designer and their agent say.
+ * The box to talk to Claude shows only once `talk` says they may: an admin,
+ * on someone else's prototype, only watches, and reads what's said. Nor does
+ * it on a server with no model, where Claude isn't, and the panel says so.
  *
  * What the designer says is sent to /build/<id>/messages, and appears once
  * the server sends it back, as every message does, so each page open shows
- * the same conversation. They can always send one. Until an agent reads
- * it, it says it's not read yet; then that it's been read.
+ * the same conversation. They can always send one. Until Claude reads it, it
+ * says it's not read yet; then that it's been read. Where nothing's been said
+ * yet, the server sends what Claude says first, `introduction`, to a designer.
  *
- * An agent, Claude, is built in to this page, unless the server has no model
- * for it, when the panel says so, and what to do instead. The panel names it,
- * so it's plain who gets what they type, unless an agent of
- * theirs is connected, which is who answers instead: `answers`, in the
- * `agent` event, says which. While Claude works, a button stops it. Where
- * nothing's been said yet, the server sends what Claude says first,
- * `introduction`: it's first in the conversation, only while Claude is who
- * answers. What Claude has cost on the prototype so far, `cost`, is under
- * whether it's connected, and changes as it works.
+ * While Claude works, a button stops it. What it's cost on the prototype so
+ * far, `cost`, is under whether it's connected, and changes as it works.
  *
  * Everything here is the viewer's own, outside <govuk-app>, so nothing
  * styles the library's components.
@@ -102,7 +98,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const panel = make('aside', 'viewer-build')
   panel.setAttribute('aria-label', 'Build page')
 
-  // At its top: the prototype's title, and whether the agent is connected,
+  // At its top: the prototype's title, and whether Claude is connected,
   // with a dot, green or red: for sight, as its words say it.
   const header = make('div', 'viewer-build__header')
   // Back to the list it was opened from: the designer's own, or, for an
@@ -126,24 +122,23 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   header.append(back, name, status, cost, connection)
 
   // The conversation fills the rest, with what's happened to the prototype
-  // between its messages: each version saved, and what the agent shows.
-  const chatTitle = make('h3', 'govuk-visually-hidden', 'Your conversation with your agent')
+  // between its messages: each version saved, and what Claude shows.
+  const chatTitle = make('h3', 'govuk-visually-hidden', 'Your conversation with Claude')
   chatTitle.id = 'viewer-build-chat'
   const log = make('ol', 'govuk-body-s viewer-build__messages')
   log.setAttribute('role', 'log')
   log.setAttribute('aria-labelledby', 'viewer-build-chat')
   log.tabIndex = 0
 
-  // The agent working: last in the conversation, while it is, where its
+  // Claude working: last in the conversation, while it is, where its
   // reply will be. Dots bounce: for sight, as its words say it.
   const working = make('li', 'viewer-build__working')
   const dots = make('span', 'viewer-build__dots')
   dots.setAttribute('aria-hidden', 'true')
   dots.append(make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'), make('span', 'viewer-build__dot'))
-  const doing = make('span', 'viewer-build__doing')
-  working.append(dots, doing)
+  working.append(dots, make('span', 'viewer-build__doing', 'Claude is working'))
 
-  // Whether the agent has changed it since the latest version, and whether
+  // Whether Claude has changed it since the latest version, and whether
   // what's on show is the latest change.
   const changing = make('p', 'govuk-body-s viewer-build__draft')
   changing.setAttribute('role', 'status')
@@ -153,7 +148,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   form.id = 'viewer-build-say'
   form.noValidate = true
   form.hidden = true
-  const label = make('label', 'govuk-label govuk-label--s viewer-build__label', 'Message your agent')
+  const label = make('label', 'govuk-label govuk-label--s viewer-build__label', 'Message Claude')
   label.htmlFor = 'viewer-build-message'
   const box = make('textarea', 'govuk-textarea viewer-build__box')
   box.id = 'viewer-build-message'
@@ -170,13 +165,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   // Under the box, on the right, after "About this page", so the conversation keeps
   // the room: outside the form, and part of it by its `form` attribute.
   send.setAttribute('form', form.id)
-  // Stops Claude, built in to the page, while it's working.
+  // Stops Claude, while it's working.
   const stop = make('button', 'govuk-button govuk-button--secondary viewer-build__stop', 'Stop')
   stop.type = 'button'
   stop.hidden = true
   form.append(label, hint, problem, box)
-  // For an admin, in the box's place.
-  const watching = make('p', 'govuk-body-s viewer-build__watching', 'Only the designer can talk to their agent.')
+  // In the box's place, why there isn't one: for an admin, or without Claude.
+  const watching = make('p', 'govuk-body-s viewer-build__watching')
   watching.hidden = true
 
   // What's useful only now and then: GOV.UK's details component.
@@ -186,25 +181,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const aboutText = make('div', 'govuk-details__text')
   const version = make('p', 'govuk-body-s viewer-build__version')
   aboutText.append(version,
-    make('p', 'govuk-body-s', 'Each change the agent makes appears on the phone as it makes it. The agent saves a version when a piece of work is done.'),
+    make('p', 'govuk-body-s', 'Each change Claude makes appears on the phone as it makes it. Claude saves a version when a piece of work is done.'),
     make('p', 'govuk-body-s', 'Enter sends a message. Shift and Enter starts a new line.'))
   const toClaude = make('p', 'govuk-body-s viewer-build__to-claude', 'Your messages and this prototype are sent to Claude, on Amazon Bedrock, in London.')
   toClaude.hidden = true
-  /** How to use an agent of their own, after `before`. */
-  const toOwnAgent = (tag, className, before) => {
-    const how = make(tag, className, before)
-    const agentLinks = make('a', 'govuk-link', 'make a link for it')
-    agentLinks.href = '/account/agents'
-    agentLinks.target = '_blank'
-    agentLinks.rel = 'noopener noreferrer'
-    agentLinks.append(' (opens in new tab)')
-    how.append(agentLinks, ', and tell it this prototype’s title.')
-    return how
-  }
-  const ownAgent = toOwnAgent('p', 'govuk-body-s viewer-build__own-agent', 'To use an agent of your own instead, ')
-  ownAgent.hidden = true
-  // First in the conversation, while nothing will answer there.
-  const noClaude = toOwnAgent('li', 'viewer-build__notice viewer-build__no-claude', 'Claude is not set up on this site, so nothing will answer you here until you connect an agent of your own: ')
   // For the designer alone, as only they can clear it.
   const chat = make('div', 'viewer-build__chat')
   const clear = make('button', 'govuk-button govuk-button--secondary viewer-build__clear', 'Clear this chat')
@@ -212,7 +192,6 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   chat.append(make('p', 'govuk-body-s', 'This chat is kept, so it’s here when you come back. Do not put real personal details in it.'), clear)
   chat.hidden = true
   aboutText.prepend(toClaude, chat)
-  aboutText.append(ownAgent)
   about.append(aboutSummary, aboutText)
 
   // Asks if they're sure: the browser's own dialog, so Escape closes it, and
@@ -338,9 +317,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
   // Who's who in the conversation, as the person on the page reads it: the
   // designer, or an admin watching.
-  let who = { designer: 'You', agent: 'Your agent' }
-  // Which agent it is: theirs, or Claude, built in to the page.
-  let answering = who.agent
+  let designer = 'You'
 
   /** An item in the conversation: who says it, for a screen reader, and what. */
   function drawMessage(from, name, blocks) {
@@ -349,26 +326,13 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     return item
   }
 
-  // What Claude says first, once it's been sent, unless the conversation
-  // had started without it.
-  let introduction
-  /**
-   * Puts it first in the conversation while Claude is who answers, and takes
-   * it out while an agent of theirs is, as it would answer instead. In and
-   * out, rather than hidden, so a screen reader hears it as it does a message.
-   */
-  function introduce() {
-    if (!introduction || introduction.isConnected === (answering === 'Claude')) return
-    if (introduction.isConnected) return introduction.remove()
-    const alone = log.childElementCount === 0
-    log.prepend(introduction)
-    // From its start, if it's longer than there's room for.
-    if (alone) log.scrollTop = 0
-  }
+  // Whether what Claude says first is shown: a stream opened again sends it
+  // again, until something's been said.
+  let introduced = false
 
   // The messages shown, by their ids: a stream opened again sends them again.
   const said = new Set()
-  // The designer's messages shown, by their ids, each saying whether it's been read, and the last an agent has read.
+  // The designer's messages shown, by their ids, each saying whether it's been read, and the last Claude has read.
   const theirs = new Map()
   let delivered = 0
 
@@ -464,15 +428,24 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   })
 
   const handlers = {
-    /** Whether they may talk to the agent: the designer may; an admin only watches. */
-    talk({ talk }) {
-      form.hidden = !talk
-      send.hidden = !talk
+    /**
+     * Whether they may talk to Claude: the designer may; an admin only
+     * watches. And whether Claude is here, as it isn't on a server with no
+     * model, where nothing would answer.
+     */
+    talk({ talk, claude }) {
+      const box = talk && claude
+      form.hidden = !box
+      send.hidden = !box
+      watching.hidden = box
+      watching.textContent = claude ? 'Only the designer can talk to Claude.' : 'Nothing here can change this prototype.'
       chat.hidden = !talk
-      watching.hidden = talk
-      who = talk ? { designer: 'You', agent: 'Your agent' } : { designer: 'The designer', agent: 'Their agent' }
-      answering = who.agent
-      chatTitle.textContent = talk ? 'Your conversation with your agent' : 'The designer and their agent'
+      toClaude.hidden = !claude
+      sureClaude.hidden = !claude
+      status.dataset.agent = claude ? 'connected' : 'not-connected'
+      connected.textContent = claude ? 'Claude is connected' : 'Claude is not set up on this site'
+      designer = talk ? 'You' : 'The designer'
+      chatTitle.textContent = talk ? 'Your conversation with Claude' : 'The designer and Claude'
       back.textContent = talk ? 'Your prototypes' : 'All prototypes'
       back.href = talk ? '/account/prototypes/' : '/account/all-prototypes/'
     },
@@ -493,7 +466,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     /**
      * The draft has changed, or the stream has just opened: fetched, and
      * run if it passes the checks and isn't the one on show. If it doesn't
-     * pass, the agent is part-way through a change, and what's on show
+     * pass, Claude is part-way through a change, and what's on show
      * stays.
      */
     async draft({ saved: isSaved, passes }) {
@@ -519,17 +492,15 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     },
 
     /**
-     * The designer or their agent said something. Who said it is for
+     * The designer or Claude said something. Who said it is for
      * screen readers: where it is, and its colour, say it for sight.
      */
     message({ id: number, from, text, kept }) {
       if (said.has(number)) return
       said.add(number)
-      // Too late to introduce itself, if it hasn't.
-      if (!introduction?.isConnected) introduction = undefined
       const item = from === 'designer'
-        ? drawMessage('designer', who.designer, paragraphsOf(text).map(paragraph => ({ paragraph })))
-        : drawMessage('agent', answering, blocksOf(text))
+        ? drawMessage('designer', designer, paragraphsOf(text).map(paragraph => ({ paragraph })))
+        : drawMessage('agent', 'Claude', blocksOf(text))
       if (from === 'designer') {
         const state = make('span', 'viewer-build__state')
         item.append(state)
@@ -548,32 +519,15 @@ export function createBuild(document, { id, prototype, app, reload, open, events
      */
     cleared({ upTo }) {
       if (said.size > 0 && Math.min(...said) > upTo) return
-      log.replaceChildren(...[noClaude, working].filter(({ isConnected }) => isConnected))
+      log.replaceChildren(...(working.isConnected ? [working] : []))
       said.clear()
       theirs.clear()
-      introduction = undefined
+      introduced = false
     },
 
-    /**
-     * What their agent is doing: listening for a message, working on the
-     * prototype, and the last of the designer's messages it's read. Either
-     * of the first is it connected. Claude, built in to the page, always is.
-     */
-    agent({ listening: now, working: busy, delivered: upTo, answers }) {
-      const claude = answers === 'built-in'
-      answering = claude ? 'Claude' : who.agent
-      label.textContent = claude ? 'Message Claude' : 'Message your agent'
-      toClaude.hidden = !claude
-      sureClaude.hidden = !claude
-      ownAgent.hidden = answers === undefined || form.hidden
-      introduce()
-      stop.hidden = !(claude && busy) || form.hidden
-      const on = now || busy || claude
-      if (answers !== undefined || on || form.hidden) noClaude.remove()
-      else if (!noClaude.isConnected) log.prepend(noClaude)
-      status.dataset.agent = on ? 'connected' : 'not-connected'
-      connected.textContent = on ? `${answering} is connected` : `${answering} is not connected`
-      doing.textContent = `${answering} is working`
+    /** What Claude is doing: whether it's working on the prototype, and the last of the designer's messages it's read. */
+    agent({ working: busy, delivered: upTo }) {
+      stop.hidden = !busy || form.hidden
       if (busy && !working.isConnected) add(working)
       if (!busy) working.remove()
       delivered = Math.max(delivered, upTo)
@@ -582,16 +536,19 @@ export function createBuild(document, { id, prototype, app, reload, open, events
 
     /**
      * What Claude says first, as nothing's been said: sent each time the
-     * stream opens, and once the chat's cleared, and shown once.
+     * stream opens, and once the chat's cleared, and shown once, first.
      */
     introduction({ text }) {
-      if (introduction || said.size > 0) return
-      introduction = drawMessage('agent', 'Claude', blocksOf(text))
-      introduce()
+      if (introduced || said.size > 0) return
+      introduced = true
+      const alone = log.childElementCount === 0
+      log.prepend(drawMessage('agent', 'Claude', blocksOf(text)))
+      // From its start, if it's longer than there's room for.
+      if (alone) log.scrollTop = 0
     },
 
     /**
-     * The agent is showing the designer something: its screen opens, its
+     * Claude is showing the designer something: its screen opens, its
      * component is scrolled to, and its caption goes in the conversation.
      */
     show({ screen, component, caption: words }) {
@@ -601,7 +558,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       if (words === undefined && component === undefined) return
       const item = make('li', 'govuk-inset-text viewer-build__shown')
       item.append(
-        make('span', 'viewer-build__who', `${answering} is showing ${who.designer === 'You' ? 'you' : 'them'}:`),
+        make('span', 'viewer-build__who', `Claude is showing ${designer === 'You' ? 'you' : 'them'}:`),
         make('p', 'viewer-build__caption', words ?? 'This, on the screen'),
       )
       add(item)
@@ -619,7 +576,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     connection.textContent = ''
   })
   events.addEventListener('error', () => {
-    // Whether the agent is connected isn't known until the stream is back.
+    // Whether Claude is connected isn't known until the stream is back.
     delete status.dataset.agent
     connected.textContent = ''
     connection.textContent = events.readyState === events.CLOSED

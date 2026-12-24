@@ -148,35 +148,13 @@ export function warning(text) {
     </div>`
 }
 
-/**
- * A secret link, shown once, in a field to select it from. On its page, a
- * button to copy it is made by COPY_LINK_SCRIPT, as no script may be inline.
- */
-export function linkShownOnce(link, hint) {
-  return shownOnce({ id: 'link', label: 'Your link', hint, value: link })
-}
-
-/**
- * A secret, shown once, in a field to select it from, with an `id`, a
- * `label` and a `hint`. COPY_LINK_SCRIPT makes a button to copy it, saying
- * what it copies by its id: a link or a command.
- */
-export function shownOnce({ id, label, hint, value }) {
-  return html`
-    <div class="govuk-form-group">
-      <label class="govuk-label govuk-label--s" for="${id}">${label}</label>
-      <div id="${id}-hint" class="govuk-hint">${hint}</div>
-      <textarea class="govuk-textarea" id="${id}" rows="3" readonly spellcheck="false" aria-describedby="${id}-hint" data-copy>${value}</textarea>
-    </div>`
-}
-
-/** The script that makes the button to copy each link or command shown once. */
+/** The script that makes the button to copy each link shown. */
 export const COPY_LINK_SCRIPT = html`<script type="module" src="/assets/copy-link.js"></script>`
 
 /**
  * A form's fields, as URLSearchParams, or `{ refused }`, if it isn't a form,
- * or is too big. A body that's too big is read to its end, as the API's are,
- * so the browser hears why.
+ * or is too big. A body that's too big is read to its end, so the browser
+ * hears why.
  */
 export async function readForm(request) {
   const plain = status => ({ refused: { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: status === 413 ? 'That form is too big.\n' : 'Send a form.\n' } })

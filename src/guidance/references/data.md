@@ -1,18 +1,16 @@
 # The data bank, and lists
 
-The guide's [Lists and the data bank](https://alphagov.github.io/govuk-mobile-prototype-schema/guide/lists/) page is the full story. This is what to reach for.
-
 ## What the bank is
 
 A prototype carries no data of its own. Facts that depend on what's typed, such as which council serves a postcode, come from the data bank: tables of made-up data, so a journey behaves like the real thing without anyone's details.
 
-**The bank has two tables: `councils`, and `dates`,** which writes [a typed date in words](#a-typed-date-in-words). Read `councils`, where [SKILL.md](../SKILL.md) says the bank is, before using it: its `description` says what it holds, and its `entries` what each key finds.
+**The bank has two tables: `councils`, and `dates`,** which writes [a typed date in words](#a-typed-date-in-words). `councils` is keyed by postcode, in upper case with no spaces:
 
 | Postcode | What it finds |
 | --- | --- |
-| `RV1 2AB` | One council, as `council` |
-| `NM3 5QT` | A district council and its county council, as `council` and `council.parent` |
-| `WE7 9LP` | Two councils sharing a postcode, as `councils`, and the `addresses` that decide between them |
+| `RV1 2AB` | One council, as `council`, with its `name`: Rivermouth City Council |
+| `NM3 5QT` | A district council, Hollin District Council, as `council`, and its county council, Northmoor County Council, as `council.parent`, each with its `name` |
+| `WE7 9LP` | Two councils sharing a postcode, Westfield Borough Council and Eastvale District Council, as `councils`, and the four `addresses` that decide between them, 1 to 4 Mill Lane, each with its `address` and its `council` |
 
 Any other postcode finds nothing.
 
@@ -134,4 +132,4 @@ Say when there are none: an empty list is missing.
 { "type": "text", "text": "No addresses found", "when": { "missing": "westfield" } }
 ```
 
-The app template's "Your local services" journey, from `postcode` to `confirmation`, uses all of this. Read it before writing your own.
+The app template's "Your local services" journey, from `postcode` to `confirmation`, uses all of this. If the draft has it, read it before writing your own.

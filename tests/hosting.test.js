@@ -8,13 +8,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, utimesSync
 import { request } from 'node:http'
 import { SECURITY_HEADERS } from '../src/adapters/http.js'
 import { checkCopy, openStore, storePath } from '../src/adapters/sqlite.js'
-import { startPrototype } from './helpers/prototypes.js'
-import { ROOT, nightlyOf, partOf, removeStore, runToken, startServer, testStore } from './helpers/run.js'
+import { startPrototype, useTool } from './helpers/prototypes.js'
+import { ROOT, nightlyOf, partOf, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const app = readFileSync(`${ROOT}templates/empty-screen.json`, 'utf8')
-
-/** An edit to a prototype's draft, as an agent sends one. */
-const edit = JSON.stringify({ after: 0, text: '  ' })
 
 async function npm(script, env, ...args) {
   const running = spawn('npm', ['run', script, '--silent', '--', ...args], { cwd: ROOT, env: { ...process.env, ...env } })
@@ -42,22 +39,23 @@ test('says it\'s working, at /health, when it and its store answer', async () =>
 
 test('asked to stop, finishes what it\'s doing, closes its store, and stops cleanly', async () => {
   const store = testStore()
-  const token = (await runToken({ STORE: store }, 'ada@example.gov.uk')).token
-  const running = await startServer({ STORE: store })
+  const running = await startServer({ STORE: store, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   try {
-    const id = startPrototype(store, 'ada@example.gov.uk', app)
+    const id = startPrototype(store, 'ada@dsit.gov.uk', app)
+    const cookie = await signIn(running, 'ada@dsit.gov.uk')
+    const look = '{"look":"sketch"}'
 
-    // An edit under way when it's asked to stop: half sent, then the rest.
+    // A look being chosen when it's asked to stop: half sent, then the rest.
     const answer = new Promise((resolve, reject) => {
-      const req = request(`${running.base}/api/prototypes/${id}/draft/insert`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, resolve)
+      const req = request(`${running.base}/build/${id}/look`, { method: 'POST', headers: { Origin: running.base, Cookie: cookie, 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, resolve)
       req.on('error', reject)
-      req.write(edit.slice(0, 10))
+      req.write(look.slice(0, 10))
       setTimeout(() => {
         running.signal('SIGTERM')
-        setTimeout(() => req.end(edit.slice(10)), 200)
+        setTimeout(() => req.end(look.slice(10)), 200)
       }, 200)
     })
-    assert.equal((await answer).statusCode, 200, 'the edit under way is finished')
+    assert.equal((await answer).statusCode, 200, 'what was under way is finished')
 
     const { code, output } = await running.exited
     assert.equal(code, 0, output)
@@ -66,7 +64,7 @@ test('asked to stop, finishes what it\'s doing, closes its store, and stops clea
     assert.equal(existsSync(`${storePath(store)}-wal`), false, 'the store was closed, so its write-ahead log is gone')
 
     const reopened = openStore(storePath(store))
-    assert.equal(reopened.draft(id).body, `  \n${app}`, 'the edit is kept')
+    assert.equal(reopened.prototype(id).look, 'sketch', 'what was under way is kept')
     reopened.close()
   } finally {
     removeStore(store)
@@ -76,12 +74,10 @@ test('asked to stop, finishes what it\'s doing, closes its store, and stops clea
 test('backs up the store by hand while the server is running, with everything in it', async () => {
   const store = testStore()
   const copy = testStore()
-  const token = (await runToken({ STORE: store }, 'ada@example.gov.uk')).token
   const running = await startServer({ STORE: store })
   try {
     const id = startPrototype(store, 'ada@example.gov.uk', app)
-    const edited = await fetch(`${running.base}/api/prototypes/${id}/draft/insert`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: edit })
-    assert.equal(edited.status, 200)
+    assert.equal(useTool(store, 'ada@example.gov.uk', id, 'insert_lines', { after: 0, text: '  ' }).isError, false)
     const result = await npm('backup', { STORE: store }, copy)
     assert.equal(result.code, 0, result.output)
     assert.match(result.output, new RegExp(`Copied ${store} to data/${copy}`))
@@ -110,7 +106,6 @@ async function printed(running, pattern) {
 
 test('makes its nightly copy itself, as soon as it starts if there isn\'t one, and says so without a word of what\'s in it', async () => {
   const store = testStore()
-  const { token } = await runToken({ STORE: store }, 'ada@example.gov.uk')
   const id = startPrototype(store, 'ada@example.gov.uk', app)
   const running = await startServer({ STORE: store })
   try {
@@ -120,7 +115,7 @@ test('makes its nightly copy itself, as soon as it starts if there isn\'t one, a
     assert.equal(copy.latestVersion(id).body, app)
     copy.close()
     assert.equal(existsSync(storePath(partOf(store))), false)
-    for (const secret of [token, id, 'ada@example.gov.uk', '#token=']) assert.ok(!running.output().includes(secret), 'nothing from the store is printed')
+    for (const secret of [id, 'ada@example.gov.uk']) assert.ok(!running.output().includes(secret), 'nothing from the store is printed')
   } finally {
     running.stop()
     await running.exited

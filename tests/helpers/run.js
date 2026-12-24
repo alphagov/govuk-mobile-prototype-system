@@ -1,5 +1,5 @@
-// Runs the server and the token tool as they're really run, with npm, each
-// test file with a store of its own in data/, removed afterwards.
+// Runs the server as it's really run, with npm, each test file with a store of
+// its own in data/, removed afterwards.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { rmSync } from 'node:fs'
@@ -58,20 +58,6 @@ export async function startServer(env) {
     signal: name => process.kill(-running.pid, name),
     exited,
   }
-}
-
-/** Runs `npm run token` with these arguments. Returns its status and output. */
-export async function runToken(env, ...args) {
-  const running = spawn('npm', ['run', 'token', '--silent', '--', ...args], { cwd: ROOT, env: { ...process.env, ...env } })
-  let stdout = ''
-  let stderr = ''
-  running.stdout.on('data', chunk => { stdout += chunk })
-  running.stderr.on('data', chunk => { stderr += chunk })
-  const [code] = await once(running, 'exit')
-  // The link it prints for the designer's agent, and the token after its
-  // `#token=`.
-  const link = stdout.trim().split('\n').at(-1)
-  return { code, stdout, stderr, link, token: link.split('#token=')[1] }
 }
 
 /**

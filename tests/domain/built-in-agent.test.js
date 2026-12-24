@@ -1,8 +1,8 @@
 // The rules of the agent built in to the Build page.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
-import { INTRODUCTION, MAX_DOLLARS_A_DAY, MAX_DOLLARS_A_MONTH, MAX_RETOLD, REFERENCES, WHY, counts, dayOf, introductionFor, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
+import { readFileSync } from 'node:fs'
+import { INTRODUCTION, MAX_DOLLARS_A_DAY, MAX_DOLLARS_A_MONTH, MAX_RETOLD, WHY, counts, dayOf, limitReached, monthWarning, retold, systemPrompt, tokensIn, usageLine } from '../../src/domain/built-in-agent.js'
 import { KEPT, MAX_MESSAGE } from '../../src/domain/conversation.js'
 import { ROOT } from '../helpers/run.js'
 
@@ -47,42 +47,28 @@ test('a day is by UTC', () => {
   assert.equal(dayOf('2026-12-24T00:00:00.000Z'), '2026-12-24')
 })
 
-test('every reference in the skill is one it may read, but the one about designs, which it can\'t see', () => {
-  const files = readdirSync(`${ROOT}skills/prototype-build/references`).map(file => file.replace(/\.md$/, ''))
-  assert.deepEqual(files.filter(name => name !== 'from-designs').sort(), [...REFERENCES].sort())
-})
+// What the server tells it.
+const told = systemPrompt(readFileSync(`${ROOT}src/guidance/building.md`, 'utf8'))
 
-test('what it\'s told has the skill, without its front matter', () => {
-  const told = systemPrompt('---\nname: x\n---\n\n# Build\n\n---\n\nMore\n')
-  assert.match(told, /<skill>\n# Build\n\n---\n\nMore\n<\/skill>$/)
+test('it\'s told all its guidance, and what the page has said for it', () => {
+  assert.match(systemPrompt('# Building\n\nA rule.\n'), /<guidance>\n# Building\n\nA rule\.\n<\/guidance>/)
+  assert.ok(told.includes(`<introduction>\n${INTRODUCTION}\n</introduction>`))
 })
 
 test('it\'s told to follow GOV.UK\'s patterns, that the app\'s way wins over them, and the designer over both', () => {
-  const told = systemPrompt('')
   assert.match(told, /Follow the GOV\.UK Design System's patterns\./)
   assert.match(told, /where the app has its own way, .* the app's way wins/)
-  assert.match(told, /Read patterns with read_reference before you plan, add or change a question, a form or a journey/)
-  assert.match(told, /What the designer asks for wins\. If it goes against a pattern, do it, and say so in one line .* with the link/)
+  assert.match(told, /Read \[patterns\]\(references\/patterns\.md\) before you plan, add or change a question, a form or a journey/)
+  assert.match(told, /What the designer asks for wins\.\*\* If it goes against a GOV\.UK Design System pattern, do it, and say so in one line .* with the link/)
 })
 
 test('it\'s told to use British English, in the prototype and in what it says, but to leave the names in the code alone', () => {
-  const told = systemPrompt('')
-  assert.match(told, /Use British English, in the prototype and in your messages/)
+  assert.match(told, /Use British English,\*\* in the prototype and in your messages/)
   assert.match(told, /Leave the names of parts, attributes and CSS as they are/)
 })
 
 test('everything it tells the designer fits in a message', () => {
   for (const words of [INTRODUCTION, ...Object.values(WHY)]) assert.ok(words.length <= MAX_MESSAGE)
-})
-
-test('it introduces itself only where it\'s there, nothing\'s been said, and they may talk to it', () => {
-  const opened = { answers: 'built-in', messages: [], talk: true }
-  assert.equal(introductionFor(opened), INTRODUCTION)
-  // The page shows it once an agent of theirs has gone.
-  assert.equal(introductionFor({ ...opened, answers: 'outside' }), INTRODUCTION)
-  for (const other of [{ answers: undefined }, { messages: [{}] }, { talk: false }]) assert.equal(introductionFor({ ...opened, ...other }), undefined)
-  // It knows what the page said for it.
-  assert.ok(systemPrompt('').includes(INTRODUCTION))
 })
 
 test('what was said is told again as turns the API takes: the designer\'s first, and several together as one', () => {

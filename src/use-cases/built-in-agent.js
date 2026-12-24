@@ -1,26 +1,25 @@
 /**
  * The agent built in to the Build page: the designer says something there,
- * and Claude changes the prototype and answers, with no agent of theirs.
+ * and Claude changes the prototype and answers.
  *
  * Its work is a loop. The model is sent the conversation, and answers with
  * tools to use, or a reply. The tools are used, their results added to the
- * conversation, and it's sent again, until there's a reply. The tools are
- * the MCP server's (tools.js), so its limits are any agent's.
+ * conversation, and it's sent again, until there's a reply. The tools are in
+ * tools.js.
  *
  * Ports:
  *
  * - `askModel({ system, tools, messages }, signal)`: asks the model, in the
  *   Messages API's shapes. Returns `{ content, stop_reason, usage }`, or
  *   `{ failed, detail }`, and never throws
- * - `useCases`: what an agent can do, as the MCP server's are, with their
- *   own ports given
- * - `conversations`: what's been said, which is kept, who's there, and the
- *   model's side of each conversation, which is only in memory
+ * - `conversations`: what's been said, which is kept, and the model's
+ *   side of each conversation, which is only in memory
  * - `system`: what the model is told first, the same every time
- * - `references`: the skill's references, by name
+ * - `references`: the guidance's references, by name
  * - `store`, `model`, `uncounted` and `underWay`: what counting what it costs
  *   needs, and holding it to its limits (spending.js)
  * - `watching`: the Build pages open on each prototype, told what it's cost
+ * - and what the tools' use cases need (drafts.js and build.js)
  * - `now()`: the time, as an ISO 8601 string
  * - `log` and `logError`: given only numbers, and the names of errors,
  *   never anything said
@@ -33,41 +32,38 @@
 import { MAX_MESSAGE } from '../domain/conversation.js'
 import { mayTalk } from '../domain/prototype.js'
 import { pieces } from '../domain/reply.js'
-import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, READ_REFERENCE, REFERENCES, TOOL_NAMES, WAS_STOPPED, WHILE_WORKING, WHY, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { CARRYING_ON, FORGETS, MAX_STEPS, MAX_TOKENS, READ_REFERENCE, REFERENCES, WAS_STOPPED, WHILE_WORKING, WHY, counts, retold, tokensIn, usageLine } from '../domain/built-in-agent.js'
+import { reply as say } from './build.js'
 import { costSoFar } from './prototypes.js'
 import { count, whyNotAsk } from './spending.js'
 import { TOOLS, said } from './tools.js'
 
-const OWN_TOOLS = TOOLS.filter(({ name }) => TOOL_NAMES.includes(name))
-
-/** Its tools, as the Messages API takes them. None takes a prototype's id. */
+/** Its tools, as the Messages API takes them. */
 export const TOOL_DEFINITIONS = [
-  ...OWN_TOOLS.map(({ name, description, properties, required = [] }) => ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })),
+  ...TOOLS.map(({ name, description, properties, required = [] }) => ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })),
   READ_REFERENCE,
 ]
 
 const text = words => ({ type: 'text', text: words })
 
 /**
- * Answers what the designer has said about their prototype `id` that no
- * agent has read, and goes on until there's nothing more. Does nothing if
- * an agent of theirs is connected, as it's that agent's to answer, or if
- * it's working on the prototype already, as it hears them between steps.
+ * Answers what the designer has said about their prototype `id` that it
+ * hasn't read, and goes on until there's nothing more. Does nothing if it's
+ * working on the prototype already, as it hears them between steps.
  * `mayGoOn()` is whether they're still signed in, and may still talk to it.
  */
 export async function answer(designer, id, mayGoOn, ports) {
-  const { conversations, useCases, logError } = ports
-  if (conversations.outside(id)) return
+  const { conversations, logError } = ports
   const turn = conversations.begin(id)
   if (!turn) return
   const tell = words => {
-    for (const piece of pieces(words, MAX_MESSAGE)) useCases.reply(designer, id, { text: piece })
+    for (const piece of pieces(words, MAX_MESSAGE)) say(designer, id, piece, ports)
   }
   try {
     for (;;) {
       // Before what it's now asked is read, and so counts as said.
       const earlier = turn.history.resumed ? retold(conversations.earlier(id)) : []
-      const messages = await unread(designer, id, ports)
+      const messages = conversations.read(id)
       if (messages.length === 0) return
       turn.history.resumed = false
       const asked = earlier.length > 0 ? [CARRYING_ON, ...messages] : messages
@@ -119,7 +115,7 @@ export function stopAnswering(designer, id, { store, conversations }) {
 
 /** Takes steps until the model replies, `{ reply }`, or something stops it, `{ why }`, a name in WHY. */
 async function work({ history, signal }, designer, id, mayGoOn, ports) {
-  const { system, log } = ports
+  const { system, conversations, log } = ports
   const stopped = () => signal.aborted ? 'asked' : mayGoOn() ? undefined : 'signedOut'
   const aborted = new Promise(resolve => signal.addEventListener('abort', () => resolve({ failed: 'asked' }), { once: true }))
   for (let step = 0; step < MAX_STEPS; step++) {
@@ -155,10 +151,10 @@ async function work({ history, signal }, designer, id, mayGoOn, ports) {
     // a tool's use is never kept without its result.
     const results = []
     for (const { id: use, name, input } of asked) {
-      const result = stopped() ? { text: 'This wasn\'t done, as the designer stopped you', isError: true } : await useTool(name, input, designer, id, ports)
+      const result = stopped() ? { text: 'This wasn\'t done, as the designer stopped you', isError: true } : useTool(name, input, designer, id, ports)
       results.push({ type: 'tool_result', tool_use_id: use, content: result.text, is_error: result.isError })
     }
-    const meanwhile = stopped() ? [] : await unread(designer, id, ports)
+    const meanwhile = stopped() ? [] : conversations.read(id)
     history.messages.push({ role: 'assistant', content }, { role: 'user', content: [...results, ...meanwhile.map(words => text(`${WHILE_WORKING}\n\n${words}`))] })
   }
   return { why: 'steps' }
@@ -189,26 +185,14 @@ function used(tokens, history, prototype, ports) {
 }
 
 /** Uses a tool on the prototype `id`, with what the model asked, `input`. Returns `{ text, isError }`. */
-async function useTool(name, input, designer, id, { useCases, references }) {
+function useTool(name, input, designer, id, ports) {
   const failed = words => ({ text: words, isError: true })
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return failed('Send the tool\'s arguments as an object')
   if (name === READ_REFERENCE.name) {
-    return REFERENCES.includes(input.name) ? { text: references[input.name], isError: false } : failed(`There's no reference called that. There are ${REFERENCES.join(', ')}`)
+    return REFERENCES.includes(input.name) ? { text: ports.references[input.name], isError: false } : failed(`There's no reference called that. There are ${REFERENCES.join(', ')}`)
   }
-  const tool = OWN_TOOLS.find(tool => tool.name === name)
+  const tool = TOOLS.find(tool => tool.name === name)
   if (!tool) return failed(`There's no tool called that. There are ${TOOL_DEFINITIONS.map(({ name }) => name).join(', ')}`)
   if (Object.keys(tool.properties).length === 0 && Object.keys(input).length > 0) return failed(`${name} takes nothing`)
-  const result = await tool.run(useCases, designer, id, input)
-  return result.notFound ? failed('The prototype has been deleted') : said(result)
-}
-
-/**
- * What the designer has said that no agent has read, each message's text,
- * which reads it. Nothing, if an agent of theirs is listening: it's that
- * agent's to answer.
- */
-async function unread(designer, id, { conversations, useCases }) {
-  if (conversations.outside(id)) return []
-  const { heard } = await useCases.hearUnread(designer, id, 0)
-  return heard?.messages.map(message => message.text) ?? []
+  return said(tool.run(designer, id, input, ports))
 }

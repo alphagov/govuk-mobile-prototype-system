@@ -1,8 +1,7 @@
 /**
  * Signing in with a link sent by email, and the sessions it starts.
  *
- * A link's secret and a session's are kept only as their hashes, as tokens
- * are. Ports:
+ * A link's secret and a session's are kept only as their hashes. Ports:
  *
  * - `store`: where links, sessions and designers are kept
  * - `hash(secret)`: the hash a secret is kept and found by
@@ -70,7 +69,7 @@ export function signIn(secret, ports) {
 /**
  * The designer a session's secret is for, `{ id, email, admin }`, if it's
  * live, or undefined. They're an admin if their address is one of
- * `admins`. Only a session makes an admin: a token never does.
+ * `admins`.
  */
 export function designerForSession(secret, { store, hash, now, admins }) {
   if (typeof secret !== 'string' || !SESSION_SECRET.test(secret)) return undefined
@@ -79,7 +78,7 @@ export function designerForSession(secret, { store, hash, now, admins }) {
   return { id: session.id, email: session.email, admin: admins.includes(session.email) }
 }
 
-/** Ends a session at once. It's kept, marked, as a withdrawn token is. */
+/** Ends a session at once. It's kept, marked, as a withdrawn invitation is. */
 export function signOut(secret, { store, hash, now }) {
   if (typeof secret === 'string' && SESSION_SECRET.test(secret)) store.endSession(hash(secret), now())
 }

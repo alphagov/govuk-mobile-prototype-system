@@ -1,4 +1,4 @@
-// What the JSON examples in the skills are: each is often a piece of a
+// What the JSON examples in Claude's guidance are: each is often a piece of a
 // prototype, such as one screen or one component, and is checked as what it
 // is. A copy of the schema repo's tests/examples.js, which its own docs'
 // examples are checked with, as its package doesn't carry its tests: keep

@@ -25,11 +25,9 @@ test('takes a label, which is optional', () => {
   assert.deepEqual(readInvitation({ label: null }), { invitation: { label: null } })
 })
 
-test('refuses an end, saying what to do instead', () => {
-  for (const endsAt of ['2026-12-03T17:00:00Z', null, 'next week']) {
-    assert.deepEqual(readInvitation({ label: 'Research', endsAt }), {
-      errors: ['An invitation no longer has an end. Leave out endsAt, and withdraw the invitation when people should stop seeing the prototype'],
-    })
+test('refuses an end, as an invitation no longer has one', () => {
+  for (const endsAt of ['2026-12-03T17:00:00Z', null]) {
+    assert.deepEqual(readInvitation({ label: 'Research', endsAt }), { errors: ['An invitation has a label, not "endsAt"'] })
   }
 })
 

@@ -10,7 +10,7 @@ import { INTRODUCTION } from '../src/domain/built-in-agent.js'
 import { needs, shown } from './helpers/browsers.js'
 import { agentSettings, says, startModel } from './helpers/model.js'
 import { startPrototype } from './helpers/prototypes.js'
-import { askForLink, removeStore, runToken, signIn, startServer, testStore } from './helpers/run.js'
+import { askForLink, removeStore, signIn, startServer, testStore } from './helpers/run.js'
 
 const PROTOTYPE = { version: '0', id: 'licence', title: 'Fishing licence', start: 'home', screens: { home: { components: [{ type: 'text', text: 'Home' }] } } }
 const store = testStore()
@@ -23,7 +23,6 @@ const start = port => startServer({ STORE: store, PORT: port, ADMINS: admin.emai
 
 before(async () => {
   model = await startModel()
-  ada.token = (await runToken({ STORE: store }, ada.email)).token
   running = await start('0')
   for (const who of [ada, admin]) who.cookie = await signIn(running, who.email)
 })
@@ -40,7 +39,6 @@ afterEach(() => assert.deepEqual(model.wrong.splice(0), []))
 
 const fresh = who => startPrototype(store, who.email, PROTOTYPE)
 const say = (id, who, text) => fetch(`${running.base}/build/${id}/messages`, { method: 'POST', headers: { Origin: running.base, Cookie: who.cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
-const api = (id, who, path, body) => fetch(`${running.base}/api/prototypes/${id}/${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${who.token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
 
 /** What a page that opens is sent at once, by the name of each event. */
 async function opened(id, who) {
@@ -57,8 +55,7 @@ test('a designer is sent its introduction, last, until something\'s said, and it
   const events = await opened(id, ada)
   assert.deepEqual(events.map(([event]) => event), ['talk', 'version', 'draft', 'look', 'cost', 'agent', 'introduction'])
   assert.deepEqual(events.at(-1)[1], { text: INTRODUCTION })
-  // An agent of theirs doesn't hear it said, and the model isn't asked for it.
-  assert.deepEqual((await (await api(id, ada, 'messages?wait=0')).json()).messages, [])
+  // It's fixed words: the model isn't asked for it.
   assert.equal(model.requests.length, 0)
 
   const other = fresh(ada)
@@ -90,10 +87,10 @@ async function signInTo(page, who) {
 
 const said = `[...document.querySelectorAll('.viewer-build__message')].map(item => item.querySelector('.viewer-build__who').textContent + ': ' + item.querySelector('.viewer-build__text').textContent)`
 const introductions = `[...document.querySelectorAll('.viewer-build__message')].filter(item => item.textContent.includes('I’m Claude')).length`
-const answers = who => `document.querySelector('.viewer-build__status').textContent === '${who} is connected'`
+const connected = `document.querySelector('.viewer-build__status').textContent === 'Claude is connected'`
 
 for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', FIREFOX, firefox]]) {
-  test(`in ${browser}, a designer starts a prototype, and Claude introduces itself on its Build page, once, and only while it's who answers`, needs(browser, path), async () => {
+  test(`in ${browser}, a designer starts a prototype, and Claude introduces itself on its Build page, once`, needs(browser, path), async () => {
     const { page, close } = await launch()
     try {
       await signInTo(page, ada)
@@ -120,14 +117,6 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       })()`), ['log', 'Claude', 3, 1, 0])
       assert.equal(await page.evaluate(introductions), 1)
 
-      // An agent of theirs connects, so Claude won't answer, and it's gone. Once it's not there, it's back.
-      const waiting = api(id, ada, 'messages?wait=1')
-      await until(page, answers('Your agent'), 'their agent connecting')
-      assert.equal(await page.evaluate(introductions), 0)
-      await waiting
-      await until(page, answers('Claude'), 'their agent going')
-      assert.equal(await page.evaluate(introductions), 1)
-
       // Once there's a conversation, it stays first.
       model.answer = () => says('Hello yourself')
       await say(id, ada, 'Hello')
@@ -142,19 +131,13 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
       await running.exited
       await until(page, `document.querySelector('.viewer-build__connection').textContent === 'Reconnecting…'`, 'the stream closing')
       running = await start(port)
-      await until(page, `document.querySelector('.viewer-build__connection').textContent === '' && ${answers('Claude')}`, 'the stream opening again')
+      await until(page, `document.querySelector('.viewer-build__connection').textContent === '' && ${connected}`, 'the stream opening again')
       await page.settle()
       assert.equal(await page.evaluate(introductions), 1)
       assert.equal(await page.evaluate(`document.querySelectorAll('.viewer-build__message').length`), 3)
       await shown(page, `${running.base}/build/${id}`)
       await until(page, `document.querySelectorAll('.viewer-build__message').length === 2`, 'the conversation')
       assert.equal(await page.evaluate(introductions), 0)
-
-      // How to use an agent of their own is out of the way, behind "About this page".
-      assert.deepEqual(await page.evaluate(`(() => {
-        const own = document.querySelector('.viewer-build__about .viewer-build__own-agent')
-        return [own.hidden, own.querySelector('a').getAttribute('href'), document.querySelector('.viewer-build__about').open]
-      })()`), [false, '/account/agents', false])
     } finally {
       await close()
     }

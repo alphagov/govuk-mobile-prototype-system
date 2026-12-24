@@ -31,7 +31,7 @@ export AWS_REGION=eu-west-2 NAME=govuk-mobile-prototype-system
 ```
 
 The copies hold real designers' addresses and prototypes, and what they said
-to their agents, in the chat on each Build page. Keep them in `/app/data`:
+to Claude, in the chat on each Build page. Keep them in `/app/data`:
 don't download them.
 
 **A chat a designer has cleared, or deleted with its prototype, is still in
@@ -144,12 +144,11 @@ of its own copies the file across. That task never opens the store.
 ## For real
 
 **Everything since the copy was made is lost**, so tell designers first. What
-was stopped since then works again: tokens and invitations withdrawn,
-sessions signed out of, and prototypes deleted. Ask designers to look at
-their agents' links and invitations, and withdraw those again. Chats cleared
-since then come back too, so ask designers to clear them again. What the
-built-in agent used since then is no longer in its costs, or in the day's
-limit.
+was stopped since then works again: invitations withdrawn, sessions signed
+out of, and prototypes deleted. Ask designers to look at their invitations,
+and withdraw those again. Chats cleared since then come back too, so ask
+designers to clear them again. What Claude used since then is no longer in
+its costs, or counted towards the limits on them.
 
 The site is down from step 1 to step 6. Merge nothing to `main` until it's
 done, as a deploy would start the server again.
@@ -218,4 +217,4 @@ done, as a deploy would start the server again.
    are there and open. The next night, the log says `Made the nightly copy`.
 8. Once nobody needs the old store, open a shell in the server's task and
    remove it: `rm -r data/before-restore`. It has real people's addresses in
-   it, and what designers said to their agents.
+   it, and what designers said to Claude.

@@ -1,25 +1,25 @@
 /**
- * The Build page, where a designer watches their prototype change as their
- * agent works on it, and their agent shows them things on it.
+ * The Build page, where a designer watches their prototype change as Claude
+ * works on it, and Claude shows them things on it.
  *
  *   GET /build/<id>          goes to the viewer, opened on the prototype,
  *                            with the Build panel: /viewer/?prototype=<id>&build=on
  *   GET  /build/<id>/events     what happens to it, as Server-Sent Events
- *   GET  /build/<id>/draft      its draft, as its agent has edited it, for
+ *   GET  /build/<id>/draft      its draft, as Claude has edited it, for
  *                               the page to run: JSON, if it passes the checks
- *   POST /build/<id>/messages   the designer says something to their agent:
- *                               { text }, answered 201 { id }
+ *   POST /build/<id>/messages   the designer says something to Claude:
+ *                               { text }, answered 201 { id }, or 503 if
+ *                               Claude isn't set up here
  *   POST /build/<id>/clear      the designer clears the chat: what's been
  *                               said is deleted, for good: 200 { cleared }
  *   POST /build/<id>/invitations   the prototype's link, for the page's Share
  *                               button: its newest live invitation whose link
  *                               can be shown, 200 { url, invitation }, or, if
- *                               none, a new one, 201, as the API's is
+ *                               none, a new one, 201
  *   POST /build/<id>/look       how rough it looks, to everyone it's shown
  *                               to: { look }, a look's name, or null for the
  *                               app's own, answered 200 with the same
- *   POST /build/<id>/stop       stops the agent built in to the page, if
- *                               there's one, for the page's Stop button:
+ *   POST /build/<id>/stop       stops Claude, for the page's Stop button:
  *                               200 { stopped }, whether it was working
  *
  * Each is for the designer whose prototype it is, signed in, alone. To
@@ -32,10 +32,13 @@
  * or make a link to their prototype. The page sends
  * it with fetch, which says where it comes from whatever the page's
  * referrer policy, unlike a form. What's wrong comes back as `{ errors }`,
- * as the API's does.
+ * sentences saying what to do.
  *
  * The events, each named, with JSON as its data:
  *
+ * - `talk`, `{ talk, claude }`: first, whether they may talk to Claude, as an
+ *   admin watching may not, and whether Claude is here, which it isn't on a
+ *   server with no model
  * - `version`, `{ version, savedAt }`: the latest version, as soon as the
  *   stream opens, and each new one as it's saved, which starts the draft
  *   again from it
@@ -43,33 +46,30 @@
  *   stream opens, and each time it changes: when, whether it's the latest
  *   version, as it is once a version's saved, and whether it passes the
  *   checks. The page fetches it, if it does, and runs it, if it isn't
- *   what it's showing. If it doesn't, the agent is part-way through a
+ *   what it's showing. If it doesn't, Claude is part-way through a
  *   change, and the page keeps what it's showing
  * - `look`, `{ look }`: how rough it looks, as soon as the stream opens, and
  *   each time someone changes it: a look's name, or null for the app's own
- * - `cost`, `{ text }`: what the agent built in to the page has cost on the
- *   prototype so far, in words. As soon as the stream opens, and after each
- *   of the model's answers. Only if it has that agent, or it's been used on it
- * - `show`, `{ screen, component, caption }`: what the designer's agent
- *   asked to show them, in the draft (src/domain/show.js)
+ * - `cost`, `{ text }`: what Claude has cost on the prototype so far, in
+ *   words. As soon as the stream opens, and after each of the model's
+ *   answers. Only if Claude is here, or has been used on it
+ * - `show`, `{ screen, component, caption }`: what Claude asked to show
+ *   them, in the draft (src/domain/show.js)
  * - `cleared`, `{ upTo }`: the designer has cleared the chat, up to the
  *   message with that id. As the stream opens too, before the messages, if
  *   they ever have, as a page that opens it again may have missed it
- * - `message`, `{ id, from, text, at }`: something the designer or their
- *   agent said. As soon as the stream opens, what's been said so far,
+ * - `message`, `{ id, from, text, at }`: something the designer or
+ *   Claude said, `from` being `designer` or `agent`. As soon as the stream opens, what's been said so far,
  *   which a page that opens it again has already, by their ids. With `kept:
  *   false`, the store couldn't keep it
- * - `agent`, `{ listening, working, delivered }`: what their agent is
- *   doing: whether it's waiting for a message, whether it's working on the
- *   prototype, and the id of the designer's last message it has read. With
- *   an agent built in to the page, `answers` too: which of them the next
- *   message is for. As
- *   soon as the stream opens, and whenever it changes
+ * - `agent`, `{ working, delivered }`: what Claude is doing: whether it's
+ *   working on the prototype, and the id of the designer's last message it
+ *   has read. As soon as the stream opens, and whenever it changes
  *   (src/adapters/conversations.js)
- * - `introduction`, `{ text }`: what the agent built in to the page says
- *   first, if it's there, and nothing's been said, to the designer. Only as
- *   the stream opens, last, or once the chat's cleared. It's no message: it has no id, it's in no
- *   conversation, and the page shows it only while that agent is who answers
+ * - `introduction`, `{ text }`: what Claude says first, if it's here, and
+ *   nothing's been said, to the designer. Only as the stream opens, last, or
+ *   once the chat's cleared. It's no message: it has no id, and it's in no
+ *   conversation
  *
  * More can be added, by name, and a page ignores any it doesn't know.
  *
@@ -79,11 +79,13 @@
  * out, or whose session ends, hears nothing more.
  */
 import { PROTOTYPE_ID } from '../domain/prototype.js'
-import { MAX_MESSAGE_BYTES, readText } from './api.js'
 import { sessionOf } from './cookies.js'
 
 /** How often a quiet stream is sent a comment, to keep it open. */
 export const KEEP_ALIVE_SECONDS = 25
+
+/** The most a message may be, in bytes: 2,000 characters, as JSON, of up to four bytes each, with room to spare. */
+export const MAX_MESSAGE_BYTES = 10_000
 
 /** The most a look may be, in bytes: its name, as JSON, with plenty to spare. */
 const MAX_LOOK_BYTES = 1000
@@ -112,15 +114,14 @@ const NO_SUCH = json(404, { errors: ['There\'s no such prototype of yours'] })
  * id, asked)` sends their message, and `linkToShare(session, id)` gives its
  * link to share, making an invitation, with no label, only if it has none,
  * as the use cases do. `chooseLook(session, id, asked)` keeps how rough it
- * looks. `stop(session, id)` stops the built-in agent, as
- * they asked, and isn't given if there's none. `clear(session, id)` clears
- * the chat. `draft(session,
- * id)` is the prototype's draft's text, if they may open it. `origin()` is the
+ * looks. `stop(session, id)` stops Claude, as they asked. `clear(session,
+ * id)` clears the chat. `draft(session, id)` is the prototype's draft's
+ * text, if they may open it. `origin()` is the
  * site's address, which a message's Origin must be. Returns undefined for a
  * page that doesn't exist.
  */
 export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, draft, origin, repeat = every }) {
-  const posts = ['messages', 'invitations', 'look', 'clear', ...(stop ? ['stop'] : [])]
+  const posts = ['messages', 'invitations', 'look', 'clear', 'stop']
   return async function handle(request) {
     const { pathname } = new URL(request.url, 'http://localhost')
     const [, , id, rest, ...more] = pathname.split('/')
@@ -167,34 +168,16 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
       return result.notFound ? NO_SUCH : json(200, result)
     }
 
-    if (rest === 'look') {
-      const body = await readText(request, MAX_LOOK_BYTES, 'A look')
-      if (body.refused) return body.refused
-      let asked
-      try {
-        asked = JSON.parse(body.text)
-      } catch {
-        return json(422, { errors: ['It isn\'t JSON'] })
-      }
-      const result = chooseLook(session, id, asked)
-      if (result.notFound) return NO_SUCH
-      return result.errors ? json(422, { errors: result.errors }) : json(200, { look: result.look })
-    }
-
-    if (rest === 'messages') {
-      const body = await readText(request, MAX_MESSAGE_BYTES, 'A message')
-      if (body.refused) return body.refused
-      let asked
-      try {
-        asked = JSON.parse(body.text)
-      } catch {
-        return json(422, { errors: ['It isn\'t JSON'] })
-      }
-      const result = say(session, id, asked)
+    if (rest === 'look' || rest === 'messages') {
+      const isLook = rest === 'look'
+      const body = await readJson(request, isLook ? MAX_LOOK_BYTES : MAX_MESSAGE_BYTES, isLook ? 'A look' : 'A message')
+      if (body.error) return json(body.status, { errors: [body.error] })
+      const result = isLook ? chooseLook(session, id, body.asked) : say(session, id, body.asked)
       if (result.notFound) return NO_SUCH
       if (result.errors) return json(422, { errors: result.errors })
       if (result.tooMany) return json(429, { errors: [result.tooMany] })
-      return json(201, result.sent)
+      if (result.unavailable) return json(503, { errors: [result.unavailable] })
+      return isLook ? json(200, { look: result.look }) : json(201, result.sent)
     }
 
     return {
@@ -208,7 +191,7 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
           end()
           return () => {}
         }
-        message('talk', { talk: watched.talk })
+        message('talk', { talk: watched.talk, claude: watched.claude })
         message('version', watched.latest)
         message('draft', watched.draft)
         message('look', { look: watched.look })
@@ -227,5 +210,40 @@ export function build({ owns, watch, say, linkToShare, chooseLook, stop, clear, 
         }
       },
     }
+  }
+}
+
+/**
+ * What a request asked, its body, read as JSON, `{ asked }`, or why it's
+ * refused, `{ status, error }`: if it isn't JSON, or is bigger than `limit`
+ * bytes. `what` says what it is, in the error.
+ *
+ * A body that's too big is still read to its end, and what's past the limit
+ * thrown away, before it's refused. Stop reading sooner, and the connection
+ * is reset while the browser is still sending, so it never hears why. The
+ * server's time limit on a request stops anyone sending for ever.
+ */
+async function readJson(request, limit, what) {
+  if (!/^application\/json\s*(;|$)/i.test(request.headers['content-type'] ?? '')) {
+    request.resume()
+    return { status: 415, error: `Send ${what.toLowerCase()} as application/json` }
+  }
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size <= limit) chunks.push(chunk)
+  }
+  if (size > limit) return { status: 413, error: `${what} may be at most ${limit} bytes` }
+  let text
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+  } catch {
+    return { status: 422, error: "It isn't text in UTF-8" }
+  }
+  try {
+    return { asked: JSON.parse(text) }
+  } catch {
+    return { status: 422, error: "It isn't JSON" }
   }
 }
