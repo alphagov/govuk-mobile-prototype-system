@@ -106,7 +106,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/adapters/http.js` | The HTTP server. Sets the security headers on every response, and refuses any address not written the one plain way, before any handler runs. Names the one exception to its referrer policy, for the account pages and the Admin section |
 | `src/adapters/account.js` | The pages for signing in, and a designer's account, under `/sign-in/`, `/sign-out` and `/account/`. Refuses a form from anywhere but the site, and finds who's signed in, for these and `prototype-pages.js` |
 | `src/adapters/prototype-pages.js` | The pages of a designer's prototypes, under `/account/prototypes/`: the list of them, starting one, sharing it, by inviting people and withdrawing invitations, and deleting it |
-| `src/adapters/admin-pages.js` | The Admin section, under `/admin/`, for managers and admins: its front page, and who may see any of it. Refuses a form from anywhere but the site, and finds who's signed in, for it, `people-pages.js`, `cost-pages.js` and `all-prototypes-pages.js`. See "The Admin section", below |
+| `src/adapters/admin-pages.js` | The Admin section, under `/admin/`, for managers and admins: its front page, with whether images in the chat are on, the form to turn them on and off, and who may see any of it. Refuses a form from anywhere but the site, and finds who's signed in, for it, `people-pages.js`, `cost-pages.js` and `all-prototypes-pages.js`. See "The Admin section", below |
 | `src/adapters/admin-link.js` | Puts Admin in the navigation of every page, for those who may see the section, as each page is sent, and has none of those cached |
 | `src/adapters/all-prototypes-pages.js` | Every designer's prototypes, under `/admin/prototypes/`, for managers and admins, and, for admins, restoring one deleted |
 | `src/adapters/people-pages.js` | The pages of people, under `/admin/people/`, for managers and admins: everyone, a page for each person, by their id, never their address, a form for each thing that can be changed about them, and the record of changes |
@@ -119,7 +119,7 @@ as well as in the browser: see PLAN.md. Its risk is npm's ecosystem, so:
 | `src/use-cases/spending.js` | Keeps the count of what the built-in agent uses, and says whether the model may be asked, by the limits on what it costs |
 | `src/adapters/guests.js` | A designer's prototype, for the viewer: to people invited, by an invitation's key, without an account, and to the designer, by its id, signed in. Says which names are a designer's prototype's, never a template's |
 | `src/adapters/build.js` | The Build page's addresses, under `/build/`: the one that goes to the viewer, its stream of events, the draft it runs, where the designer's messages are sent, where they clear the chat, where the page asks to upload an image, and gets one to show, where how rough it looks is chosen, and where its Share button gets the prototype's link, making an invitation if it has none, for the prototype's designer alone |
-| `src/use-cases/images.js` | Images in the chat: letting the designer's page upload one, checking each one each time it's read, showing it, and deleting them. See "Images in the chat" |
+| `src/use-cases/images.js` | Images in the chat: letting the designer's page upload one, checking each one each time it's read, showing it, and deleting them, and turning them on and off for everyone. See "Images in the chat" |
 | `src/adapters/image-bucket.js` | The private bucket they're kept in, on S3, in London: signs the form a browser uploads one with, reads one, no more of it than it may be, and deletes one |
 | `src/adapters/uploads.js` | Which images each prototype's designer has been allowed to upload in the last day, in this server's memory: to cap how many, and to delete those never sent |
 | `src/adapters/bedrock.js` | Asks Claude, on Amazon Bedrock, in London, for the agent built in to the Build page: its address, the model's name, caching and errors. See "The built-in agent", below |
@@ -348,11 +348,13 @@ them, Manager, that sees and changes nothing.
 | See costs, people, their budgets, the record of changes, and the titles of everyone's prototypes | | yes | yes | yes |
 | Open, share, delete and restore everyone's prototypes | | | yes | yes |
 | Change people's roles and budgets, or turn off Claude or signing in for them | | | yes | yes |
+| See whether images in the chat are on | | yes | yes | yes |
+| Turn images in the chat on and off | | | yes | yes |
 | Change the month's limit | | | | yes |
 
 - **Each right is one rule**, in `src/domain/people.js`: `maySeePeople`,
-  `mayManagePrototypes`, `mayChange` and `mayChangeMonthLimit`. Every use case
-  and page asks them. `mayOpen`, in `src/domain/prototype.js`, asks
+  `mayManagePrototypes`, `mayChange`, `mayChangeChatImages` and
+  `mayChangeMonthLimit`. Every use case and page asks them. `mayOpen`, in `src/domain/prototype.js`, asks
   `mayManagePrototypes`. `tests/people.test.js` asks for every address as each
   role: add to it with each address.
 - **A role comes only with a session**, and is read afresh for each request,
@@ -370,7 +372,8 @@ them, Manager, that sees and changes nothing.
   in, so there's always one left, and nobody shuts themselves out by mistake.
   The root admin can put anything right, and the record says who did what.
 - **What can't be read gives nothing**: a role that isn't one is a designer's,
-  and with a budget or limit that isn't an amount, Claude isn't asked.
+  with a budget or limit that isn't an amount, Claude isn't asked, and if it
+  can't tell whether images in the chat are on, they're off.
 
 ## The Admin section
 
@@ -379,7 +382,10 @@ admin section of the site - not 'your account'". So all of it is under
 `/admin/`, and none of it under `/account/`.
 
 - **Its front page, at `/admin/`**, is what the person's role lets them do, and
-  links to People, Costs and All prototypes. Keep it lean, as the account is.
+  links to People, Costs and All prototypes. Under them is whether images in
+  the chat are on, with a link to change it, at `/admin/images`, for those who
+  may. It's there, not on a page of settings, as it's the only one that's for
+  the whole site and isn't about cost. Keep it lean, as the account is.
 - **Its pages say Bedrock**, and Costs says User, not Designer, as David
   decided on 24 December 2026. They're the only ones that do, but for the note
   in "About this page" on the Build page, which says where the designer's words
@@ -446,7 +452,8 @@ that they are using".
   All by UTC, by `costOf` alone, on deleted prototypes too. What each prototype
   has cost is in all prototypes, and not here.
 - **The record of changes**, at `/admin/people/changes`, is who changed what,
-  for whom, from what, to what, and when, in the store's `changes` table.
+  for whom, from what, to what, and when, in the store's `changes` table. What's
+  for everyone, the month's limit and images in the chat, is there too.
   Triggers there refuse to change or delete any of it. It holds addresses, so
   it's never logged.
 
@@ -510,7 +517,8 @@ addresses.
   version and whether it passes the checks; `show`, `message` and `agent`;
   `cleared`, when the chat is, and as the stream opens if it ever has been, so
   a page that was cut off doesn't go on showing it; `look`, how rough it
-  looks; `images`, if they may add images; and `cost` and `introduction`, below. A page ignores any it doesn't
+  looks; `images`, whether they may add images, and again as
+  an admin turns them off or on; and `cost` and `introduction`, below. A page ignores any it doesn't
   know, so more can be added.
 - **A stream is sent a comment every 25 seconds**, as AWS's load balancer
   closes a connection quiet for 60. Each time, the session is checked
@@ -537,6 +545,12 @@ addresses.
   box to write in. What's useful only now and then, such as when the latest
   version was saved, is behind "About this page". David asked for it lean on
   10 December 2026: don't add explanations to it.
+- **One box holds everything to send**: the text, any images above it, and,
+  along its bottom, the button to add images, Stop, while Claude works, and
+  Send. It looks as GOV.UK's textarea does, focus style too. It grows as it's
+  written in, but never so far that the conversation has less than its least
+  height, in sight, while the window has room for both: `fit`, in
+  `viewer/build.js`.
 - **The designer and Claude talk in the panel.** Its box to write in shows
   only once `talk` says they may, so an admin never sees it, nor anyone on a
   server without a model. The designer's messages are sent with `fetch`, to
@@ -626,6 +640,18 @@ screenshot or a sketch, for Claude to work from. David decided on 24 December
 a permission that's short, and for one image, as the firewall in front of the
 site takes only small requests. So never send an image through the site.
 
+- **They're added in the box itself**, as in other AI chats, which David asked
+  for on 24 December 2026: with a small button in its corner, whose name, "Add
+  images", is its tooltip, or by pasting or dropping them on it. All three go
+  through the same checks (`viewer/add-images.js`). Words copied with a picture
+  of them, as from a spreadsheet, are pasted as words. Those added are small
+  pictures along its top, each with a button to remove it. There's no hint: what
+  may be added is said only when something can't be. But while there's an image
+  in the box, it says "Do not add screenshots with real people's details." Keep
+  that: it's how we ask for no real personal data.
+- **The way to add them comes and goes with the `images` event**, while the page
+  is open. If it goes with images in the box, they're taken out, and the box
+  says so.
 - **The page draws each one again first**, with a canvas, no bigger than the
   model uses, which drops what else a file says, such as where a photo was
   taken. That's a kindness, not a check: it's the browser's, so nothing of it
@@ -671,8 +697,24 @@ site takes only small requests. So never send an image through the site.
   Build page, `src/adapters/viewer.js` adds the bucket's exact address to its
   `connect-src`, in the header and the `<meta>` alike. Every other page,
   a shared link's too, is sent it as it's written.
+- **An admin can turn them off, and on again, for everyone**, in the Admin
+  section, as David asked on 24 December 2026. It's in the store's
+  `chat_images` table, on until it's turned off, and off if it can't be read.
+  `whyNoImages`, in `src/use-cases/images.js`, is the one place that's asked,
+  afresh each time. While they're off:
+  - The server allows no upload, and refuses a message with images. A form
+    signed before still works for its 5 minutes, but its image goes no further.
+  - Each Build page open loses the way to add one at once, by the `images`
+    event, and gets it back without a reload. Any chosen and not sent are taken
+    out, and it says so.
+  - Claude is given none it hasn't had, even one sent before, and is told so in
+    its place, by `IMAGE_WITHHELD`. One it's had stays in its conversation, as
+    that's only ever added to.
+  - Those in a chat are still shown until their day is up.
 - **Without a bucket, or a model, there's no way to add one**, as on your own
-  machine, and everything else works. See "Hosting" to switch it on or off.
+  machine, and everything else works. The Admin section says they're not set up
+  on this site, and `/admin/images` is a page that doesn't exist. See "Hosting"
+  to set it up, or take it out.
 
 ## The built-in agent
 
@@ -1250,7 +1292,8 @@ back while it's switched on.
 Merged first, the deploy fails as it makes the bucket, before it changes the
 task, so the site stays up as it was, without images. So does every deploy
 after it. Apply `infra/bootstrap/`, then deploy `main` again by hand, as above.
-**To switch them off**, set `chat_images` back to `false`.
+**To take them out**, set `chat_images` back to `false`. To turn them off for a
+while, an admin can, in the Admin section, at once and without a deploy.
 
 To copy the store by hand, run `npm run backup` inside the task, with ECS
 Exec. You need the Session Manager plugin for the AWS CLI:

@@ -7,18 +7,21 @@ import assert from 'node:assert/strict'
 import { CHROME, launch as chrome } from '../tools/chrome.js'
 import { FIREFOX, launch as firefox } from '../tools/firefox.js'
 import { needs } from './helpers/browsers.js'
-import { MODEL } from './helpers/model.js'
+import { bucketSettings, startBucket } from './helpers/bucket.js'
+import { MODEL, agentSettings, startModel } from './helpers/model.js'
 import { ROOT, onSite } from './helpers/people.js'
 import { startPrototype } from './helpers/prototypes.js'
 import { askForLink, removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
-let running
+let running, model, bucket
 const { change, join, withStore } = onSite(() => running, store)
 const long = { email: `${'someone-with-a-very-long-name-'.repeat(2)}indeed@dsit.gov.uk` }
 
 before(async () => {
-  running = await startServer({ STORE: store, ROOT_ADMIN: ROOT.email, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  model = await startModel()
+  bucket = await startBucket()
+  running = await startServer({ STORE: store, ...agentSettings(model), ...bucketSettings(bucket), ROOT_ADMIN: ROOT.email, NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   await join(ROOT)
   await join(long, 'manager')
   for (const [what, value] of [['budget', '100'], ['claude', 'off'], ['sign-in', 'off']]) assert.equal((await change(ROOT, long, what, value)).status, 303)
@@ -39,6 +42,8 @@ async function until(page, expression, what) {
 after(async () => {
   running.stop()
   await running.exited
+  model.stop()
+  bucket.stop()
   removeStore(store)
 })
 
@@ -50,7 +55,7 @@ for (const [browser, path, launch] of [['Chrome', CHROME, chrome], ['Firefox', F
         // With the one to join, as many links as an address is sent in an hour.
         await page.open(await askForLink(running, ROOT.email))
         assert.equal(await page.evaluate(`fetch(location.href, { method: 'POST' }).then(response => new URL(response.url).pathname)`), '/account/prototypes/')
-        for (const at of ['/', '/get-started/', '/account/', '/admin/', '/admin/people/', `/admin/people/${long.id}?changed=budget`, `/admin/people/${long.id}/role`, `/admin/people/${long.id}/budget`, '/admin/people/changes', '/admin/costs/', '/admin/costs/2026-01', '/admin/costs/limit', '/admin/prototypes/']) {
+        for (const at of ['/', '/get-started/', '/account/', '/admin/', '/admin/?changed=images', '/admin/images', '/admin/people/', `/admin/people/${long.id}?changed=budget`, `/admin/people/${long.id}/role`, `/admin/people/${long.id}/budget`, '/admin/people/changes', '/admin/costs/', '/admin/costs/2026-01', '/admin/costs/limit', '/admin/prototypes/']) {
           await page.open(`${running.base}${at}`)
           const seen = JSON.parse(await page.evaluate(`JSON.stringify({
             title: document.querySelector('h1').textContent,

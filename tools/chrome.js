@@ -77,6 +77,13 @@ async function until(chrome, attempt) {
   }
 }
 
+/** The keys `press` can press, by name, each as Chrome is told of it. */
+const KEYS = {
+  Tab: { code: 'Tab', windowsVirtualKeyCode: 9 },
+  Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+  ' ': { code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+}
+
 async function connect(url) {
   const socket = new WebSocket(url)
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
@@ -135,6 +142,11 @@ async function connect(url) {
         await send('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 })
       }
       await settle(evaluate)
+    },
+
+    /** Presses a key, such as Tab, as a person would, holding Shift or not. */
+    async press(key, { shift = false } = {}) {
+      for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, ...KEYS[key], modifiers: shift ? 8 : 0 })
     },
 
     /** Waits until the page has nothing left to fetch or draw. */

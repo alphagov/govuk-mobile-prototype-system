@@ -1,9 +1,10 @@
 /**
- * Adding images to a message to the agent, on the Build page: GOV.UK's file
- * upload, under the box, with a list of what's been chosen, each with a
- * button to take it out.
+ * Adding images to a message to the agent, on the Build page, as other AI
+ * chats do it: a small button in the box, or pasting or dropping one there.
+ * Those added are small pictures along the top of the box, each with a button
+ * in its corner to take it out.
  *
- * Each image is drawn again as it's chosen, on a canvas, no bigger than the
+ * Each image is drawn again as it's added, on a canvas, no bigger than the
  * model uses (image.js). So what's sent is only its picture: nothing a phone
  * or camera keeps with one, such as where it was taken. The server never
  * relies on that, as it happens here.
@@ -17,6 +18,10 @@ import { IMAGE_TYPES, MAX_IMAGES, MAX_IMAGE_BYTES, MIN_EDGE, fitted } from './im
 
 /** How well a JPEG is drawn, from 0 to 1, each tried until one's small enough. */
 const QUALITIES = [0.9, 0.75, 0.6, 0.4, 0.2]
+
+/** Beside any images, as they're the likeliest way for real personal data to get in. */
+const WARNING = 'Do not add screenshots with real people’s details.'
+const TURNED_OFF = 'Images have been turned off for everyone on this site, so yours have been removed.'
 
 /** What's wrong, in words to show. */
 class Wrong extends Error {}
@@ -55,89 +60,156 @@ async function redrawn(document, file) {
   return { canvas, blob }
 }
 
+/** An icon of straight lines, `path`, in the colour of the words around it. */
+function drawIcon(document, path) {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  icon.setAttribute('viewBox', '0 0 20 20')
+  icon.setAttribute('aria-hidden', 'true')
+  const lines = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  for (const [name, value] of Object.entries({ d: path, stroke: 'currentColor', 'stroke-width': 2 })) lines.setAttribute(name, value)
+  icon.append(lines)
+  return icon
+}
+
 /**
- * The control, for the prototype `id`: `element`, hidden until the server
- * says images can be added; `upload()`, which sends each image chosen, and
- * resolves to their ids, or to undefined, having said what's wrong;
- * `again()`, which has them all uploaded again the next time; and `clear()`,
- * which takes them all out, once they've been sent. `make` makes an element,
- * as build.js does.
+ * Whether what's pasted is only files. Words copied from a document or a
+ * spreadsheet can come with a picture of them, and are pasted as words. A
+ * file copied from a folder can come with its name, or where it is.
  */
-export function createImages(document, { id, make }) {
-  const element = make('div', 'govuk-form-group viewer-build__images')
-  element.hidden = true
-  const label = make('label', 'govuk-label viewer-build__images-label', 'Add images')
-  label.htmlFor = 'viewer-build-images'
-  const hint = make('div', 'govuk-hint viewer-build__images-hint', `PNG or JPEG, up to ${MAX_IMAGES}. Do not add screenshots with real people’s details.`)
-  hint.id = 'viewer-build-images-hint'
-  const problem = make('p', 'govuk-error-message viewer-build__error')
-  problem.id = 'viewer-build-images-error'
-  problem.setAttribute('role', 'alert')
-  problem.hidden = true
-  const input = make('input', 'govuk-file-upload viewer-build__choose')
-  Object.assign(input, { type: 'file', id: 'viewer-build-images', accept: IMAGE_TYPES.join(','), multiple: true })
-  const list = make('ul', 'govuk-list viewer-build__chosen')
+function isOnlyFiles(data) {
+  const names = [...data.files].map(({ name }) => name)
+  const lines = data.getData('text/plain').split(/[\r\n]+/).filter(line => line !== '')
+  return names.length > 0 && lines.every(line => names.some(name => line.endsWith(name) || name.startsWith(`${line}.`)))
+}
+
+/**
+ * What adds images, for the prototype `id`, to `field`, the box as a whole,
+ * around `box`, the text. `make` makes an element, and `wrong(text)` says
+ * what's wrong, or nothing, as build.js does.
+ *
+ * Returns what build.js puts in the box: `list`, the images added; `note`,
+ * the warning beside them; and `button`; and, for outside it, `hidden`. And
+ * `allow(may)`, whether images may be added, which they may not until it says
+ * so, and which takes out any there are once they may not; `upload()`, which
+ * sends each image, and resolves to their ids, or to undefined, having said
+ * what's wrong; `again()`, which has them all uploaded again the next time;
+ * and `clear()`, which takes out those that have been sent.
+ */
+export function createImages(document, { id, make, field, box, wrong }) {
+  const input = make('input')
+  Object.assign(input, { type: 'file', id: 'viewer-build-images', accept: IMAGE_TYPES.join(','), multiple: true, hidden: true })
+  const button = make('button', 'viewer-build__add')
+  button.type = 'button'
+  button.hidden = true
+  // Its name, which is its tooltip too.
+  button.append(drawIcon(document, 'M10 3v14M3 10h14'), make('span', 'viewer-build__tip', 'Add images'))
+  button.addEventListener('click', () => input.click())
+  const list = make('ul', 'viewer-build__chosen')
   list.setAttribute('aria-label', 'Images to send')
   list.hidden = true
-  const status = make('p', 'govuk-visually-hidden')
+  // Always there, though empty, so what it comes to say is announced.
+  const note = make('p', 'govuk-body-s viewer-build__note')
+  note.id = 'viewer-build-note'
+  note.setAttribute('role', 'status')
+  const status = make('p', 'govuk-visually-hidden viewer-build__added')
   status.setAttribute('role', 'status')
-  element.append(label, hint, problem, input, list, status)
 
-  // Each `{ item, blob, uploaded }`, `uploaded` being its id, once it's in the bucket.
+  let allowed = false
+  // Each `{ name, item, remove, blob, uploaded }`, `uploaded` being its id, once it's in the bucket.
   let chosen = []
 
-  /** Says what's wrong, as GOV.UK's error message does, or nothing. */
-  function wrong(text) {
-    problem.replaceChildren(...(text === undefined ? [] : [make('span', 'govuk-visually-hidden', 'Error: '), text]))
-    problem.hidden = text === undefined
-    element.classList.toggle('govuk-form-group--error', text !== undefined)
-    input.classList.toggle('govuk-file-upload--error', text !== undefined)
-    input.setAttribute('aria-describedby', text === undefined ? hint.id : `${hint.id} ${problem.id}`)
-  }
-  wrong(undefined)
-
   function change(images) {
+    // Only what's changed, so a button in it keeps its focus.
+    for (const image of chosen) if (!images.includes(image)) image.item.remove()
+    for (const image of images) if (!chosen.includes(image)) list.append(image.item)
     chosen = images
-    list.replaceChildren(...chosen.map(({ item }) => item))
     list.hidden = chosen.length === 0
+    const says = chosen.length === 0 ? '' : WARNING
+    if (note.textContent !== says) note.textContent = says
   }
 
-  /** An image chosen, in the list: a small picture of it, its file's name, and a button to take it out. */
-  function add(name, { canvas, blob }) {
-    const image = { blob, item: make('li', 'viewer-build__picked') }
+  /** An image, in the box: a small picture of it, and a button to take it out. Returns its name, which no other there has: every screenshot pasted is image.png. */
+  function add(file, { canvas, blob }) {
+    let name = file.name
+    for (let count = 2; chosen.some(other => other.name === name); count++) name = `${file.name} (${count})`
     canvas.className = 'viewer-build__preview'
     canvas.setAttribute('aria-hidden', 'true')
-    const remove = make('button', 'govuk-link viewer-build__remove', 'Remove')
+    const remove = make('button', 'viewer-build__remove')
     remove.type = 'button'
-    remove.append(make('span', 'govuk-visually-hidden', ` ${name}`))
+    remove.append(drawIcon(document, 'M5 5l10 10M15 5L5 15'), make('span', 'govuk-visually-hidden', `Remove ${name}`))
+    const image = { name, blob, remove, item: make('li', 'viewer-build__picked') }
     remove.addEventListener('click', () => {
+      const at = chosen.indexOf(image)
       change(chosen.filter(other => other !== image))
       wrong(undefined)
       status.textContent = `${name} removed`
-      input.focus()
+      // The one that's taken its place, or the last, or, with none left, the text.
+      const next = chosen[at] ?? chosen.at(-1)
+      if (next) next.remove.focus()
+      else box.focus()
     })
-    image.item.append(canvas, make('span', 'viewer-build__file', name), remove)
+    image.item.append(canvas, remove)
     change([...chosen, image])
+    return name
   }
 
-  // One choice at a time, so images are never more than there may be.
+  // Some at a time, so images are never more than there may be.
   let adding = Promise.resolve()
+  function addAll(files) {
+    adding = adding.then(async () => {
+      wrong(undefined)
+      const added = []
+      let problem
+      for (const file of files) {
+        if (chosen.length === MAX_IMAGES) {
+          problem = `You can only add up to ${MAX_IMAGES} images to a message`
+          break
+        }
+        try {
+          const image = await redrawn(document, file)
+          // They may have been turned off since.
+          if (!allowed) return
+          added.push(add(file, image))
+        } catch (error) {
+          problem = error instanceof Wrong ? error.message : 'The selected file could not be opened. Choose another'
+          break
+        }
+      }
+      if (added.length > 0) status.textContent = `${added.join(', ')} added`
+      if (problem) wrong(problem)
+    })
+  }
+
   input.addEventListener('change', () => {
     const files = [...input.files]
     // So the same file can be chosen again, once it's been taken out.
     input.value = ''
-    adding = adding.then(async () => {
-      wrong(undefined)
-      for (const file of files) {
-        if (chosen.length === MAX_IMAGES) return wrong(`You can only add up to ${MAX_IMAGES} images to a message`)
-        try {
-          add(file.name, await redrawn(document, file))
-          status.textContent = `${file.name} added`
-        } catch (error) {
-          return wrong(error instanceof Wrong ? error.message : 'The selected file could not be opened. Choose another')
-        }
-      }
+    addAll(files)
+  })
+  field.addEventListener('paste', event => {
+    if (!allowed || !isOnlyFiles(event.clipboardData)) return
+    event.preventDefault()
+    addAll([...event.clipboardData.files])
+  })
+  // Files dragged over the box can be dropped on it. Words dragged still go in the text.
+  const dropping = is => field.classList.toggle('viewer-build__field--dropping', is)
+  const hasFiles = event => allowed && event.dataTransfer.types.includes('Files')
+  for (const type of ['dragenter', 'dragover']) {
+    field.addEventListener(type, event => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      dropping(true)
     })
+  }
+  field.addEventListener('dragleave', event => {
+    if (!field.contains(event.relatedTarget)) dropping(false)
+  })
+  field.addEventListener('drop', event => {
+    dropping(false)
+    if (!hasFiles(event)) return
+    event.preventDefault()
+    addAll([...event.dataTransfer.files])
   })
 
   /** Uploads one image, straight to the bucket, as the server allows. Returns its id. */
@@ -159,23 +231,45 @@ export function createImages(document, { id, make }) {
   }
 
   return {
-    element,
+    list,
+    note,
+    button,
+    hidden: [input, status],
+    allow(may) {
+      if (may === allowed) return
+      allowed = may
+      const had = chosen.length > 0
+      const focused = button.contains(document.activeElement) || list.contains(document.activeElement)
+      button.hidden = !may
+      dropping(false)
+      change([])
+      if (had) {
+        wrong(undefined)
+        note.textContent = TURNED_OFF
+        status.textContent = ''
+      }
+      if (focused) box.focus()
+    },
     async upload() {
       await adding
       wrong(undefined)
       const sending = chosen
       try {
         for (const image of sending) image.uploaded ??= await send(image.blob)
-        return sending.map(({ uploaded }) => uploaded)
+        // Turned off as they went, so the message isn't sent without them.
+        if (sending.length > 0 && !allowed) return undefined
+        // Without any taken out as they went, or added since.
+        return chosen.flatMap(({ uploaded }) => uploaded ?? [])
       } catch (error) {
-        wrong(error instanceof Wrong ? error.message : 'Your images could not be sent. Check your connection, then try again.')
+        // Turned off as they went, which the note already says.
+        if (allowed) wrong(error instanceof Wrong ? error.message : 'Your images could not be sent. Check your connection, then try again.')
         return undefined
       }
     },
     again() {
       for (const image of chosen) image.uploaded = undefined
     },
-    clear: () => change([]),
+    clear: () => change(chosen.filter(({ uploaded }) => uploaded === undefined)),
   }
 }
 

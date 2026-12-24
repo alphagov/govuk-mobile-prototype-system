@@ -330,7 +330,10 @@
     display: none;
   }
 
+  /* Positioned, so the words in it only a screen reader reads scroll with it,
+     and don't make the panel longer. */
   .viewer-build__messages {
+    position: relative;
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
@@ -511,94 +514,228 @@
     color: var(--govuk-secondary-text-colour);
   }
 
-  /* The box, the panel's width: GOV.UK's form group, label, error
-     message and textarea. Send is under it, on the right, after "About
-     this page", so the conversation keeps the room. */
+  /* The box, the panel's width, in GOV.UK's form group, with its label and
+     error message. */
   .viewer-build__say {
     display: grid;
-    justify-items: start;
     margin: 0;
   }
 
-  /* Two lines empty, growing as it's written (build.js), to at most
+  .viewer-build__label {
+    margin-bottom: 5px;
+  }
+
+  /* One box around everything: the images added, the text, and the buttons.
+     It looks as GOV.UK's textarea does, and has its focus style when the text
+     is focused. */
+  .viewer-build__field {
+    min-width: 0;
+    border: 2px solid var(--govuk-input-border-colour);
+    background: var(--govuk-body-background-colour);
+    cursor: text;
+  }
+
+  .viewer-build__field--wrong {
+    border-color: var(--govuk-error-colour);
+  }
+
+  .viewer-build__field:has(> .viewer-build__box:focus) {
+    border-color: var(--govuk-input-border-colour);
+    outline: 3px solid var(--govuk-focus-colour);
+    box-shadow: inset 0 0 0 2px var(--govuk-input-border-colour);
+  }
+
+  /* While a file is dragged over it. */
+  .viewer-build__field--dropping {
+    outline: 3px dashed var(--govuk-brand-colour);
+    outline-offset: 2px;
+  }
+
+  /* The text: one line empty, growing as it's written (build.js), to at most
      two-fifths of the window, then scrolling. */
   .viewer-build__box {
-    min-height: 60px;
+    display: block;
+    min-height: 0;
     max-height: 40vh;
     margin: 0;
+    padding: 8px 10px 0;
+    border: 0;
+    background: none;
     resize: none;
   }
 
-  /* Under the box, where images are added: GOV.UK's file upload, and a list
-     of those chosen, each with a small picture of it. */
-  .viewer-build__images {
-    box-sizing: border-box;
-    width: 100%;
-    margin: 10px 0 0;
+  .viewer-build__box:focus {
+    outline: 0;
+    box-shadow: none;
   }
 
-  .viewer-build__images-label,
-  .viewer-build__images-hint {
-    margin-bottom: 5px;
-    font-size: 1rem;
-    line-height: 1.25;
-  }
-
-  .viewer-build__choose {
-    width: 100%;
-    font-size: 1rem;
-  }
-
-  /* The field is emptied once files are chosen, so more can be, and would say
-     "No file chosen" above the list of them. */
-  .viewer-build__images:has(.viewer-build__file) .viewer-build__choose {
-    color: transparent;
-  }
-
-  .viewer-build__choose::file-selector-button {
-    color: var(--govuk-text-colour);
-  }
-
+  /* The images added: small pictures, from the top of each, where a screen's
+     heading is. */
   .viewer-build__chosen {
-    margin: 5px 0 0;
-    font-size: 1rem;
+    display: flex;
+    gap: 16px;
+    margin: 0;
+    padding: 14px 10px 0;
+    list-style: none;
   }
 
   .viewer-build__picked {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    padding: 5px 0;
+    position: relative;
+    width: 64px;
+    height: 64px;
   }
 
   .viewer-build__preview {
-    flex: none;
-    width: 40px;
-    height: 40px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
     border: 1px solid var(--govuk-border-colour);
-    object-fit: contain;
+    object-fit: cover;
+    object-position: top;
   }
 
-  .viewer-build__file {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* A button, as it does something here, that looks like a link, so it isn't
-     taken for Send. */
+  /* Over the picture's corner. What can be pressed is bigger than what's
+     drawn, and more so by touch. */
   .viewer-build__remove {
-    flex: none;
-    min-height: 44px;
-    margin-left: auto;
-    padding: 0 5px;
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: 0;
     background: none;
-    color: var(--govuk-link-colour);
-    font: inherit;
-    text-decoration: underline;
+    color: var(--govuk-text-colour);
     cursor: pointer;
+  }
+
+  .viewer-build__remove > svg {
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    padding: 2px;
+    border: 1px solid currentcolor;
+    border-radius: 50%;
+    background: var(--govuk-body-background-colour);
+  }
+
+  .viewer-build__remove:hover > svg {
+    background: var(--govuk-hover-colour);
+  }
+
+  .viewer-build__remove:focus-visible {
+    outline: 0;
+  }
+
+  .viewer-build__remove:focus-visible > svg {
+    outline: 3px solid var(--govuk-focus-colour);
+    background: var(--govuk-focus-colour);
+    color: var(--govuk-focus-text-colour);
+    box-shadow: inset 0 0 0 1px;
+  }
+
+  /* An icon's own background isn't changed for forced colours, as the
+     button's is. */
+  @media (forced-colors: active) {
+    .viewer-build__remove > svg,
+    .viewer-build__remove:focus-visible > svg {
+      background: canvas;
+      color: buttontext;
+    }
+  }
+
+  /* Beside the images, small enough to be one line. */
+  .viewer-build__note {
+    margin: 8px 10px 0;
+    font-size: 14px;
+  }
+
+  .viewer-build__note:empty {
+    margin: 0;
+  }
+
+  .viewer-build__buttons {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 6px 8px 8px 4px;
+  }
+
+  .viewer-build__buttons > .govuk-button {
+    width: auto;
+    margin: 0 0 2px;
+  }
+
+  .viewer-build__add {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    margin-right: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--govuk-secondary-text-colour);
+    cursor: pointer;
+  }
+
+  .viewer-build__add > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .viewer-build__add:focus-visible {
+    outline: 3px solid var(--govuk-focus-colour);
+    background: var(--govuk-focus-colour);
+    color: var(--govuk-focus-text-colour);
+    box-shadow: inset 0 0 0 2px;
+  }
+
+  /* The button's name, and, on hover and focus, its tooltip: beside it, where
+     there's nothing for it to cover. The edge is for forced colours. */
+  .viewer-build__tip {
+    position: absolute;
+    left: calc(100% + 8px);
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    background: var(--govuk-text-colour);
+    color: var(--govuk-inverse-text-colour);
+    font: 400 1rem / 1.25 "GDS Transport", arial, sans-serif;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .viewer-build__add:focus-visible > .viewer-build__tip {
+    clip-path: none;
+  }
+
+  @media (hover: hover) {
+    .viewer-build__add:hover {
+      background: var(--govuk-hover-colour);
+      color: var(--govuk-text-colour);
+    }
+
+    .viewer-build__add:hover > .viewer-build__tip {
+      clip-path: none;
+    }
+  }
+
+  @media (any-pointer: coarse) {
+    .viewer-build__add,
+    .viewer-build__remove {
+      width: 44px;
+      height: 44px;
+    }
+
+    .viewer-build__buttons > .govuk-button {
+      min-height: 44px;
+    }
   }
 
   /* The images in a message, all as high, so the conversation doesn't move
@@ -629,42 +766,14 @@
     color: var(--govuk-secondary-text-colour);
   }
 
-  .viewer-build__footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 10px 20px;
-  }
-
-  .viewer-build__send {
-    width: auto;
-    margin: 0 0 2px auto;
-  }
-
-  .viewer-build__send[hidden],
-  .viewer-build__stop[hidden] {
-    display: none;
-  }
-
-  .viewer-build__stop {
-    width: auto;
-    margin: 0 0 2px auto;
-  }
-
-  .viewer-build__stop:not([hidden]) + .viewer-build__send {
-    margin-left: 0;
-  }
-
   .viewer-build__watching {
     margin: 0;
     color: var(--govuk-secondary-text-colour);
   }
 
   /* What's useful only now and then, folded away: GOV.UK's details. */
-  /* Level with Send's words, and opening beside it, on the left. */
   .viewer-build__about {
-    flex: 1 1 150px;
-    margin: 8px 0 0;
+    margin: 5px 0 0;
   }
 
   .viewer-build__about .govuk-details__text > .govuk-body-s:last-child {
@@ -760,6 +869,9 @@
   .viewer-share__made[hidden],
   .viewer-build[hidden],
   .viewer-build__error[hidden],
+  .viewer-build__add[hidden],
+  .viewer-build__stop[hidden],
+  .viewer-build__chosen[hidden],
   .viewer-build__say[hidden],
   .viewer-build__draft[hidden],
   .viewer-build__watching[hidden],

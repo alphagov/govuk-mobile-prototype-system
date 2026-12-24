@@ -25,10 +25,13 @@ export const bucketSettings = bucket => ({ IMAGE_BUCKET: BUCKET, IMAGE_TEST_URL:
  * by key, each `{ bytes, type, at }`; `asked`, each request, as its method and
  * key; `refused`, why it refused each it did; `origin`, the site's address,
  * the only one whose pages may upload to it; `ahead`, how far ahead its clock
- * is, in milliseconds; and `fails`, a status to answer everything with.
+ * is, in milliseconds; `fails`, a status to answer everything with; and
+ * `waits`, a promise to wait for before giving an image, only the one whose id
+ * is `waitsFor`, if it's set; and `holds`, one to wait for before saying it's
+ * kept an upload.
  */
 export async function startBucket() {
-  const bucket = { kept: new Map(), asked: [], refused: [], origin: undefined, ahead: 0, fails: undefined, stop: () => { server.closeAllConnections(); server.close() } }
+  const bucket = { kept: new Map(), asked: [], refused: [], origin: undefined, ahead: 0, fails: undefined, waits: undefined, waitsFor: undefined, holds: undefined, stop: () => { server.closeAllConnections(); server.close() } }
   const now = () => Date.now() + bucket.ahead
   const server = createServer(async (request, response) => {
     const chunks = []
@@ -50,6 +53,7 @@ export async function startBucket() {
       const why = read.why ?? refusal(read, now())
       if (why) return refuse(why.startsWith('EntityToo') ? 400 : 403, why.split(':')[0], why)
       bucket.kept.set(read.fields.get('key'), { bytes: read.file, type: read.fields.get('Content-Type'), at: now() })
+      await bucket.holds
       response.writeHead(204, cors)
       return response.end()
     }
@@ -62,6 +66,7 @@ export async function startBucket() {
       response.writeHead(204)
       return response.end()
     }
+    if (key.endsWith(bucket.waitsFor ?? '')) await bucket.waits
     const found = bucket.kept.get(key)
     // The server may not list what's in the bucket, so S3 won't say it isn't there.
     if (!found) return refuse(403, 'AccessDenied', 'nothing by that key')

@@ -7,13 +7,14 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { assertGovukPage } from './helpers/browser.js'
-import { MODEL } from './helpers/model.js'
+import { bucketSettings, startBucket } from './helpers/bucket.js'
+import { MODEL, agentSettings, startModel } from './helpers/model.js'
 import { ROOT, onSite, rowsOf, summaryOf, textOf } from './helpers/people.js'
 import { startPrototype } from './helpers/prototypes.js'
 import { removeStore, startServer, testStore } from './helpers/run.js'
 
 const store = testStore()
-let running
+let running, model, bucket
 const { get, post, page, change, join, withStore } = onSite(() => running, store)
 const root = ROOT
 const admin = { email: 'admin@dsit.gov.uk' }
@@ -24,8 +25,11 @@ const nobody = { email: 'no one signed in' }
 let adas
 
 before(async () => {
+  // With somewhere to keep images, so that they can be turned off.
+  model = await startModel()
+  bucket = await startBucket()
   // Written as someone might, with spaces and capitals.
-  running = await startServer({ STORE: store, ROOT_ADMIN: ' Root@DSIT.gov.uk ', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
+  running = await startServer({ STORE: store, ...agentSettings(model), ...bucketSettings(bucket), ROOT_ADMIN: ' Root@DSIT.gov.uk ', NOTIFY_API_KEY: '', NOTIFY_TEMPLATE_ID: '' })
   await join(root)
   await join(admin, 'admin')
   await join(other, 'admin')
@@ -38,6 +42,8 @@ before(async () => {
 after(async () => {
   running.stop()
   await running.exited
+  model.stop()
+  bucket.stop()
   removeStore(store)
 })
 
@@ -45,7 +51,7 @@ after(async () => {
 function kept() {
   const db = new DatabaseSync(storePath(store), { readOnly: true })
   try {
-    return ['SELECT * FROM designers ORDER BY id', 'SELECT * FROM month_limit', 'SELECT * FROM changes ORDER BY id', 'SELECT id, deleted_at FROM prototypes ORDER BY id']
+    return ['SELECT * FROM designers ORDER BY id', 'SELECT * FROM month_limit', 'SELECT * FROM changes ORDER BY id', 'SELECT id, deleted_at FROM prototypes ORDER BY id', 'SELECT * FROM chat_images']
       .map(sql => db.prepare(sql).all().map(row => ({ ...row })))
   } finally {
     db.close()
@@ -78,6 +84,9 @@ test('every address, by request, for every role: what someone may not do is a pa
     ['POST', `/admin/prototypes/${adas}/restore`, []],
     ['GET', '/admin/costs/limit', ['root']],
     ['POST', '/admin/costs/limit', ['root'], 303, '450'],
+    ['GET', '/admin/images', change],
+    // On already, so it isn't a change: tests/images-switch.test.js makes some.
+    ['POST', '/admin/images', change, 303, 'on'],
     ...[['role', 'admin'], ['budget', '7'], ['claude', 'on'], ['sign-in', 'on']].flatMap(([what, value]) => [
       ['GET', `${theirs}/${what}`, change],
       ['POST', `${theirs}/${what}`, change, 303, value],
@@ -132,10 +141,10 @@ test('a manager sees everyone\'s prototypes and what they cost, but can\'t open,
 })
 
 test('the Admin section\'s front page says what the person\'s role can do, with links to the rest, and their account says nothing of either', async () => {
-  for (const [who, words] of [[manager, 'Manager: can see costs and people, but cannot change anything.'], [admin, 'Admin: can open and manage'], [root, 'Root admin: can do everything an admin can']]) {
+  for (const [who, words, more = ['/admin/images']] of [[manager, 'Manager: can see costs and people, but cannot change anything.', []], [admin, 'Admin: can open and manage'], [root, 'Root admin: can do everything an admin can']]) {
     const html = await page('/admin/', who)
     assert.ok(textOf(html).includes(words), who.email)
-    assert.deepEqual([...html.match(/<main[\s\S]*<\/main>/)[0].matchAll(/href="([^"]+)"/g)].map(([, href]) => href), ['/admin/people/', '/admin/costs/', '/admin/prototypes/'], who.email)
+    assert.deepEqual([...html.match(/<main[\s\S]*<\/main>/)[0].matchAll(/href="([^"]+)"/g)].map(([, href]) => href), ['/admin/people/', '/admin/costs/', '/admin/prototypes/', ...more], who.email)
     assert.doesNotMatch((await page('/account/', who)).match(/<main[\s\S]*<\/main>/)[0], /Managing|Manager|[Aa]dmin:|\/admin/, who.email)
   }
   assert.doesNotMatch(await page('/account/', ada), /Managing|Designer:|\/admin/)
@@ -275,7 +284,7 @@ test('a form from another site, or one that doesn\'t say where it\'s from, chang
 })
 
 test('each is a GOV.UK page, never cached, and takes only what it should', async () => {
-  for (const path of ['/admin/', '/admin/people/', `/admin/people/${ada.id}`, ...['role', 'budget', 'claude', 'sign-in'].map(what => `/admin/people/${ada.id}/${what}`), '/admin/people/changes', '/admin/costs/', '/admin/costs/2026-01', '/admin/costs/limit']) {
+  for (const path of ['/admin/', '/admin/people/', `/admin/people/${ada.id}`, ...['role', 'budget', 'claude', 'sign-in'].map(what => `/admin/people/${ada.id}/${what}`), '/admin/people/changes', '/admin/costs/', '/admin/costs/2026-01', '/admin/costs/limit', '/admin/images']) {
     const response = await get(path, root)
     assert.equal(response.headers.get('cache-control'), 'no-store', path)
     assert.equal(response.headers.get('referrer-policy'), 'same-origin', path)
@@ -289,7 +298,7 @@ test('each is a GOV.UK page, never cached, and takes only what it should', async
     const response = await post(path, {}, root)
     assert.deepEqual([response.status, response.headers.get('allow')], [405, 'GET'], path)
   }
-  for (const path of ['/admin/shell.html', '/admin/other', '/admin/people/99999', '/admin/people/0', '/admin/people/x', `/admin/people/${ada.id}/`, `/admin/people/${ada.id}/email`, `/admin/people/${ada.id}/role/x`, '/admin/costs/2026-13', '/admin/costs/2025-01', '/admin/costs/x', '/admin/costs/limit/']) {
+  for (const path of ['/admin/shell.html', '/admin/other', '/admin/people/99999', '/admin/people/0', '/admin/people/x', `/admin/people/${ada.id}/`, `/admin/people/${ada.id}/email`, `/admin/people/${ada.id}/role/x`, '/admin/costs/2026-13', '/admin/costs/2025-01', '/admin/costs/x', '/admin/costs/limit/', '/admin/images/', '/admin/images/x']) {
     assert.equal((await get(path, root)).status, 404, path)
   }
 })

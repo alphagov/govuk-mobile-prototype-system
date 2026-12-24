@@ -146,6 +146,9 @@ export const NO_ROOM = 'The designer added an image here, but there\'s no room f
 /** What it's told in place of an image that couldn't be read. */
 export const NOT_READ = 'The designer added an image here, but the site couldn\'t read it, so you can\'t see it. Ask them to add it again.'
 
+/** What it's told in place of an image while an admin has images turned off, so there's no use asking for it again. */
+export const IMAGE_WITHHELD = 'The designer added an image here, but images have since been turned off on this site, so you can\'t see it, and they can\'t add it again. Go on without it. If you need it, ask them to describe it.'
+
 /** What it's told, when it's next asked for something, if the designer stopped it. */
 export const WAS_STOPPED = 'The designer stopped you here, before you finished.'
 
@@ -162,9 +165,9 @@ export const MAX_RETOLD = 24_000
  * turns of the Messages API, which starts with one of the user's: the latest,
  * whole, of up to MAX_RETOLD characters, from one of the designer's on. Several
  * from one side together are one turn. Images aren't given again, as each costs
- * as much as thousands of words: it's told where they were.
+ * as much as thousands of words: it's told where they were, with `gone`.
  */
-export function retold(messages) {
+export function retold(messages, gone = IMAGE_GONE) {
   let room = MAX_RETOLD
   const tooOld = messages.findLastIndex(({ text }) => (room -= text.length) < 0)
   const recent = messages.slice(tooOld + 1)
@@ -173,7 +176,7 @@ export function retold(messages) {
   for (const { from, text, images = [] } of first < 0 ? [] : recent.slice(first)) {
     const role = from === 'designer' ? 'user' : 'assistant'
     if (turns.at(-1)?.role !== role) turns.push({ role, content: [] })
-    turns.at(-1).content.push(...images.map(() => ({ type: 'text', text: IMAGE_GONE })), { type: 'text', text })
+    turns.at(-1).content.push(...images.map(() => ({ type: 'text', text: gone })), { type: 'text', text })
   }
   return turns
 }

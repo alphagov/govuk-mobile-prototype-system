@@ -36,8 +36,8 @@
  * The box to talk to Claude shows only once `talk` says they may: an admin,
  * on someone else's prototype, only watches, and reads what's said. Nor does
  * it on a server with no model, where Claude isn't, and the panel says so.
- * Under it, once `images` says they may, is where they add images to it
- * (add-images.js).
+ * One box holds all of it: the text, Send, Stop while Claude works, and, while
+ * `images` says they may add images, those, and a button to (add-images.js).
  *
  * What the designer says is sent to /build/<id>/messages, and appears once
  * the server sends it back, as every message does, so each page open shows
@@ -156,24 +156,34 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   const box = make('textarea', 'govuk-textarea viewer-build__box')
   box.id = 'viewer-build-message'
   box.name = 'text'
-  box.rows = 2
-  box.setAttribute('aria-describedby', 'viewer-build-hint')
+  box.rows = 1
+  // What's wrong, and the note beside any images, are empty while there's nothing to say.
+  box.setAttribute('aria-describedby', 'viewer-build-hint viewer-build-note viewer-build-error')
   const hint = make('span', 'govuk-visually-hidden', 'Enter sends it. Shift and Enter starts a new line.')
   hint.id = 'viewer-build-hint'
+  // For what's written, and for images.
   const problem = make('p', 'govuk-error-message viewer-build__error')
   problem.id = 'viewer-build-error'
+  problem.setAttribute('role', 'alert')
   problem.hidden = true
   const send = make('button', 'govuk-button viewer-build__send', 'Send')
   send.type = 'submit'
-  // Under the box, on the right, after "About this page", so the conversation keeps
-  // the room: outside the form, and part of it by its `form` attribute.
-  send.setAttribute('form', form.id)
   // Stops Claude, while it's working.
   const stop = make('button', 'govuk-button govuk-button--secondary viewer-build__stop', 'Stop')
   stop.type = 'button'
   stop.hidden = true
-  const images = createImages(document, { id, make })
-  form.append(label, hint, problem, box, images.element)
+  // The box as a whole, looking like GOV.UK's textarea, with the images above
+  // the text, and the buttons under it.
+  const field = make('div', 'viewer-build__field')
+  const images = createImages(document, { id, make, field, box, wrong })
+  const buttons = make('div', 'viewer-build__buttons')
+  buttons.append(images.button, stop, send)
+  field.append(images.list, images.note, box, buttons)
+  // Pressing any of it that's not something else is pressing the text.
+  field.addEventListener('click', event => {
+    if (event.target === field || event.target === buttons) box.focus()
+  })
+  form.append(label, hint, problem, field, ...images.hidden)
   // In the box's place, why there isn't one: for an admin, or without Claude.
   const watching = make('p', 'govuk-body-s viewer-build__watching')
   watching.hidden = true
@@ -226,7 +236,7 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     sureProblem, sureButtons)
 
   const footer = make('div', 'viewer-build__footer')
-  footer.append(about, stop, send)
+  footer.append(about)
   panel.append(header, chatTitle, log, changing, form, watching, footer)
 
   document.body.append(panel, sure)
@@ -260,7 +270,24 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     if (working.isConnected) log.insertBefore(item, working)
     else log.append(item)
     log.scrollTop = log.scrollHeight
+    atEnd = true
   }
+
+  // Whether the conversation's end is in sight, so it can be kept there as the box grows.
+  // Only scrolling up leaves it: an image can grow before the page hears it's
+  // been scrolled there, which puts the end further away, but moves nothing.
+  let atEnd = true
+  let top = 0
+  const seesEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 2
+  log.addEventListener('scroll', () => {
+    if (seesEnd()) atEnd = true
+    else if (log.scrollTop < top) atEnd = false
+    top = log.scrollTop
+  })
+  // An image in it can take more room once it's loaded.
+  log.addEventListener('load', () => {
+    if (atEnd) log.scrollTop = log.scrollHeight
+  }, true)
 
   /**
    * What a message says, drawn, as text and elements, never HTML: its
@@ -352,21 +379,20 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     state.classList.toggle('viewer-build__state--waiting', !read)
   }
 
-  /** Says what's wrong with a message, or nothing. */
-  function wrong(text) {
+  /** Says what's wrong, by the box, or nothing. `written` is whether it's what's written that is, not an image. */
+  function wrong(text, { written = false } = {}) {
     // As GOV.UK's error message: "Error:" before it, for a screen reader.
     problem.replaceChildren(...(text === undefined ? [] : [make('span', 'govuk-visually-hidden', 'Error: '), text]))
     problem.hidden = text === undefined
     form.classList.toggle('govuk-form-group--error', text !== undefined)
-    box.classList.toggle('govuk-textarea--error', text !== undefined)
-    if (text === undefined) box.removeAttribute('aria-invalid')
-    else box.setAttribute('aria-invalid', 'true')
-    box.setAttribute('aria-describedby', text === undefined ? 'viewer-build-hint' : 'viewer-build-hint viewer-build-error')
+    field.classList.toggle('viewer-build__field--wrong', text !== undefined)
+    if (written) box.setAttribute('aria-invalid', 'true')
+    else box.removeAttribute('aria-invalid')
   }
 
   form.addEventListener('submit', async event => {
     event.preventDefault()
-    if (box.value.trim() === '') return wrong('Write a message')
+    if (box.value.trim() === '') return wrong('Write a message', { written: true })
     send.disabled = true
     try {
       const uploaded = await images.upload()
@@ -385,10 +411,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
         const { errors } = await response.json().catch(() => ({}))
         // One of them may be what's wrong, or gone.
         if (response.status === 422) images.again()
-        wrong(errors?.join('. ') ?? 'Your message could not be sent. Try again.')
+        wrong(errors?.join('. ') ?? 'Your message could not be sent. Try again.', { written: true })
       }
     } catch {
-      wrong('Your message could not be sent. Check your connection, then try again.')
+      wrong('Your message could not be sent. Check your connection, then try again.', { written: true })
     } finally {
       send.disabled = false
       box.focus()
@@ -421,17 +447,25 @@ export function createBuild(document, { id, prototype, app, reload, open, events
   })
 
   /**
-   * Fits the box to what's written in it, as it's written: two lines
-   * empty, so the conversation keeps the room, and growing a line at a
-   * time, up to its max-height (viewer.css), after which it scrolls.
+   * Fits the text's box to what's written in it, as it's written: one line
+   * empty, and growing a line at a time, up to its max-height (viewer.css),
+   * after which it scrolls. In a short window, or with images above it, it
+   * stops sooner, though never at less than two lines, so the conversation
+   * keeps its least height, in sight.
    */
   function fit() {
-    box.style.height = ''
-    if (box.value === '') return
+    const [written, said] = [box.scrollTop, log.scrollTop]
     box.style.height = 'auto'
-    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`
+    box.style.height = `${box.scrollHeight}px`
+    const over = panel.scrollHeight - panel.clientHeight
+    if (over > 0) box.style.height = `${Math.max(Math.min(box.offsetHeight, 60), box.offsetHeight - over)}px`
+    box.scrollTop = written
+    log.scrollTop = atEnd ? log.scrollHeight : said
   }
   box.addEventListener('input', fit)
+  // And as what's around it changes, none of which this does.
+  const around = new ResizeObserver(fit)
+  for (const part of [panel, header, changing, problem, images.list, images.note, footer]) around.observe(part)
 
   // Enter sends it, as in any chat; Shift and Enter starts a new line.
   box.addEventListener('keydown', event => {
@@ -450,7 +484,6 @@ export function createBuild(document, { id, prototype, app, reload, open, events
     talk({ talk, claude }) {
       const box = talk && claude
       form.hidden = !box
-      send.hidden = !box
       watching.hidden = box
       watching.textContent = claude ? 'Only the designer can talk to the agent.' : 'Nothing here can change this prototype.'
       chat.hidden = !talk
@@ -464,11 +497,12 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       back.href = talk ? '/account/prototypes/' : '/admin/prototypes/'
     },
 
-    /** They may add images to what they say, as there's somewhere to keep them. */
+    /** Whether they may add images to what they say. An admin can turn them off, or on, while the page is open. */
     images({ add: may }) {
-      images.element.hidden = !may
+      images.allow(may)
       aboutImages.hidden = !may
-      sureImages.hidden = !may
+      // There may be some in the chat, even once they're off.
+      sureImages.hidden = false
     },
 
     /**
@@ -566,7 +600,10 @@ export function createBuild(document, { id, prototype, app, reload, open, events
       const alone = log.childElementCount === 0
       log.prepend(drawMessage('agent', 'The agent', blocksOf(text)))
       // From its start, if it's longer than there's room for.
-      if (alone) log.scrollTop = 0
+      if (alone) {
+        log.scrollTop = 0
+        atEnd = seesEnd()
+      }
     },
 
     /**

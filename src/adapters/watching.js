@@ -35,6 +35,11 @@ export function watching() {
       return told.length
     },
 
+    /** Tells everyone watching any prototype. */
+    tellAll(event, data) {
+      for (const each of watchers.values()) for (const watcher of [...each]) watcher.tell(event, data)
+    },
+
     /** Ends the stream of everyone watching the prototype `id`, as when it's deleted. */
     end(id) {
       for (const watcher of [...(watchers.get(id) ?? [])]) watcher.end()
