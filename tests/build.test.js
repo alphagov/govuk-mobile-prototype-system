@@ -58,7 +58,7 @@ after(() => {
 
 const fresh = () => startPrototype(store, 'ada@dsit.gov.uk', PROTOTYPE)
 /** Claude, asked for something by Ada on a prototype, and what it does next, as a test says. */
-const claudeOn = prototype => askClaude(model, base, prototype, ada.cookie)
+const claudeOn = prototype => askClaude(model, { store, base, cookie: ada.cookie }, prototype)
 /** What Claude is told of showing something, straight from the store, with no page open. */
 const showing = asked => useTool(store, 'ada@dsit.gov.uk', id, 'show', asked)
 
@@ -254,7 +254,7 @@ test('a stream of events opens with the latest version, and the draft, and hears
     await nextOf(stream, 'draft')
     assert.equal((await claude.use('restart_draft')).isError, false)
     assert.deepEqual(await nextOf(stream, 'draft'), { event: 'draft', data: { changedAt: version.data.savedAt, saved: true, passes: true } })
-    claude.reply('Done')
+    await claude.reply('Done')
   } finally {
     stream.close()
   }
@@ -324,7 +324,7 @@ test('what Claude shows reaches every page open on the prototype, and it hears h
       ;({ watching } = await shown({ caption: 'Still there?' }))
     }
     assert.equal(watching, 1)
-    claude.reply('Done')
+    await claude.reply('Done')
   } finally {
     first.close()
     second.close()

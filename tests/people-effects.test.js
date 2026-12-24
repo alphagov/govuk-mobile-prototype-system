@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../src/adapters/sqlite.js'
 import { INTRODUCTION, WHY } from '../src/domain/built-in-agent.js'
+import { finished } from './helpers/claude.js'
 import { MODEL, agentSettings, says, startModel, using } from './helpers/model.js'
 import { ROOT, onSite, summaryOf } from './helpers/people.js'
 import { startPrototype } from './helpers/prototypes.js'
@@ -111,6 +112,7 @@ async function told(who) {
   assert.equal((await say(who)).status, 201)
   await stream.until(({ last }) => stream.replies().length > replies && last('agent').working === false, 'an answer')
   await stream.close()
+  await finished(store, who.prototype)
   return [stream.replies().at(-1), model.requests.length - requests]
 }
 
@@ -130,6 +132,7 @@ test('turning off Claude stops it part-way through its work, tells them plainly,
   release()
   // What it had asked for is still paid for, so it's counted, and never used.
   await adas.until(() => adas.last('cost').text === 'Estimated cost: $0.11', 'counting it')
+  await finished(store, ada.prototype)
   assert.doesNotMatch(await draftOf(ada), /Too late/)
   assert.deepEqual(await told(ada), [WHY.claudeOff, 0])
   assert.match(await page('/account/prototypes/new', ada), /Claude is turned off for you/)
@@ -138,6 +141,7 @@ test('turning off Claude stops it part-way through its work, tells them plainly,
   releaseBobs()
   await bobs.until(() => bobs.replies().length > 0, 'Bob\'s answer')
   assert.deepEqual(bobs.replies(), ['Bob\'s answer'])
+  await finished(store, bob.prototype)
 
   assert.equal((await change(admin, ada, 'claude', 'on')).status, 303)
   model.answer = () => says('Back again')
@@ -186,6 +190,7 @@ test('turning off signing in ends every session, stream and turn at once, and th
   release()
   await admins.until(() => admins.last('cost').text === 'Estimated cost: $0.11', 'counting it')
   assert.doesNotMatch(await draftOf(ada, admin), /Too late/)
+  await finished(store, ada.prototype)
   assert.deepEqual([admins.ended, bobs.ended], [false, false])
   await admins.close()
   await bobs.close()
@@ -254,6 +259,7 @@ test('a budget made smaller part-way through its work stops it before it asks fo
   await stream.until(() => stream.replies().length > 0, 'being told')
   assert.deepEqual([stream.replies(), model.requests.length - before], [[WHY.today(1)], 1])
   assert.match(await draftOf(ada), /In time/)
+  await finished(store, ada.prototype)
   await stream.close()
 })
 
